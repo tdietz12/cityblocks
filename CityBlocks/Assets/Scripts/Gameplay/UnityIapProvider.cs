@@ -44,7 +44,7 @@ namespace Gameplay
             LoadCatalog();
             if (offersById.Count == 0)
             {
-                Debug.LogWarning("Unity IAP has no products. Add StoreOfferDefinition assets under Assets/Resources/StoreOffers.");
+                Debug.LogWarning("Unity IAP checkout is disabled until server-validated fulfillment is implemented. Store catalog preview remains available.");
                 return;
             }
 
@@ -64,7 +64,9 @@ namespace Gameplay
             CatalogProvider catalog = new CatalogProvider();
             foreach (StoreOfferDefinition offer in offers)
             {
-                if (offer == null || string.IsNullOrWhiteSpace(offer.productId))
+                // Step 36 authors real IDs, but must not connect the old fulfillment path to checkout.
+                if (offer == null || !offer.CheckoutEnabled) continue;
+                if (string.IsNullOrWhiteSpace(offer.productId))
                 {
                     Debug.LogWarning("Skipping a store offer without a product ID.", offer);
                     continue;

@@ -7581,6 +7581,7 @@ MonoBehaviour:
   levelUpPowerUpLabel: {fileID: 4963415214273634624}
   lookAheadPowerUpButton: {fileID: 1077037740844291695}
   lookAheadPowerUpLabel: {fileID: 2171521766491003686}
+  powerUpStatusLabel: {fileID: 0}
   startPanel: {fileID: 7595702041757996803}
   playButton: {fileID: 7428511093020597183}
   playButtonLabel: {fileID: 6201215295600191245}
@@ -7600,7 +7601,7 @@ MonoBehaviour:
   retryButton: {fileID: 1513832236520241292}
   lossMenuButton: {fileID: 6285543649725739744}
   buyExtraMovesButton: {fileID: 7137056272274336368}
-  extraMovesOffer: {fileID: 11400000, guid: 5e6149180cf64692a7fe58e269ed9292, type: 2}
+  extraMovesOffer: {fileID: 0}
   tutorialPanel: {fileID: 5571242548781989474}
   tutorialController: {fileID: 7273664549332055892}
   tutorialLabel: {fileID: 0}

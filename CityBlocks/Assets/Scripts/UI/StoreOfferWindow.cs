@@ -1,161 +1,145 @@
+using System;
+using System.Globalization;
 using Gameplay;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace UI
 {
-    /// <summary>Presenter for prefab-authored daily special and no-ads purchase windows.</summary>
+    /// <summary>Data-only six-offer store preview. Checkout remains closed until validated purchase handling.</summary>
     public class StoreOfferWindow : MonoBehaviour
     {
-        [SerializeField] private StoreOfferDefinition dailySpecial;
-        [SerializeField] private StoreOfferDefinition noAdsOffer;
+        [Header("Approved catalog, in display order")]
+        [SerializeField] private StoreOfferDefinition[] offers = Array.Empty<StoreOfferDefinition>();
+        [SerializeField] private UnityEngine.UI.Button[] offerButtons = Array.Empty<UnityEngine.UI.Button>();
+        [SerializeField] private TMPro.TMP_Text[] offerTitles = Array.Empty<TMPro.TMP_Text>();
+        [SerializeField] private TMPro.TMP_Text[] offerPrices = Array.Empty<TMPro.TMP_Text>();
         [SerializeField] private GameObject dailySpecialWindow;
         [SerializeField] private GameObject noAdsWindow;
-        [SerializeField] private Button closeStoreButton;
-        [SerializeField] private TMP_Text dailySpecialTitle;
-        [SerializeField] private TMP_Text dailySpecialDescription;
-        [SerializeField] private TMP_Text noAdsTitle;
-        [SerializeField] private Button dailySpecialPurchaseButton;
-        [SerializeField] private Button noAdsPurchaseButton;
+        [SerializeField] private UnityEngine.UI.Button closeStoreButton;
+        [SerializeField] private TMPro.TMP_Text dailySpecialTitle;
+        [SerializeField] private TMPro.TMP_Text dailySpecialDescription;
+
+        private TMPro.TMP_Text[] offerLabels;
+        private UnityEngine.Events.UnityAction[] buyActions;
 
         private void Awake()
         {
-            if (dailySpecialPurchaseButton != null) dailySpecialPurchaseButton.onClick.AddListener(BuyDailySpecial);
-            if (noAdsPurchaseButton != null) noAdsPurchaseButton.onClick.AddListener(BuyNoAds);
+            offerLabels = new TMPro.TMP_Text[offerButtons.Length];
+            buyActions = new UnityEngine.Events.UnityAction[offerButtons.Length];
+            for (int i = 0; i < offerButtons.Length; i++)
+            {
+                if (offerButtons[i] == null) continue;
+                int index = i;
+                offerLabels[i] = offerButtons[i].GetComponentInChildren<TMPro.TMP_Text>();
+                buyActions[i] = () => BuyOffer(index);
+                offerButtons[i].onClick.AddListener(buyActions[i]);
+            }
             if (closeStoreButton != null)
             {
                 closeStoreButton.onClick.AddListener(CloseDailySpecial);
-                TMP_Text closeLabel = closeStoreButton.GetComponentInChildren<TMP_Text>();
+                var closeLabel = closeStoreButton.GetComponentInChildren<TMPro.TMP_Text>();
                 if (closeLabel != null) closeLabel.text = "CLOSE";
-                bool insidePanel = (dailySpecialWindow != null && closeStoreButton.transform.IsChildOf(dailySpecialWindow.transform)) ||
-                                   (noAdsWindow != null && closeStoreButton.transform.IsChildOf(noAdsWindow.transform));
-                closeStoreButton.gameObject.SetActive(insidePanel);
             }
+            RefreshCatalog();
             if (dailySpecialWindow != null) dailySpecialWindow.SetActive(false);
-            if (noAdsWindow != null) noAdsWindow.SetActive(false);
+            if (noAdsWindow != null && noAdsWindow != dailySpecialWindow) noAdsWindow.SetActive(false);
         }
 
-        private void Update()
+        private void Update() => RefreshButtons();
+
+        private void OnDestroy()
         {
-            if (dailySpecialPurchaseButton != null)
-                dailySpecialPurchaseButton.interactable = PowerUpStore.CanAccessStore && dailySpecial != null && !string.IsNullOrWhiteSpace(dailySpecial.productId);
-            if (noAdsPurchaseButton != null)
-                noAdsPurchaseButton.interactable = PowerUpStore.CanAccessStore && noAdsOffer != null && !string.IsNullOrWhiteSpace(noAdsOffer.productId) && !PowerUpStore.AdsRemoved;
+            if (closeStoreButton != null) closeStoreButton.onClick.RemoveListener(CloseDailySpecial);
+            if (buyActions == null) return;
+            for (int i = 0; i < offerButtons.Length; i++)
+                if (offerButtons[i] != null && buyActions[i] != null) offerButtons[i].onClick.RemoveListener(buyActions[i]);
         }
 
-        public void OpenDailySpecial()
+        private bool CanBuy(StoreOfferDefinition offer) => offer != null && offer.CheckoutEnabled &&
+            PowerUpStore.CanAccessStore && !string.IsNullOrWhiteSpace(offer.productId) &&
+            (!offer.noAdsOffer || !PowerUpStore.AdsRemoved);
+
+        private void RefreshButtons()
         {
-            if (!PowerUpStore.CanAccessStore) return;
-            if (dailySpecial == null || !dailySpecial.dailySpecial) return;
-            LevelAnalytics.StoreOpened("daily_special", CurrentLevelName());
-            LevelAnalytics.ItemListViewed("daily_special");
-            LevelAnalytics.ItemViewed(dailySpecial.productId, "daily_special");
-            // The combined panel also lists the no-ads offer, so report that it was seen too.
-            if (dailySpecialWindow == noAdsWindow && noAdsOffer != null && noAdsOffer.noAdsOffer && !PowerUpStore.AdsRemoved)
-                LevelAnalytics.ItemViewed(noAdsOffer.productId, "no_ads");
-            ShowCombinedOfferPanel();
+            for (int i = 0; i < offerButtons.Length; i++)
+                if (offerButtons[i] != null) offerButtons[i].interactable = i < offers.Length && CanBuy(offers[i]);
         }
 
-        public void OpenNoAdsOffer()
-        {
-            if (!PowerUpStore.CanAccessStore) return;
-            if (noAdsOffer == null|| !noAdsOffer.noAdsOffer || PowerUpStore.AdsRemoved) return;
-            LevelAnalytics.StoreOpened("no_ads_offer", CurrentLevelName());
-            LevelAnalytics.ItemListViewed("no_ads");
-            LevelAnalytics.ItemViewed(noAdsOffer.productId, "no_ads");
-            if (dailySpecialWindow == noAdsWindow && dailySpecialWindow != null)
-            {
-                ShowCombinedOfferPanel();
-                return;
-            }
-            if (noAdsTitle != null) noAdsTitle.text = noAdsOffer.displayName;
-            if (closeStoreButton != null) closeStoreButton.gameObject.SetActive(true);
-            UIPanelAnimator.SetAnimatedActive(noAdsWindow, true);
-        }
-
-        private void ShowCombinedOfferPanel()
+        private void RefreshCatalog()
         {
             if (dailySpecialTitle != null) dailySpecialTitle.text = "STORE";
-            if (dailySpecialDescription != null)
+            if (dailySpecialDescription != null) dailySpecialDescription.text = string.Empty;
+            for (int i = 0; i < offers.Length; i++)
             {
-                string special = dailySpecial != null
-                    ? "<color=#D4A424><b>" + dailySpecial.displayName.ToUpperInvariant() + "</b></color>\n" +
-                      dailySpecial.description +
-                      "\n<color=#B8C4D0>Includes: " + FormatUses(dailySpecial.includedUses) + "</color>" +
-                      (dailySpecial.priceInPowerUpUses > 0 ? "\nPrice: " + dailySpecial.priceInPowerUpUses + " power-up uses" : string.Empty)
-                    : string.Empty;
-                string noAds = noAdsOffer != null && noAdsOffer.noAdsOffer
-                    ? "\n\n<color=#D4A424><b>" + noAdsOffer.displayName.ToUpperInvariant() + "</b></color>\n" + noAdsOffer.description
-                    : string.Empty;
-                dailySpecialDescription.text = special + noAds;
+                var offer = offers[i];
+                if (i < offerTitles.Length && offerTitles[i] != null) offerTitles[i].text = offer == null ? string.Empty : offer.displayName;
+                if (i < offerPrices.Length && offerPrices[i] != null) offerPrices[i].text = offer == null || offer.priceValue <= 0 ? string.Empty : "$" + offer.priceValue.ToString("0.00", CultureInfo.InvariantCulture);
             }
-            if (dailySpecialPurchaseButton != null)
-                dailySpecialPurchaseButton.interactable = dailySpecial != null && !string.IsNullOrWhiteSpace(dailySpecial.productId);
-            if (noAdsPurchaseButton != null)
-                noAdsPurchaseButton.interactable = noAdsOffer != null && !string.IsNullOrWhiteSpace(noAdsOffer.productId) && !PowerUpStore.AdsRemoved;
-            if (closeStoreButton != null) closeStoreButton.gameObject.SetActive(true);
+            if (offerLabels != null)
+                for (int i = 0; i < offerLabels.Length; i++)
+                    if (offerLabels[i] != null) offerLabels[i].text = i < offers.Length ? FormatOffer(offers[i]) : "Offer unavailable";
+            RefreshButtons();
+        }
+
+        private static string FormatOffer(StoreOfferDefinition offer)
+        {
+            if (offer == null) return "Offer unavailable";
+            string reward;
+            if (offer.noAdsOffer) reward = "Removes interstitial ads permanently.\nRewarded-ad features remain available.";
+            else if (offer.coinOnlyOffer) reward = offer.coinReward.ToString("N0", CultureInfo.InvariantCulture) + " coins";
+            else
+            {
+                var uses = offer.includedUses ?? new PowerUpInventory();
+                reward = offer.coinReward.ToString("N0", CultureInfo.InvariantCulture) + " coins\n" +
+                    "Delete " + uses.deleteUses + " · Look Ahead " + uses.deleteRowUses + "\n" +
+                    "Level Up " + uses.levelUpUses + " · Extra Turns " + uses.extraTurnsUses;
+            }
+            return "<size=12>" + reward + (offer.starterOffer ? "\nOne per account" : string.Empty) + "</size>";
+        }
+
+        // Preserve existing menu/button call sites while retiring the daily-special catalog entry.
+        public void OpenDailySpecial() => OpenStore();
+        public void OpenNoAdsOffer() => OpenStore();
+
+        private void OpenStore()
+        {
+            if (offers.Length == 0 || dailySpecialWindow == null) return;
+            RefreshCatalog();
+            LevelAnalytics.StoreOpened("store", CurrentLevelName());
+            LevelAnalytics.ItemListViewed("store");
+            foreach (var offer in offers)
+                if (offer != null) LevelAnalytics.ItemViewed(offer.productId, "store");
             UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, true);
         }
 
         public void ToggleStore()
         {
-            GameObject panel = dailySpecialWindow != null ? dailySpecialWindow : noAdsWindow;
-            if (panel == null) return;
-            UIPanelAnimator anim = panel.GetComponent<UIPanelAnimator>();
-            bool isOpen = panel.activeSelf && (anim == null || !anim.IsClosing);
+            if (dailySpecialWindow == null) return;
+            var animator = dailySpecialWindow.GetComponent<UIPanelAnimator>();
+            bool isOpen = dailySpecialWindow.activeSelf && (animator == null || !animator.IsClosing);
             if (isOpen) CloseDailySpecial();
-            else OpenDailySpecial();
+            else OpenStore();
         }
 
         public void CloseDailySpecial()
         {
-            bool closeInsidePanel = closeStoreButton != null &&
-                                    ((dailySpecialWindow != null && closeStoreButton.transform.IsChildOf(dailySpecialWindow.transform)) ||
-                                     (noAdsWindow != null && closeStoreButton.transform.IsChildOf(noAdsWindow.transform)));
             UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, false);
             if (noAdsWindow != null && noAdsWindow != dailySpecialWindow) UIPanelAnimator.SetAnimatedActive(noAdsWindow, false);
-            if (closeStoreButton != null && !closeInsidePanel) closeStoreButton.gameObject.SetActive(false);
         }
 
-        public void CloseNoAdsOffer()
-        {
-            bool closeInsidePanel = closeStoreButton != null &&
-                                    ((dailySpecialWindow != null && closeStoreButton.transform.IsChildOf(dailySpecialWindow.transform)) ||
-                                     (noAdsWindow != null && closeStoreButton.transform.IsChildOf(noAdsWindow.transform)));
-            UIPanelAnimator.SetAnimatedActive(noAdsWindow, false);
-            if (dailySpecialWindow != null && dailySpecialWindow != noAdsWindow) UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, false);
-            if (closeStoreButton != null && !closeInsidePanel) closeStoreButton.gameObject.SetActive(false);
-        }
+        public void CloseNoAdsOffer() => CloseDailySpecial();
 
-        private void BuyDailySpecial()
+        private void BuyOffer(int index)
         {
-            if (dailySpecial != null)
-            {
-                LevelAnalytics.CheckoutStarted(dailySpecial.productId, dailySpecial.priceValue, dailySpecial.currencyCode);
-                PowerUpStore.RequestPurchase(dailySpecial.productId);
-            }
-        }
-
-        private void BuyNoAds()
-        {
-            if (noAdsOffer != null)
-            {
-                LevelAnalytics.CheckoutStarted(noAdsOffer.productId, noAdsOffer.priceValue, noAdsOffer.currencyCode);
-                PowerUpStore.RequestPurchase(noAdsOffer.productId);
-            }
-        }
-
-        private static string FormatUses(PowerUpInventory uses)
-        {
-            if (uses == null) return "None";
-            return "Delete " + uses.deleteUses + "  |  Delete row " + uses.deleteRowUses +
-                   "  |  Level up " + uses.levelUpUses + "  |  Extra turns " + uses.extraTurnsUses;
+            if (index < 0 || index >= offers.Length || !CanBuy(offers[index])) return;
+            var offer = offers[index];
+            LevelAnalytics.CheckoutStarted(offer.productId, offer.priceValue, offer.currencyCode);
+            PowerUpStore.RequestPurchase(offer.productId);
         }
 
         private static string CurrentLevelName()
         {
-            LevelSession session = LevelFlow.ActiveSession;
+            var session = LevelFlow.ActiveSession;
             return session == null ? string.Empty : "Level " + session.Definition.levelNumber;
         }
     }

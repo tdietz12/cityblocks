@@ -8534,7 +8534,7 @@ MonoBehaviour:
   retryButton: {fileID: 693972900437838992}
   lossMenuButton: {fileID: 5447656179727058684}
   buyExtraMovesButton: {fileID: 9198778258473623148}
-  extraMovesOffer: {fileID: 11400000, guid: 5e6149180cf64692a7fe58e269ed9292, type: 2}
+  extraMovesOffer: {fileID: 0}
   tutorialPanel: {fileID: 5904867134013147774}
   tutorialController: {fileID: 8670121518325515080}
   tutorialLabel: {fileID: 0}

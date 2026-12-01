@@ -11,12 +11,16 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3bc9fd1de8a74b3f8f2ed617c50b191c, type: 3}
   m_Name: NoAdsOffer
-  m_EditorClassIdentifier:
-  productId: 
-  appleProductId: 
+  m_EditorClassIdentifier: 
+  productId: cityblocks.noads
+  appleProductId: cityblocks.noads
   googleProductId: 
-  displayName: Remove Ads
-  description: Permanently remove interstitial ads.
+  economyPurchaseId: RMP_NOADS
+  coinReward: 0
+  starterOffer: 0
+  displayName: No Ads
+  description: Removes interstitial ads permanently. Rewarded-ad features remain
+    available.
   priceInPowerUpUses: 0
   includedUses:
     deleteUses: 0
@@ -27,5 +31,5 @@ MonoBehaviour:
   noAdsOffer: 1
   nonConsumable: 1
   extraMovesOnPurchase: 0
-  priceValue: 0
+  priceValue: 4.99
   currencyCode: USD
