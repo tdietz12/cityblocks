@@ -30,6 +30,9 @@ namespace CloudServices
         /// <summary>Raised on the main thread when the state flips (true = back online).</summary>
         public static event Action<bool> OnlineChanged;
 
+        /// <summary>Successful resume/back-online checks request pending IAP recovery, not a heartbeat.</summary>
+        public static event Action<string> PurchaseRecoveryRequested;
+
         private NetworkReachability lastReachability;
         private float nextRetryAt;
 
@@ -42,6 +45,7 @@ namespace CloudServices
             lastSuccessAt = -1000f;
             checkTask = null;
             OnlineChanged = null;
+            PurchaseRecoveryRequested = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -125,9 +129,18 @@ namespace CloudServices
                 Debug.LogWarning("[ConnectivityService] Check failed: " + exception.Message);
             }
             if (ok) lastSuccessAt = Time.realtimeSinceStartup;
+            bool wasOnline = isOnline;
             SetOnline(ok, reason);
+            // A transition already dispatches back_online. Resume while already online still needs a fresh purchase fetch.
+            if (ok && wasOnline && reason == "resume") RequestPurchaseRecovery("resume");
             if (!ok && instance != null) instance.nextRetryAt = Time.realtimeSinceStartup + OfflineRetrySeconds;
             return ok;
+        }
+
+        private static void RequestPurchaseRecovery(string trigger)
+        {
+            try { PurchaseRecoveryRequested?.Invoke(trigger); }
+            catch (Exception exception) { Debug.LogException(exception); }
         }
 
         private static void SetOnline(bool online, string reason)
@@ -142,6 +155,7 @@ namespace CloudServices
             Gameplay.LevelAnalytics.OfflineModeChanged(online ? "online" : "offline", reason, secondsInPreviousState);
             try { OnlineChanged?.Invoke(online); }
             catch (Exception exception) { Debug.LogException(exception); }
+            if (online) RequestPurchaseRecovery("back_online");
         }
     }
 }

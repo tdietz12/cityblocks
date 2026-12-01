@@ -135,67 +135,25 @@ namespace Gameplay
             Debug.LogWarning("[PowerUps] Local grants are disabled. Rewards must be granted through Cloud Code.");
         }
 
-        /// <summary>Called only after the platform store confirms the no-ads product.</summary>
+        /// <summary>Legacy purchase entry point. New purchases must be redeemed through Economy.</summary>
         public static void ConfirmNoAdsPurchase()
         {
-            LevelProgressData data = LoadProgress();
-            data.adsRemoved = true;
-            LevelProgressStore.Save(data);
+            Debug.LogWarning("[IAP] Local No Ads purchase grants are disabled. Existing cached entitlements are preserved.");
         }
 
+        // Cloud No Ads switch-over is Step 39; do not erase existing local entitlement/migration data here.
         public static bool AdsRemoved => LoadProgress().adsRemoved || PlayerPrefs.GetInt(NoAdsEntitlementKey, 0) == 1;
 
+        /// <summary>Compatibility boundary only; never grant, mark processed, confirm, spend or resume locally.</summary>
         public static bool FulfillPurchase(StoreOfferDefinition offer, string transactionId, double value, string currency)
         {
-            if (offer == null || string.IsNullOrWhiteSpace(transactionId)) return false;
-            if (!offer.noAdsOffer)
-            {
-                Debug.LogWarning("[PowerUps] Consumable purchases require server redemption (Step 37); leaving the transaction pending.");
-                return false;
-            }
-            LevelProgressData progress= LevelProgressStore.Load();
-            if (progress.processedPurchaseIds == null) progress.processedPurchaseIds = new List<string>();
-            if (progress.processedPurchaseIds.Contains(transactionId)) return true;
-            bool firstPurchase = !progress.hasMadePurchase;
-
-            // Persist the receipt ID before granting so a redelivered pending order cannot double grant.
-            progress.processedPurchaseIds.Add(transactionId);
-            progress.hasMadePurchase = true;
-            LevelProgressStore.Save(progress);
-            if (offer.noAdsOffer)
-            {
-                ConfirmNoAdsPurchase();
-                PlayerPrefs.SetInt(NoAdsEntitlementKey, 1);
-                PlayerPrefs.Save();
-            }
-            else ConfirmBundlePurchase(offer.productId, offer.includedUses);
-
-            if (offer.extraMovesOnPurchase > 0)
-            {
-                bool continuedCurrentSession = LevelFlow.ActiveSession != null &&
-                                               LevelFlow.ActiveSession.ContinueAfterExtraMoves(offer.extraMovesOnPurchase);
-                if (!continuedCurrentSession)
-                {
-                    progress = LevelProgressStore.Load();
-                    // A purchase can be redelivered after relaunch before a LevelSession exists.
-                    if (progress.activeRun != null)
-                    {
-                        progress.activeRun.movesRemaining += offer.extraMovesOnPurchase;
-                        LevelProgressStore.Save(progress);
-                    }
-                }
-            }
-
-            LevelAnalytics.PurchaseCompleted(transactionId, value, currency, offer.productId,
-                firstPurchase, progress.completedLevels != null ? progress.completedLevels.Count : 0);
-            return true;
+            Debug.LogWarning("[IAP] Local purchase fulfillment is disabled. Server validation and native confirmation belong to UnityIapProvider.");
+            return false;
         }
 
         public static void RestoreNoAdsEntitlement()
         {
-            PlayerPrefs.SetInt(NoAdsEntitlementKey, 1);
-            PlayerPrefs.Save();
-            ConfirmNoAdsPurchase();
+            Debug.LogWarning("[IAP] Local No Ads restoration is disabled. Restore through the validated purchase provider.");
         }
 
         public static void RequestPurchase(string productId)

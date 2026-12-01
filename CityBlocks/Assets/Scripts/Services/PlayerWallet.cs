@@ -68,14 +68,27 @@ namespace CloudServices
             return refreshTask;
         }
 
+        /// <summary>Discard pre-redemption Bootstrap work, then fetch a fresh wallet for the exact purchase session.</summary>
+        internal static async Task<bool> RefreshAfterPurchaseAsync(string owner, long session)
+        {
+            if (!ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName)) return false;
+            revision++;
+            var previous = refreshTask;
+            if (previous != null && !previous.IsCompleted) await previous;
+            if (!ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName)) return false;
+            bool refreshed = await RefreshAsync();
+            return refreshed && ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName);
+        }
+
         private static async Task<bool> RefreshInternalAsync()
         {
             if (!await CloudBootstrap.EnsureSignedInAsync()) return false;
             string owner = AccountService.PlayerId;
+            long session = AccountService.SessionRevision;
             var migration = Gameplay.PowerUpStore.LegacyMigrationPayload(owner);
             int startedRevision = revision;
             PlayerSnapshot snapshot = await CloudFunctions.BootstrapAsync(migration);
-            if (snapshot == null || AccountService.PlayerId != owner || revision != startedRevision) return false;
+            if (snapshot == null || AccountService.PlayerId != owner || AccountService.SessionRevision != session || revision != startedRevision) return false;
             Apply(snapshot);
             if (migration != null) Gameplay.PowerUpStore.MarkMigrated(owner);
             return true;

@@ -129,7 +129,13 @@ namespace Gameplay
             bool firstPurchase, int levelsCompleted) => Record("purchase", "transaction_id", transactionId ?? "",
             "value", value, "currency", currency ?? "", "items", items ?? "", "is_first_purchase", firstPurchase ? 1 : 0,
             "levels_completed", levelsCompleted);
-        public static void PurchaseFailed(string itemId) => Record("purchase_failed", "item_id", itemId ?? "");
+        public static void PurchaseFailed(string itemId, string reason = "unknown") => Record("purchase_failed",
+            "item_id", itemId ?? "", "reason", reason ?? "unknown");
+        /// <summary>Only after validated server rewards and wallet refresh. Not a new purchase/revenue event.</summary>
+        public static void PurchaseRestored(string productId, string trigger) => Record("purchase_restored",
+            "product_id", productId ?? "", "trigger", trigger == "back_online" || trigger == "restore_button" ? trigger : "resume");
+        // Unity IAP 5.4.3 sends the UGS built-in transaction on native confirmation. The provider does NOT
+        // call the historical PurchaseCompleted/custom purchase event, avoiding duplicate revenue reports.
         /// <summary>Name the built-in ad event is reported under (UGS standard event, not registered in Event Manager).</summary>
         public const string AdImpressionEventName = "adImpression";
 
