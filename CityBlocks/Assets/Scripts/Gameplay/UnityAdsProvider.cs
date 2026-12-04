@@ -18,8 +18,9 @@ namespace Gameplay
         private bool loading;
         private bool showWhenLoaded;
         private Action afterAdAction;
+        private CloudServices.NoAdsDiagnostics.Placement diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.Preload;
 
-        // Impression tracking for the built-in adImpression event (sent once when the shown ad closes).
+        // Impression trackingfor the built-in adImpression event (sent once when the shown ad closes).
         private const string PlacementAfterWin = "after_win";
         private const string PlacementReturnToMenu = "return_to_menu";
         private string placementName = PlacementAfterWin;
@@ -98,25 +99,42 @@ namespace Gameplay
             }
         }
 
+        private bool SuppressInterstitial()
+        {
+            if (!PowerUpStore.AdsRemoved) return false;
+            CloudServices.NoAdsDiagnostics.RecordDecision(diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.NoAdsSuppressed);
+            return CancelOwnedInterstitial(true, ref afterAdAction, ref showWhenLoaded);
+        }
+
         private void ShowInterstitial(int levelNumber)
         {
+            diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.AfterWin;
+            if (SuppressInterstitial()) return;
             requestedLevel = levelNumber;
             placementName = PlacementAfterWin;
-            if (!initialized || string.IsNullOrWhiteSpace(interstitialAdUnitId)) return;
+            if (!initialized || string.IsNullOrWhiteSpace(interstitialAdUnitId))
+            {
+                CloudServices.NoAdsDiagnostics.RecordDecision(diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.ProviderNotReady);
+                return;
+            }
             if (adLoaded)
             {
                 adLoaded = false;
+                CloudServices.NoAdsDiagnostics.RecordDecision(diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.ShowRequested);
                 Advertisement.Show(interstitialAdUnitId, this);
             }
             else
             {
                 showWhenLoaded = true;
+                CloudServices.NoAdsDiagnostics.RecordDecision(diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.QueuedForLoad);
                 LoadInterstitial();
             }
         }
 
         private void LoadInterstitial()
         {
+            diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.Preload;
+            if (SuppressInterstitial()) return;
             if (!initialized || loading || adLoaded || string.IsNullOrWhiteSpace(interstitialAdUnitId)) return;
             loading = true;
             Advertisement.Load(interstitialAdUnitId, this);
@@ -133,15 +151,24 @@ namespace Gameplay
             Debug.LogError("Unity Ads initialization failed: " + error + " - " + message);
         }
 
+        internal static bool AcceptInterstitialLoad(string adUnitId, string expectedAdUnitId, ref bool isLoading, ref bool isLoaded)
+        {
+            if (adUnitId != expectedAdUnitId) return false;
+            isLoading = false;
+            isLoaded = true;
+            return true;
+        }
+
         public void OnUnityAdsAdLoaded(string adUnitId)
         {
-            loading = false;
-            if (adUnitId != interstitialAdUnitId) return;
-            adLoaded = true;
+            if (!AcceptInterstitialLoad(adUnitId, interstitialAdUnitId, ref loading, ref adLoaded)) return;
+            diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.DelayedLoad;
+            if (SuppressInterstitial()) return;
             if (showWhenLoaded)
             {
                 showWhenLoaded = false;
                 adLoaded = false;
+                CloudServices.NoAdsDiagnostics.RecordDecision(diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.ShowRequested);
                 Advertisement.Show(interstitialAdUnitId, this);
             }
         }
@@ -203,21 +230,35 @@ namespace Gameplay
 
         public static void ShowBeforeReturningToMenu(int levelNumber, Action continuation)
         {
-            if (PowerUpStore.AdsRemoved || instance == null || !instance.initialized ||
+            if (PowerUpStore.AdsRemoved)
+            {
+                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu,
+                    CloudServices.NoAdsDiagnostics.Decision.NoAdsSuppressed);
+                continuation?.Invoke();
+                return;
+            }
+            if (instance == null || !instance.initialized ||
                 string.IsNullOrWhiteSpace(instance.interstitialAdUnitId) || !instance.adLoaded)
             {
+                var decision = instance == null ? CloudServices.NoAdsDiagnostics.Decision.ProviderUnavailable :
+                    !instance.initialized || string.IsNullOrWhiteSpace(instance.interstitialAdUnitId) ?
+                    CloudServices.NoAdsDiagnostics.Decision.ProviderNotReady : CloudServices.NoAdsDiagnostics.Decision.AdUnavailable;
+                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu, decision);
                 continuation?.Invoke();
                 return;
             }
 
             instance.requestedLevel = levelNumber;
             instance.placementName = PlacementReturnToMenu;
+            instance.diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu;
             instance.afterAdAction = continuation;
             if (instance.adLoaded)
             {
-                instance.adLoaded = false;
                 try
                 {
+                    if (instance.SuppressInterstitial()) return;
+                    instance.adLoaded = false;
+                    CloudServices.NoAdsDiagnostics.RecordDecision(instance.diagnosticPlacement, CloudServices.NoAdsDiagnostics.Decision.ShowRequested);
                     Advertisement.Show(instance.interstitialAdUnitId, instance);
                 }
                 catch (Exception exception)
@@ -229,12 +270,21 @@ namespace Gameplay
             }
         }
 
-        private void CompleteDeferredAction()
+        internal static bool CancelOwnedInterstitial(bool owned, ref Action pendingAction, ref bool queuedShow)
         {
-            Action continuation = afterAdAction;
-            afterAdAction = null;
-            showWhenLoaded = false;
+            if (!owned) return false;
+            CompleteDeferredAction(ref pendingAction, ref queuedShow);
+            return true;
+        }
+
+        private static void CompleteDeferredAction(ref Action pendingAction, ref bool queuedShow)
+        {
+            Action continuation = pendingAction;
+            pendingAction = null;
+            queuedShow = false;
             continuation?.Invoke();
         }
+
+        private void CompleteDeferredAction() => CompleteDeferredAction(ref afterAdAction, ref showWhenLoaded);
     }
 }

@@ -39,6 +39,11 @@ namespace CloudServices
             public bool confirmed;
             public bool analyticsRecorded;
             public bool restoreRecorded;
+            public bool reconciliationAttempted;
+            public string diagnosticStage;
+            public int diagnosticErrorCode;
+            public string diagnosticVerificationStatus;
+            public string diagnosticFailureType;
             public List<Reward> rewards = new List<Reward>();
         }
 
@@ -79,12 +84,203 @@ namespace CloudServices
                 loaded.entries.Any(e => e == null || string.IsNullOrEmpty(e.owner) || string.IsNullOrEmpty(e.environment) ||
                     string.IsNullOrEmpty(e.transaction) || string.IsNullOrEmpty(e.product) || string.IsNullOrEmpty(e.economyId) ||
                     !Guid.TryParse(e.accountToken, out _) || e.rewards == null || (e.validated && (!e.redemptionStarted || e.rewards.Count == 0)) ||
-                    (e.confirmed && !e.validated)) ||
+                    (e.confirmed && !e.validated) || (e.reconciliationAttempted && !e.redemptionStarted)) ||
                 loaded.accounts.GroupBy(a => a.environment + ":" + a.owner).Any(g => g.Count() != 1) ||
                 loaded.entries.GroupBy(e => e.environment + ":" + e.transaction).Any(g => g.Count() != 1))
                 throw new InvalidOperationException("Purchase recovery journal is unreadable or inconsistent; preserve it for review.");
             journal = loaded;
             return journal;
+        }
+
+        internal static bool ValidatedNoAdsProofMatches(Entry entry, string owner, string environment, string token) =>
+            entry != null && !string.IsNullOrEmpty(owner) && environment == "development" &&
+            !string.IsNullOrEmpty(token) && entry.owner == owner && entry.environment == environment && entry.accountToken == token &&
+            !string.IsNullOrEmpty(entry.transaction) && entry.product == "cityblocks.noads" && entry.economyId == "RMP_NOADS" &&
+            entry.redemptionStarted && entry.validated && entry.localCost > 0 && !string.IsNullOrWhiteSpace(entry.currency) &&
+            entry.rewards != null && entry.rewards.Count == 1 && entry.rewards[0] != null &&
+            entry.rewards[0].id == "NO_ADS" && entry.rewards[0].amount == 1 && entry.rewards[0].inventory;
+
+        internal static bool HasRetainedNoAdsHistory() => Load().entries.Any(e => e.product == "cityblocks.noads");
+
+        internal static Entry ValidatedNoAdsRestoreProof(string owner, string environment)
+        {
+            if (string.IsNullOrEmpty(owner) || environment != "development") return null;
+            var entries = Load().entries.Where(e => e.owner == owner && e.environment == environment && e.product == "cityblocks.noads").ToList();
+            if (entries.Count != 1) return null;
+            return ValidatedNoAdsProofMatches(entries[0], owner, environment, AccountToken(owner, environment, false)) ? entries[0] : null;
+        }
+
+        internal static Entry EligibleNoAdsReconciliation(string owner, string environment)
+        {
+            if (string.IsNullOrEmpty(owner) || environment != "development") return null;
+            var data = Load();
+            var entries = data.entries.Where(e => e.owner == owner && e.environment == environment && e.product == "cityblocks.noads").ToList();
+            if (entries.Count != 1) return null;
+            var entry = entries[0];
+            return entry.economyId == "RMP_NOADS" && entry.redemptionStarted && !entry.validated && !entry.confirmed &&
+                entry.localCost > 0 && !string.IsNullOrWhiteSpace(entry.currency) &&
+                !entry.reconciliationAttempted && entry.accountToken == AccountToken(owner, environment, false) ? entry : null;
+        }
+
+        private static bool ParsedReceiptMatches(UnityEngine.Purchasing.Security.AppleReceipt receipt, string product, string transaction)
+        {
+            if (receipt == null || receipt.bundleID != BundleId || product != "cityblocks.noads" || string.IsNullOrEmpty(transaction) ||
+                receipt.inAppPurchaseReceipts == null) return false;
+            var matchingProduct = receipt.inAppPurchaseReceipts.Where(r => r != null && r.productID == product).ToList();
+            return matchingProduct.Count == 1 && matchingProduct[0].transactionID == transaction && matchingProduct[0].quantity == 1 &&
+                matchingProduct[0].cancellationDate == DateTime.MinValue;
+        }
+
+        internal static bool RefreshedReceiptMatches(string raw, Entry entry)
+        {
+            if (entry == null) return false;
+            try
+            {
+                raw = AppReceipt(raw, null, null);
+                var parsed = new UnityEngine.Purchasing.Security.AppleReceiptParser().Parse(Convert.FromBase64String(raw));
+                // Parsing establishes inclusion/ambiguity only. Economy MUST still validate the signed receipt.
+                return ParsedReceiptMatches(parsed, entry.product, entry.transaction);
+            }
+            catch { return false; }
+        }
+
+        internal static async Task<bool> ReconcileNoAdsAsync(Entry entry, string receipt, string nativeToken, long session,
+            Func<bool> storeSessionMatches, bool acknowledged)
+        {
+            if (!acknowledged || Application.isEditor || !Debug.isDebugBuild || entry == null ||
+                !NativeSessionMatches(entry.owner, session, entry.environment) || !storeSessionMatches() ||
+                EligibleNoAdsReconciliation(entry.owner, entry.environment) != entry || nativeToken != entry.accountToken ||
+                !RefreshedReceiptMatches(receipt, entry)) return false;
+            string key = entry.environment + ":" + entry.transaction;
+            if (!InFlight.Add(key)) return false;
+            try
+            {
+                await Unity.Services.Economy.EconomyService.Instance.Configuration.SyncConfigurationAsync();
+                if (!NativeSessionMatches(entry.owner, session, entry.environment) || !storeSessionMatches()) return false;
+                var definition = Unity.Services.Economy.EconomyService.Instance.Configuration.GetRealMoneyPurchase("RMP_NOADS");
+                if (definition?.StoreIdentifiers?.AppleAppStore != "cityblocks.noads" || definition.Rewards == null) return false;
+                var expected = definition.Rewards.Select(r => new Reward
+                {
+                    id = r.Item.GetReferencedConfigurationItem().Id, amount = r.Amount,
+                    inventory = r.Item.GetReferencedConfigurationItem() is Unity.Services.Economy.Model.InventoryItemDefinition
+                }).ToList();
+                if (expected.Count != 1 || expected[0].id != "NO_ADS" || expected[0].amount != 1 || !expected[0].inventory) return false;
+                var inventory = await Unity.Services.Economy.EconomyService.Instance.PlayerInventory.GetInventoryAsync(
+                    new Unity.Services.Economy.GetInventoryOptions { InventoryItemIds = new List<string> { "NO_ADS" }, ItemsPerFetch = 100 });
+                if (inventory?.PlayersInventoryItems == null || inventory.HasNext ||
+                    inventory.PlayersInventoryItems.Any(i => i != null && i.InventoryItemId == "NO_ADS") ||
+                    !NativeSessionMatches(entry.owner, session, entry.environment) || !storeSessionMatches() ||
+                    EligibleNoAdsReconciliation(entry.owner, entry.environment) != entry) return false;
+                // Explicit permission + all independent identity gates, NOT zero inventory alone.
+                entry.reconciliationAttempted = true;
+                RecordDiagnostic(entry, "reconciliation_submitted"); // Durable BEFORE the one possible server grant. Never reset either attempt flag.
+                var result = await Unity.Services.Economy.EconomyService.Instance.Purchases.RedeemAppleAppStorePurchaseAsync(
+                    new Unity.Services.Economy.RedeemAppleAppStorePurchaseArgs(entry.economyId, receipt, entry.localCost, entry.currency));
+                string status = result?.Verification?.Status.ToString();
+                if (result?.Verification?.Status != Unity.Services.Economy.Model.AppleVerification.StatusOptions.VALID)
+                { RecordDiagnostic(entry, "verification_not_valid", status: status); return false; }
+                if (!IdentityMatches(result.Verification.Store?.Receipt, entry.product, entry.transaction))
+                { RecordDiagnostic(entry, "transaction_identity_mismatch", status: status); return false; }
+                var rewards = ResponseRewards(result.Rewards);
+                if (!RewardsMatch(expected, rewards)) { RecordDiagnostic(entry, "reward_mismatch", status: status); return false; }
+                entry.rewards = rewards;
+                entry.validated = true;
+                RecordDiagnostic(entry, "validated", status: status); // Save proof to original owner even if UI session became stale.
+                return NativeSessionMatches(entry.owner, session, entry.environment) && storeSessionMatches();
+            }
+            catch (Unity.Services.Economy.EconomyAppleAppStorePurchaseFailedException exception)
+            { RecordDiagnostic(entry, "economy_rejected", exception.ErrorCode, exception.Data?.Verification?.Status.ToString()); }
+            catch (Unity.Services.Economy.EconomyException exception)
+            { RecordDiagnostic(entry, "economy_error", exception.ErrorCode); }
+            catch (Exception exception)
+            { RecordDiagnostic(entry, "client_error", failureType: exception.GetType().Name); }
+            finally { InFlight.Remove(key); }
+            return false;
+        }
+
+        internal static string InspectRetainedNoAds(string owner, string environment) =>
+            RetainedNoAdsSummary(PlayerPrefs.GetString(JournalKey, ""), owner, environment);
+
+        private static string RetainedNoAdsSummary(string saved, string owner, string environment)
+        {
+            if (string.IsNullOrEmpty(owner) || environment != "development") return "Journal inspection blocked: owner/development environment required.";
+            if (string.IsNullOrEmpty(saved)) return "Journal: no saved purchase journal. Nothing created or reset.";
+            try
+            {
+                var schema = Newtonsoft.Json.Linq.JObject.Parse(saved);
+                if ((int?)schema["version"] != 1 || !(schema["accounts"] is Newtonsoft.Json.Linq.JArray) ||
+                    !(schema["entries"] is Newtonsoft.Json.Linq.JArray)) return "Journal: unreadable/incomplete schema. Preserve it; nothing reset.";
+                var data = JsonUtility.FromJson<Journal>(saved);
+                if (data?.accounts == null || data.entries == null) return "Journal: unreadable. Preserve it; nothing reset.";
+                var entries = data.entries.Where(e => e != null && e.owner == owner && e.environment == environment &&
+                    e.product == "cityblocks.noads" && e.economyId == "RMP_NOADS").ToList();
+                if (entries.Count == 0) return "Journal: no No Ads orders matching this account/development environment.";
+                if (entries.Any(e => string.IsNullOrEmpty(e.transaction) || !Guid.TryParse(e.accountToken, out _) || e.rewards == null ||
+                    (e.validated && (!e.redemptionStarted || e.rewards.Count == 0)) || (e.confirmed && !e.validated)) ||
+                    entries.GroupBy(e => e.transaction).Any(g => g.Count() != 1))
+                    return "Journal: matching No Ads data inconsistent. Preserve it; nothing reset.";
+                var accounts = data.accounts.Where(a => a != null && a.owner == owner && a.environment == environment).ToList();
+                bool linked = accounts.Count == 1 && Guid.TryParse(accounts[0].token, out _) && entries.All(e => e.accountToken == accounts[0].token);
+                return "Journal: this account / development only\nMatching No Ads orders: " + entries.Count +
+                    "\nRedemption started: " + entries.Count(e => e.redemptionStarted) +
+                    "\nValidation saved: " + entries.Count(e => e.validated) +
+                    "\nConfirmation saved: " + entries.Count(e => e.confirmed) +
+                    "\nReconciliation submitted: " + entries.Count(e => e.reconciliationAttempted) +
+                    "\nAccount token link: " + (linked ? "matches retained record" : "NOT established") +
+                    "\n" + string.Join("\n", entries.Take(3).Select(DiagnosticSummary)) +
+                    "\nThese are local stages, NOT new server proof.";
+            }
+            catch { return "Journal: unreadable. Preserve it; no details, receipts or credentials logged."; }
+        }
+
+        private static string SafeDiagnosticStage(string stage)
+        {
+            switch (stage)
+            {
+                case "receipt_refresh_started": case "receipt_refresh_failed": case "receipt_format_invalid":
+                case "receipt_refreshed": case "receipt_session_changed": case "configuration_mismatch":
+                case "redemption_submitted": case "reconciliation_submitted": case "verification_not_valid": case "transaction_identity_mismatch":
+                case "reward_mismatch": case "validated": case "economy_rejected": case "economy_error": case "client_error":
+                    return stage;
+                default: return "unknown";
+            }
+        }
+
+        private static string SafeVerificationStatus(string status) =>
+            Enum.GetNames(typeof(Unity.Services.Economy.Model.AppleVerification.StatusOptions)).Contains(status) ? status : "unknown";
+
+        private static string SafeFailureType(string type)
+        {
+            switch (type)
+            {
+                case "FormatException": case "InvalidOperationException": case "ArgumentException":
+                case "TimeoutException": case "JsonReaderException": case "JsonSerializationException": return type;
+                default: return string.IsNullOrEmpty(type) ? "" : "OtherException";
+            }
+        }
+
+        private static void ApplyDiagnostic(Entry entry, string stage, int errorCode, string status, string failureType)
+        {
+            entry.diagnosticStage = SafeDiagnosticStage(stage);
+            entry.diagnosticErrorCode = errorCode;
+            entry.diagnosticVerificationStatus = string.IsNullOrEmpty(status) ? "" : SafeVerificationStatus(status);
+            entry.diagnosticFailureType = SafeFailureType(failureType);
+        }
+
+        internal static void RecordDiagnostic(Entry entry, string stage, int errorCode = 0, string status = null, string failureType = null)
+        {
+            if (entry == null || !Load().entries.Contains(entry)) throw new InvalidOperationException("Diagnostic entry must already be owner-bound in the retained journal.");
+            ApplyDiagnostic(entry, stage, errorCode, status, failureType);
+            Save(); // Diagnostic fields are never grant authority and never change retry eligibility.
+        }
+
+        internal static string DiagnosticSummary(Entry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.diagnosticStage)) return "Diagnostics: not recorded by the older build; original failure unknown.";
+            return "Stage: " + SafeDiagnosticStage(entry.diagnosticStage) +
+                (entry.diagnosticErrorCode == 0 ? "" : "; Economy code: " + entry.diagnosticErrorCode) +
+                (string.IsNullOrEmpty(entry.diagnosticVerificationStatus) ? "" : "; status: " + SafeVerificationStatus(entry.diagnosticVerificationStatus)) +
+                (string.IsNullOrEmpty(entry.diagnosticFailureType) ? "" : "; error type: " + SafeFailureType(entry.diagnosticFailureType));
         }
 
         internal static void Save()
@@ -227,39 +423,49 @@ namespace CloudServices
                 await Unity.Services.Economy.EconomyService.Instance.Configuration.SyncConfigurationAsync();
                 if (!NativeSessionMatches(entry.owner, session, entry.environment) || !storeSessionMatches()) return false;
                 var definition = Unity.Services.Economy.EconomyService.Instance.Configuration.GetRealMoneyPurchase(entry.economyId);
-                if (definition?.StoreIdentifiers?.AppleAppStore != entry.product || definition.Rewards == null) return false;
+                if (definition?.StoreIdentifiers?.AppleAppStore != entry.product || definition.Rewards == null)
+                { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
                 var expected = definition.Rewards.Select(r => new Reward
                 {
                     id = r.Item.GetReferencedConfigurationItem().Id, amount = r.Amount,
                     inventory = r.Item.GetReferencedConfigurationItem() is Unity.Services.Economy.Model.InventoryItemDefinition
                 }).ToList();
                 if (expected.Count == 0 || expected.Any(r => r.amount <= 0 || (!r.inventory && r.id != "COINS" && r.id != "PU_DELETE" &&
-                    r.id != "PU_LOOKAHEAD" && r.id != "PU_LEVELUP" && r.id != "PU_EXTRATURNS") || (r.inventory && r.id != "NO_ADS"))) return false;
+                    r.id != "PU_LOOKAHEAD" && r.id != "PU_LEVELUP" && r.id != "PU_EXTRATURNS") || (r.inventory && r.id != "NO_ADS")))
+                { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
                 entry.redemptionStarted = true;
-                Save(); // Any failure after this point has an UNCERTAIN outcome. No blind retry.
+                RecordDiagnostic(entry, "redemption_submitted"); // Saved BEFORE the request; never clear on error or retry blindly.
                 var result = await Unity.Services.Economy.EconomyService.Instance.Purchases.RedeemAppleAppStorePurchaseAsync(
                     new Unity.Services.Economy.RedeemAppleAppStorePurchaseArgs(entry.economyId, receipt, entry.localCost, entry.currency));
-                var rewards = ResponseRewards(result?.Rewards);
-                if (result?.Verification?.Status != Unity.Services.Economy.Model.AppleVerification.StatusOptions.VALID ||
-                    !IdentityMatches(result.Verification.Store?.Receipt, entry.product, entry.transaction) || !RewardsMatch(expected, rewards)) return false;
+                string status = result?.Verification?.Status.ToString();
+                if (result?.Verification?.Status != Unity.Services.Economy.Model.AppleVerification.StatusOptions.VALID)
+                { RecordDiagnostic(entry, "verification_not_valid", status: status); return false; }
+                if (!IdentityMatches(result.Verification.Store?.Receipt, entry.product, entry.transaction))
+                { RecordDiagnostic(entry, "transaction_identity_mismatch", status: status); return false; }
+                var rewards = ResponseRewards(result.Rewards);
+                if (!RewardsMatch(expected, rewards))
+                { RecordDiagnostic(entry, "reward_mismatch", status: status); return false; }
                 // Save proof to the ORIGINAL owner's entry even if the UI session changed while awaiting the server.
                 // Do not apply a wallet response, send analytics or confirm in a stale session.
                 entry.rewards = rewards;
                 entry.validated = true;
-                Save();
+                RecordDiagnostic(entry, "validated", status: status);
                 return NativeSessionMatches(entry.owner, session, entry.environment) && storeSessionMatches();
             }
             catch (Unity.Services.Economy.EconomyAppleAppStorePurchaseFailedException exception)
             {
+                RecordDiagnostic(entry, "economy_rejected", exception.ErrorCode, exception.Data?.Verification?.Status.ToString());
                 Debug.LogWarning("[IAP] Redemption rejected: code=" + exception.ErrorCode + "; status=" + exception.Data?.Verification?.Status + ". Order retained; duplicate alone does not prove ownership or grants.");
             }
             catch (Unity.Services.Economy.EconomyException exception)
             {
+                RecordDiagnostic(entry, "economy_error", exception.ErrorCode);
                 Debug.LogWarning("[IAP] Economy request failed: code=" + exception.ErrorCode + ". Journal retained for recovery.");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning("[IAP] Recovery blocked: " + exception.GetType().Name + ". Preserve pending order/journal.");
+                RecordDiagnostic(entry, "client_error", failureType: exception.GetType().Name);
+                Debug.LogWarning("[IAP] Recovery blocked: " + SafeFailureType(exception.GetType().Name) + ". Preserve pending order/journal.");
             }
             finally { InFlight.Remove(key); }
             return false;

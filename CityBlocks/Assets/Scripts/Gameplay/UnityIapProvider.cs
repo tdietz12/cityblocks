@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Gameplay
 {
     /// <summary>Apple IAP bridge. Checkout stays closed; native validation/replay tests are still release gates.</summary>
-    public sealed class UnityIapProvider : MonoBehaviour
+    public sealed partial class UnityIapProvider : MonoBehaviour
     {
         private const string OffersResourcesPath = "StoreOffers";
         private static UnityIapProvider instance;
@@ -26,9 +26,389 @@ namespace Gameplay
         private string recoveryTrigger = "resume"; // Cold-start redelivery is part of session resume/recovery.
         private string refreshedReceipt;
         private bool receiptRefreshBusy;
+        private Task<string> firstRedemptionReceiptTask;
+
+        private static Task<string> RequestFreshReceiptAsync(Action<Action<string>, Action<string>> refresh,
+            Func<bool> sessionMatches, Action<string> recordStage)
+        {
+            var completion = new TaskCompletionSource<string>();
+            if (!sessionMatches()) { completion.SetResult(null); return completion.Task; }
+            try
+            {
+                refresh(receipt =>
+                {
+                    if (completion.Task.IsCompleted) return;
+                    try
+                    {
+                        if (!sessionMatches())
+                        { recordStage("receipt_session_changed"); completion.TrySetResult(null); return; }
+                        string fresh;
+                        try { fresh = CloudServices.ApplePurchaseRecovery.AppReceipt(receipt, null, null); }
+                        catch { recordStage("receipt_format_invalid"); completion.TrySetResult(null); return; }
+                        recordStage("receipt_refreshed");
+                        completion.TrySetResult(fresh);
+                    }
+                    catch (Exception exception) { completion.TrySetException(exception); }
+                }, error =>
+                {
+                    if (completion.Task.IsCompleted) return;
+                    try
+                    {
+                        recordStage(sessionMatches() ? "receipt_refresh_failed" : "receipt_session_changed");
+                        completion.TrySetResult(null); // Never store or display Apple's error payload.
+                    }
+                    catch (Exception exception) { completion.TrySetException(exception); }
+                });
+            }
+            catch (Exception)
+            {
+                if (!completion.Task.IsCompleted)
+                {
+                    try { recordStage("receipt_refresh_failed"); completion.TrySetResult(null); }
+                    catch (Exception exception) { completion.TrySetException(exception); }
+                }
+            }
+            return completion.Task;
+        }
+
+        private async Task<string> FreshReceiptForFirstRedemptionAsync(CloudServices.ApplePurchaseRecovery.Entry entry,
+            string owner, long session, long revision)
+        {
+            if (entry == null || entry.validated || entry.redemptionStarted || nativePreflight || retainedInspectionSelected ||
+                receiptRefreshBusy || firstRedemptionReceiptTask != null || controller?.AppleStoreExtendedPurchaseService == null ||
+                !connected || !NativeReady(owner, session, revision)) return null;
+            receiptRefreshBusy = true;
+            try
+            {
+                CloudServices.ApplePurchaseRecovery.RecordDiagnostic(entry, "receipt_refresh_started");
+                Report("Refreshing Apple's app receipt before FIRST server redemption; Apple may prompt. No cached receipt fallback.");
+                firstRedemptionReceiptTask = RequestFreshReceiptAsync(
+                    (success, failure) => controller.AppleStoreExtendedPurchaseService.RefreshAppReceipt(success, failure),
+                    () => NativeReady(owner, session, revision),
+                    stage => CloudServices.ApplePurchaseRecovery.RecordDiagnostic(entry, stage));
+                return await firstRedemptionReceiptTask;
+            }
+            finally { firstRedemptionReceiptTask = null; receiptRefreshBusy = false; }
+        }
+
+        private const string PreflightProductId = "cityblocks.noads";
+        private bool nativePreflight;
+        private bool preflightInvalidated;
+        private string preflightOwner;
+        private long preflightSession;
+        private long preflightRevision;
+        private string preflightProductStatus = "Not fetched";
+        private string preflightReceiptStatus = "Not inspected — use explicit Refresh Receipt";
+        private string nativePreflightStatus = "READ-ONLY — checkout remains closed\nNot started. Connect manually, then explicitly refresh the receipt.";
+        private bool sandboxNoAds;
+        private bool sandboxInvalidated;
+        private bool sandboxAcknowledged;
+        private bool sandboxPurchaseAttempted;
+        private string sandboxOwner;
+        private long sandboxSession;
+        private long sandboxRevision;
+        private bool retainedInspectionSelected;
+        private bool retainedInspectionBusy;
+        private string retainedInspectionStatus = "READ-ONLY PURCHASE DIAGNOSTICS — no transactions changed.";
+        private bool reconciliationSelected;
+        private bool reconciliationBusy;
+        private bool reconciliationInvalidated;
+        private string reconciliationOwner;
+        private long reconciliationSession;
+        private long reconciliationRevision;
+        private CloudServices.ApplePurchaseRecovery.Entry reconciliationEntry;
+        private TaskCompletionSource<UnityEngine.Purchasing.PendingOrder> reconciliationOrderReady;
+        [SerializeField, Min(1)] private int reconciliationWaitSeconds = 60;
+
+        internal bool ReconciliationSelected => reconciliationSelected;
+        internal bool CanStartReconciliation => !validatedRestoreSelected && !reconciliationBusy && !reconciliationSelected && !retainedInspectionSelected && !nativePreflight && !sandboxNoAds &&
+            controller == null && !purchaseBusy && !receiptRefreshBusy && !fetchBusy && processing.Count == 0 &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
+
+        private bool ReconciliationReady() => reconciliationSelected && !reconciliationInvalidated && !destroyed &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            NativeReady(reconciliationOwner, reconciliationSession, reconciliationRevision);
+
+        private static bool ReconciliationOrderMatches(UnityEngine.Purchasing.Order order, CloudServices.ApplePurchaseRecovery.Entry entry)
+        {
+            if (entry == null || order?.Info?.Apple == null || order.Info.TransactionID != entry.transaction ||
+                order.Info.Apple.AppAccountToken?.ToString() != entry.accountToken) return false;
+            var items = order.CartOrdered?.Items()?.ToList();
+            return items != null && items.Count == 1 && items[0].Quantity == 1 && items[0].Product?.definition != null &&
+                items[0].Product.definition.id == "cityblocks.noads" && items[0].Product.definition.storeSpecificId == "cityblocks.noads" &&
+                items[0].Product.definition.type == UnityEngine.Purchasing.ProductType.NonConsumable;
+        }
+
+        private void AbortReconciliationPreparation(string reason)
+        {
+            reconciliationInvalidated = true;
+            reconciliationOrderReady?.TrySetResult(null);
+            Report(reason + " Retained order/journal preserved. No automatic retry.");
+        }
+
+        internal async Task ReconcileRetainedNoAdsAsync(bool acknowledged)
+        {
+            if (!acknowledged || !CanStartReconciliation)
+            { Report("Reconciliation requires explicit MAY GRANT acknowledgement and a fresh iPhone development session. Relaunch first."); return; }
+            reconciliationSelected = true;
+            reconciliationBusy = true;
+            reconciliationOwner = CloudServices.AccountService.PlayerId;
+            reconciliationSession = CloudServices.AccountService.SessionRevision;
+            reconciliationRevision = storeRevision;
+            try
+            {
+                reconciliationEntry = CloudServices.ApplePurchaseRecovery.EligibleNoAdsReconciliation(reconciliationOwner, CloudServices.CloudBootstrap.EnvironmentName);
+                if (reconciliationEntry == null)
+                { Report("No single eligible original-account uncertain No Ads order, or reconciliation already attempted. Nothing submitted."); return; }
+                var offers = Resources.LoadAll<StoreOfferDefinition>(OffersResourcesPath).Where(SandboxOfferMatches).ToList();
+                if (offers.Count != 1) { Report("Exact No Ads offer unavailable. Nothing submitted."); return; }
+                offersById.Add(PreflightProductId, offers[0]);
+                pendingCatalog = new UnityEngine.Purchasing.CatalogProvider();
+                pendingCatalog.AddProduct(PreflightProductId, UnityEngine.Purchasing.ProductType.NonConsumable);
+                reconciliationOrderReady = new TaskCompletionSource<UnityEngine.Purchasing.PendingOrder>();
+                Report("Preparing original No Ads order only. No new purchase; native receipt refresh may prompt.");
+                var preparation = InitializeStore();
+                if (await Task.WhenAny(preparation, Task.Delay(Math.Max(1, reconciliationWaitSeconds) * 1000)) != preparation)
+                { AbortReconciliationPreparation("Native connection timed out; no reconciliation submitted."); return; }
+                await preparation;
+                var pendingTask = reconciliationOrderReady.Task;
+                if (await Task.WhenAny(pendingTask, Task.Delay(Math.Max(1, reconciliationWaitSeconds) * 1000)) != pendingTask)
+                { AbortReconciliationPreparation("Native order read-back timed out; no reconciliation submitted."); return; }
+                var pending = await pendingTask;
+                if (pending == null || !ReconciliationReady() || !ReconciliationOrderMatches(pending, reconciliationEntry))
+                { Report("Original native pending transaction/token not established. Nothing submitted."); return; }
+                receiptRefreshBusy = true;
+                var receiptTask = RequestFreshReceiptAsync(
+                    (success, failure) => controller.AppleStoreExtendedPurchaseService.RefreshAppReceipt(success, failure),
+                    ReconciliationReady, stage => Report("Reconciliation preparation: " + stage + ". No server submission yet."));
+                if (await Task.WhenAny(receiptTask, Task.Delay(Math.Max(1, reconciliationWaitSeconds) * 1000)) != receiptTask)
+                { AbortReconciliationPreparation("Receipt refresh timed out; no reconciliation submitted."); return; }
+                string receipt = await receiptTask;
+                receiptRefreshBusy = false;
+                if (receipt == null || !ReconciliationReady() || !CloudServices.ApplePurchaseRecovery.RefreshedReceiptMatches(receipt, reconciliationEntry))
+                { Report("Fresh receipt does not uniquely match the retained No Ads transaction, or session changed. Nothing submitted."); return; }
+                preflightReceiptStatus = "Fresh receipt matches the unique retained No Ads transaction (inclusion only; Economy must validate).";
+                bool verified = await CloudServices.ApplePurchaseRecovery.ReconcileNoAdsAsync(reconciliationEntry, receipt,
+                    pending.Info.Apple.AppAccountToken?.ToString(), reconciliationSession, ReconciliationReady, acknowledged);
+                if (!ReconciliationReady()) { Report("Reconciliation session changed. Original-owner journal retained; no confirmation."); return; }
+                if (!verified)
+                { Report("Reconciliation not proven; retained without confirmation. " + CloudServices.ApplePurchaseRecovery.DiagnosticSummary(reconciliationEntry)); return; }
+                if (!await CloudServices.PlayerWallet.RefreshAfterPurchaseAsync(reconciliationOwner, reconciliationSession) ||
+                    !ReconciliationReady() || !CloudServices.PlayerWallet.AdsRemoved || !ReconciliationOrderMatches(pending, reconciliationEntry))
+                { Report("Server proof saved; fresh same-account cloud No Ads required before native confirmation. Order retained."); return; }
+                confirming.Add(reconciliationEntry.transaction);
+                controller.ConfirmPurchase(pending);
+                if (!reconciliationEntry.confirmed) Report("Reconciliation validated; fresh cloud No Ads present. Waiting for original native confirmation.");
+            }
+            catch (Exception exception)
+            { Report("Reconciliation retained: " + exception.GetType().Name + ". No local grants or automatic retries."); }
+            finally { reconciliationBusy = false; receiptRefreshBusy = false; }
+        }
 
         public static UnityIapProvider Instance => instance;
         public string Feedback { get; private set; } = "Checkout is not enabled.";
+        internal string NativePreflightStatus => retainedInspectionSelected ? retainedInspectionStatus : nativePreflightStatus;
+        internal bool RetainedInspectionSelected => retainedInspectionSelected;
+        internal bool CanInspectRetainedPurchase => !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionBusy && !nativePreflight && !sandboxNoAds && controller == null &&
+            !purchaseBusy && !fetchBusy && !receiptRefreshBusy && processing.Count == 0 && !destroyed &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
+
+        private bool InspectionSessionMatches(string owner, long session, long revision, string environment) =>
+            retainedInspectionSelected && !nativePreflight && !sandboxNoAds && controller == null &&
+            environment == CloudServices.CloudBootstrap.EnvironmentName &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, environment) &&
+            NativeReady(owner, session, revision);
+
+        private static string InventoryInspectionSummary(int count, bool hasMore) =>
+            "Economy development inventory NO_ADS: " + (hasMore ? "at least " : "") + count +
+            (hasMore ? " (additional pages; count incomplete)" : " (filtered read completed)") +
+            "\nInventory presence alone does NOT prove which transaction was fulfilled.\nNo redemption, confirmation, grant or cache update performed.";
+
+        internal async Task InspectRetainedPurchaseAsync()
+        {
+            if (!CanInspectRetainedPurchase)
+            {
+                // This does not join a purchase/recovery session or connect to Apple. Relaunch first.
+                Report("Inspection requires a fresh iPhone Development launch, online sign-in, and no selected native test mode.");
+                return;
+            }
+            retainedInspectionSelected = true;
+            retainedInspectionBusy = true;
+            string owner = CloudServices.AccountService.PlayerId;
+            long session = CloudServices.AccountService.SessionRevision;
+            long revision = storeRevision;
+            string environment = CloudServices.CloudBootstrap.EnvironmentName;
+            string journalSummary = CloudServices.ApplePurchaseRecovery.InspectRetainedNoAds(owner, environment);
+            retainedInspectionStatus = "READ-ONLY PURCHASE DIAGNOSTICS\n" + journalSummary + "\nReading current development NO_ADS inventory...";
+            try
+            {
+                var result = await Unity.Services.Economy.EconomyService.Instance.PlayerInventory.GetInventoryAsync(
+                    new Unity.Services.Economy.GetInventoryOptions
+                    {
+                        InventoryItemIds = new List<string> { "NO_ADS" }, ItemsPerFetch = 100
+                    });
+                if (!InspectionSessionMatches(owner, session, revision, environment))
+                { retainedInspectionStatus = "READ-ONLY DIAGNOSTICS INVALIDATED: account/session/environment changed. No inventory result applied."; return; }
+                if (result?.PlayersInventoryItems == null)
+                { retainedInspectionStatus = "READ-ONLY PURCHASE DIAGNOSTICS\n" + journalSummary + "\nInventory response unavailable; ownership NOT inferred."; return; }
+                int count = result.PlayersInventoryItems.Count(item => item != null && item.InventoryItemId == "NO_ADS");
+                retainedInspectionStatus = "READ-ONLY PURCHASE DIAGNOSTICS\n" + journalSummary + "\n" + InventoryInspectionSummary(count, result.HasNext);
+            }
+            catch (Unity.Services.Economy.EconomyException exception)
+            {
+                retainedInspectionStatus = InspectionSessionMatches(owner, session, revision, environment) ?
+                    "READ-ONLY PURCHASE DIAGNOSTICS\n" + journalSummary + "\nInventory read failed: code=" + exception.ErrorCode +
+                    ". Original purchase outcome is still unknown; nothing modified." : "READ-ONLY DIAGNOSTICS INVALIDATED: session changed.";
+            }
+            catch (Exception exception)
+            {
+                retainedInspectionStatus = InspectionSessionMatches(owner, session, revision, environment) ?
+                    "READ-ONLY PURCHASE DIAGNOSTICS\n" + journalSummary + "\nInventory read blocked: " + exception.GetType().Name +
+                    ". No service payload or credentials displayed." : "READ-ONLY DIAGNOSTICS INVALIDATED: session changed.";
+            }
+            finally { retainedInspectionBusy = false; }
+        }
+
+        internal bool NativePreflightStarted => nativePreflight;
+        internal bool CanRefreshPreflightReceipt => nativePreflight && !receiptRefreshBusy && connected && PreflightReady();
+        internal bool SandboxNoAdsStarted => sandboxNoAds;
+        internal bool CanBuySandboxNoAds => sandboxNoAds && !sandboxPurchaseAttempted && !purchaseBusy && !fetchBusy &&
+            !receiptRefreshBusy && processing.Count == 0 && connected && productsReady && SandboxReady();
+        internal bool CanRefreshSandboxReceipt => sandboxNoAds && !receiptRefreshBusy && connected && SandboxReady();
+
+        private bool SandboxReady() => sandboxAcknowledged && !nativePreflight && !sandboxInvalidated &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            NativeReady(sandboxOwner, sandboxSession, sandboxRevision);
+
+        private static bool SandboxOfferMatches(StoreOfferDefinition offer) => offer != null &&
+            CloudServices.ApplePurchaseRecovery.SupportedOffer(offer) && offer.productId == PreflightProductId &&
+            offer.appleProductId == PreflightProductId && offer.economyPurchaseId == "RMP_NOADS" && offer.noAdsOffer && offer.nonConsumable;
+
+        private static bool SandboxGrantMatches(string economyId, string product, List<CloudServices.ApplePurchaseRecovery.Reward> rewards) =>
+            economyId == "RMP_NOADS" && product == PreflightProductId && rewards != null && rewards.Count == 1 &&
+            rewards[0] != null && rewards[0].id == "NO_ADS" && rewards[0].amount == 1 && rewards[0].inventory;
+
+        private async Task<bool> ValidateSandboxDefinitionAsync()
+        {
+            if (!SandboxReady()) return false;
+            try
+            {
+                await Unity.Services.Economy.EconomyService.Instance.Configuration.SyncConfigurationAsync();
+                if (!SandboxReady()) return false;
+                var definition = Unity.Services.Economy.EconomyService.Instance.Configuration.GetRealMoneyPurchase("RMP_NOADS");
+                if (definition?.StoreIdentifiers?.AppleAppStore != PreflightProductId || definition.Rewards == null) return false;
+                var rewards = definition.Rewards.Select(r => new CloudServices.ApplePurchaseRecovery.Reward
+                {
+                    id = r.Item.GetReferencedConfigurationItem().Id, amount = r.Amount,
+                    inventory = r.Item.GetReferencedConfigurationItem() is Unity.Services.Economy.Model.InventoryItemDefinition
+                }).ToList();
+                return SandboxGrantMatches(definition.Id, definition.StoreIdentifiers.AppleAppStore, rewards);
+            }
+            catch (Exception exception) { Report("Sandbox catalog check blocked: " + exception.GetType().Name + ". No purchase started."); return false; }
+        }
+
+        internal async Task StartNoAdsSandboxAsync(bool acknowledged)
+        {
+            if (validatedRestoreSelected) { Report("Same-install restore owns this launch; no Sandbox purchase mode. Relaunch to change modes."); return; }
+            if (!acknowledged || !PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName))
+            { Report("Sandbox test blocked. Acknowledge your Apple Sandbox tester on an iPhone Development Build."); return; }
+            if (reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
+            { Report("A test mode/catalog is already active. Relaunch to select Sandbox; read-only mode cannot be converted."); return; }
+            sandboxNoAds = true;
+            sandboxAcknowledged = true;
+            if (!await CloudServices.CloudBootstrap.EnsureSignedInAsync() || destroyed)
+            { Report("Sandbox test needs online sign-in. Relaunch to retry."); return; }
+            sandboxOwner = CloudServices.AccountService.PlayerId;
+            sandboxSession = CloudServices.AccountService.SessionRevision;
+            sandboxRevision = storeRevision;
+            if (!SandboxReady() || !await ValidateSandboxDefinitionAsync() || !SandboxReady())
+            { Report("Sandbox blocked: project/session/routing or exact RMP_NOADS → NO_ADS x1 inventory mapping failed."); return; }
+            var offers = Resources.LoadAll<StoreOfferDefinition>(OffersResourcesPath).Where(SandboxOfferMatches).ToList();
+            if (offers.Count != 1) { Report("Sandbox No Ads offer missing/duplicated. No store connection."); return; }
+            offersById.Add(PreflightProductId, offers[0]);
+            pendingCatalog = new UnityEngine.Purchasing.CatalogProvider();
+            pendingCatalog.AddProduct(PreflightProductId, UnityEngine.Purchasing.ProductType.NonConsumable);
+            Report("Sandbox mapping verified: NO_ADS inventory x1. Connecting only No Ads; general checkout stays closed.");
+            await InitializeStore();
+        }
+
+        internal async Task BuySandboxNoAdsAsync(bool acknowledged)
+        {
+            if (!acknowledged || !CanBuySandboxNoAds)
+            { Report("Sandbox buy blocked: acknowledge tester, await native readiness, and use only one attempt per launch."); return; }
+            await PurchaseAsync(PreflightProductId, true);
+        }
+
+        private static bool PreflightContextAllowed(bool editor, RuntimePlatform platform, bool development, string environment) =>
+            !editor && platform == RuntimePlatform.IPhonePlayer && development && environment == "development";
+
+        private bool PreflightReady() => nativePreflight && !preflightInvalidated &&
+            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            NativeReady(preflightOwner, preflightSession, preflightRevision);
+
+        internal async Task StartNoAdsPreflightAsync()
+        {
+            if (validatedRestoreSelected) { Report("Same-install restore owns this launch; relaunch before selecting preflight."); return; }
+            if (!PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName))
+            { Report("Preflight blocked: requires an iPhone Development Build using development."); return; }
+            if (reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
+            { Report("Preflight already started or another catalog is active. Relaunch; no second store handler created."); return; }
+            // One-way read-only mode for this launch, established BEFORE any connection or callback.
+            nativePreflight = true;
+            if (!await CloudServices.CloudBootstrap.EnsureSignedInAsync() || destroyed)
+            { Report("Preflight requires online sign-in. Relaunch to retry."); return; }
+            preflightOwner = CloudServices.AccountService.PlayerId;
+            preflightSession = CloudServices.AccountService.SessionRevision;
+            preflightRevision = storeRevision;
+            if (!PreflightReady())
+            { Report("Preflight blocked by project/account/development routing checks. Relaunch to retry."); return; }
+            Report("Connecting read-only to Apple for No Ads. No purchase, redemption or confirmation.");
+            await InitializeStore();
+        }
+
+        private static string ReceiptFormatStatus(string receipt)
+        {
+            if (string.IsNullOrWhiteSpace(receipt)) return "Missing";
+            try
+            {
+                CloudServices.ApplePurchaseRecovery.AppReceipt(receipt, null, null);
+                return "Base64 ASN.1 format available (NOT server validation)";
+            }
+            catch { return "Wrong/unsupported format (NOT server validation)"; }
+        }
+
+        private void InspectPreflightOrder(UnityEngine.Purchasing.Order order)
+        {
+            if (!PreflightReady()) return;
+            preflightReceiptStatus = ReceiptFormatStatus(order?.Info?.Apple?.AppReceipt);
+            Report("Native order observed read-only; retained without redemption, grants or confirmation.");
+        }
+
+        internal void RefreshPreflightReceipt()
+        {
+            if (!CanRefreshPreflightReceipt || controller?.AppleStoreExtendedPurchaseService == null)
+            { Report("Preflight receipt refresh unavailable. Connect first; changed sessions require relaunch."); return; }
+            receiptRefreshBusy = true;
+            Report("Refreshing app receipt explicitly; Apple may show a sign-in prompt.");
+            try
+            {
+                controller.AppleStoreExtendedPurchaseService.RefreshAppReceipt(receipt =>
+                {
+                    receiptRefreshBusy = false;
+                    if (!PreflightReady()) return;
+                    preflightReceiptStatus = ReceiptFormatStatus(receipt);
+                    Report("Read-only receipt refresh finished. No purchase fetch, redemption or confirmation.");
+                }, error =>
+                {
+                    receiptRefreshBusy = false;
+                    if (PreflightReady()) Report("Native receipt refresh failed. No receipt, credentials or service payload logged.");
+                });
+            }
+            catch (Exception exception)
+            { receiptRefreshBusy = false; Report("Preflight receipt refresh blocked: " + exception.GetType().Name); }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { instance = null; }
@@ -76,6 +456,9 @@ namespace Gameplay
         }
 
         private bool NativeReady(string owner, long session, long revision) => !destroyed && revision == storeRevision &&
+            (!sandboxNoAds || (sandboxAcknowledged && !nativePreflight && !sandboxInvalidated &&
+                PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+                !string.IsNullOrEmpty(sandboxOwner) && owner == sandboxOwner && session == sandboxSession && revision == sandboxRevision)) &&
             CloudServices.ApplePurchaseRecovery.NativeSessionMatches(owner, session, CloudServices.CloudBootstrap.EnvironmentName);
 
         private async Task InitializeStore()
@@ -85,7 +468,8 @@ namespace Gameplay
                 if (!await CloudServices.CloudBootstrap.EnsureSignedInAsync() || destroyed) return;
                 string owner = CloudServices.AccountService.PlayerId;
                 long session = CloudServices.AccountService.SessionRevision;
-                if (!NativeReady(owner, session, storeRevision)) return;
+                if (validatedRestoreSelected && !ValidatedRestoreReady()) return;
+                if (!NativeReady(owner, session, storeRevision) || (nativePreflight && !PreflightReady())) return;
                 controller = UnityEngine.Purchasing.UnityIAPServices.StoreController();
                 controller.OnStoreConnected += OnStoreConnected;
                 controller.OnStoreDisconnected += OnStoreDisconnected;
@@ -107,26 +491,119 @@ namespace Gameplay
         {
             connected = true;
             productsReady = false;
+            if (validatedRestoreSelected) { ValidatedRestoreConnected(); return; }
+            if (reconciliationSelected)
+            {
+                if (!ReconciliationReady()) return;
+                controller.FetchProductsWithNoRetries(new List<UnityEngine.Purchasing.ProductDefinition>
+                { new UnityEngine.Purchasing.ProductDefinition(PreflightProductId, UnityEngine.Purchasing.ProductType.NonConsumable) });
+                return;
+            }
+            if (nativePreflight)
+            {
+                if (!PreflightReady()) return;
+                controller.FetchProductsWithNoRetries(new List<UnityEngine.Purchasing.ProductDefinition>
+                {
+                    new UnityEngine.Purchasing.ProductDefinition(PreflightProductId, UnityEngine.Purchasing.ProductType.NonConsumable)
+                });
+                Report("Apple connected read-only. Fetching only cityblocks.noads metadata.");
+                return;
+            }
+            if (sandboxNoAds && !SandboxReady()) return;
             pendingCatalog.FetchProducts(products => controller.FetchProducts(products));
+        }
+
+        private static string PreflightMetadataStatus(List<UnityEngine.Purchasing.Product> products)
+        {
+            if (products == null || products.Count != 1) return "Missing/unexpected product list";
+            var product = products[0];
+            if (product?.definition == null || product.definition.id != PreflightProductId ||
+                product.definition.storeSpecificId != PreflightProductId || product.definition.type != UnityEngine.Purchasing.ProductType.NonConsumable)
+                return "Unexpected product identity/type";
+            if (!product.availableToPurchase) return "Apple reports unavailable";
+            if (product.metadata == null || product.metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode) ||
+                string.IsNullOrWhiteSpace(product.metadata.localizedPriceString)) return "Native price/currency unavailable";
+            return "Available; " + product.metadata.localizedPriceString + " " + product.metadata.isoCurrencyCode +
+                " (native price " + product.metadata.localizedPrice.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
         }
 
         private void OnProductsFetched(List<UnityEngine.Purchasing.Product> products)
         {
+            if (validatedRestoreSelected) { ValidatedRestoreProductsFetched(products); return; }
+            if (reconciliationSelected)
+            {
+                if (!ReconciliationReady() || reconciliationOrderReady == null || reconciliationOrderReady.Task.IsCompleted) return;
+                preflightProductStatus = PreflightMetadataStatus(products);
+                productsReady = preflightProductStatus.StartsWith("Available;", StringComparison.Ordinal);
+                if (!productsReady) { AbortReconciliationPreparation("No Ads native metadata mismatched/unavailable."); return; }
+                if (!fetchBusy)
+                {
+                    fetchBusy = true;
+                    try { controller.FetchPurchases(); }
+                    catch { fetchBusy = false; AbortReconciliationPreparation("Native order read-back failed."); }
+                }
+                return;
+            }
+            if (nativePreflight)
+            {
+                if (!PreflightReady()) return;
+                preflightProductStatus = PreflightMetadataStatus(products);
+                Report("Read-only native metadata fetch finished. No checkout or purchase recovery started.");
+                return;
+            }
+            if (sandboxNoAds)
+            {
+                if (!SandboxReady()) return;
+                preflightProductStatus = PreflightMetadataStatus(products);
+                productsReady = preflightProductStatus.StartsWith("Available;", StringComparison.Ordinal);
+                Report(productsReady ? "Sandbox No Ads native metadata ready. Await recovery, then use the explicit BUY button once." :
+                    "Sandbox No Ads metadata unavailable/mismatched. Purchase remains blocked.");
+                if (productsReady) CheckPendingPurchases("resume");
+                return;
+            }
             productsReady = true;
             CheckPendingPurchases("resume");
         }
 
         private void OnStoreDisconnected(UnityEngine.Purchasing.StoreConnectionFailureDescription failure)
-        { connected = false; productsReady = false; fetchBusy = false; restoreBusy = false; refreshedReceipt = null; receiptRefreshBusy = false; storeRevision++; confirming.Clear(); Report("Store disconnected. Orders retained."); }
+        {
+            connected = false; productsReady = false; fetchBusy = false; restoreBusy = false; refreshedReceipt = null;
+            receiptRefreshBusy = false; storeRevision++; confirming.Clear();
+            if (validatedRestoreSelected) { AbortValidatedRestore("store disconnected"); return; }
+            if (nativePreflight) preflightInvalidated = true;
+            if (sandboxNoAds) sandboxInvalidated = true;
+            if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation store disconnected."); return; }
+            Report("Store disconnected. Orders retained; device tests require relaunch.");
+        }
         private void OnProductsFetchFailed(UnityEngine.Purchasing.ProductFetchFailed failure)
-        { productsReady = false; Report("Product fetch failed: " + failure.FailureReason); }
+        {
+            productsReady = false;
+            if (validatedRestoreSelected) { AbortValidatedRestore("native metadata fetch failed"); return; }
+            if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation product fetch failed."); return; }
+            Report("Product fetch failed: " + failure.FailureReason);
+        }
         private void OnPurchasesFetchFailed(UnityEngine.Purchasing.PurchasesFetchFailureDescription failure)
-        { fetchBusy = false; Report("Purchase recovery fetch failed: " + failure.FailureReason); }
+        {
+            fetchBusy = false;
+            if (validatedRestoreSelected) { AbortValidatedRestore("native order read-back failed"); return; }
+            if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation native order read-back failed."); return; }
+            Report("Purchase recovery fetch failed: " + failure.FailureReason);
+        }
 
         public async void Purchase(string productId)
         {
-            if (purchaseBusy || restoreBusy || controller == null || !connected || !productsReady ||
-                !offersById.TryGetValue(productId ?? "", out var offer) || !offer.CheckoutEnabled ||
+            if (validatedRestoreSelected) { Report("No purchase is permitted in same-install restore mode."); return; }
+            if (sandboxNoAds || reconciliationSelected) { Report("General checkout remains closed. Use only the explicitly selected development action."); return; }
+            await PurchaseAsync(productId, false);
+        }
+
+        private async Task PurchaseAsync(string productId, bool sandboxAction)
+        {
+            if (validatedRestoreSelected) { Report("Same-install restore cannot start a purchase."); return; }
+            if (reconciliationSelected || nativePreflight || purchaseBusy || restoreBusy || controller == null || !connected || !productsReady ||
+                !offersById.TryGetValue(productId ?? "", out var offer) ||
+                (!offer.CheckoutEnabled && !(sandboxAction && sandboxNoAds && SandboxOfferMatches(offer) && CanBuySandboxNoAds)) ||
+                (sandboxNoAds && !sandboxAction) ||
                 !CloudServices.ApplePurchaseRecovery.SupportedOffer(offer)) { Report("Checkout is not enabled or the store is not ready."); return; }
             string owner = CloudServices.AccountService.PlayerId;
             long session = CloudServices.AccountService.SessionRevision;
@@ -136,6 +613,15 @@ namespace Gameplay
             {
                 if (!NativeReady(owner, session, revision) || !await CloudServices.ConnectivityService.EnsureOnlineAsync("purchase") ||
                     !NativeReady(owner, session, revision)) { Report("Connect and sign in to purchase."); return; }
+                if (sandboxAction)
+                {
+                    if (sandboxPurchaseAttempted || !await ValidateSandboxDefinitionAsync() || !NativeReady(owner, session, revision))
+                    { Report("Sandbox purchase blocked by catalog/session checks. No payment sheet opened."); return; }
+                    if (!await CloudServices.PlayerWallet.RefreshAfterPurchaseAsync(owner, session) || !NativeReady(owner, session, revision))
+                    { Report("Fresh server wallet required before Sandbox purchase. No payment sheet opened."); return; }
+                    if (CloudServices.PlayerWallet.AdsRemoved)
+                    { Report("This cloud account already owns No Ads. Do not repurchase; restore/reinstall testing is a later step."); return; }
+                }
                 var product = controller.GetProductById(productId);
                 if (product == null || !product.availableToPurchase || product.definition.storeSpecificId != offer.appleProductId ||
                     product.metadata == null || product.metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode))
@@ -145,6 +631,11 @@ namespace Gameplay
                 controller.AppleStoreExtendedService.SetAppAccountToken(Guid.Parse(token));
                 refreshedReceipt = null; // A previously refreshed app receipt predates this new transaction.
                 recoveryTrigger = "purchase";
+                if (sandboxAction)
+                {
+                    sandboxPurchaseAttempted = true;
+                    Report("Opening one No Ads Sandbox purchase. General checkout remains closed; do not repeat an uncertain order.");
+                }
                 controller.PurchaseProduct(product);
             }
             catch (Exception exception) { Report("Checkout blocked: " + exception.GetType().Name + ". Journal retained."); }
@@ -154,7 +645,8 @@ namespace Gameplay
         /// <summary>No heartbeat. Called only after a successful connectivity/resume check or explicit restore.</summary>
         public void CheckPendingPurchases(string trigger)
         {
-            if (controller == null || !connected || !productsReady || fetchBusy || restoreBusy || destroyed ||
+            if (validatedRestoreSelected) return;
+            if (reconciliationSelected || nativePreflight || controller == null || !connected || !productsReady || fetchBusy || restoreBusy || destroyed ||
                 !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision)) return;
             recoveryTrigger = trigger == "back_online" || trigger == "restore_button" ? trigger : "resume";
             fetchBusy = true;
@@ -165,7 +657,8 @@ namespace Gameplay
         /// <summary>Native Apple restore, not a local No Ads grant. UI wiring is a later approved UI step.</summary>
         public void RestorePurchases()
         {
-            if (controller == null || !connected || !productsReady || restoreBusy || fetchBusy ||
+            if (validatedRestoreSelected) { Report("Same-install restore uses its one explicit attempt; no second restore."); return; }
+            if (reconciliationSelected || nativePreflight || sandboxNoAds || controller == null || !connected || !productsReady || restoreBusy || fetchBusy ||
                 !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision))
             { Report("Connect and sign in; restore is unavailable while checkout is gated."); return; }
             string owner = CloudServices.AccountService.PlayerId;
@@ -189,6 +682,9 @@ namespace Gameplay
         /// <summary>Explicit recovery action; may show Apple's sign-in prompt. Never retries an uncertain redemption.</summary>
         public void RefreshAppleReceipt()
         {
+            if (validatedRestoreSelected) { Report("Same-install restore reuses validated proof; no receipt refresh or redemption."); return; }
+            if (reconciliationSelected) { Report("Receipt refresh is managed by the selected reconciliation action only."); return; }
+            if (nativePreflight) { RefreshPreflightReceipt(); return; }
             string owner = CloudServices.AccountService.PlayerId;
             long session = CloudServices.AccountService.SessionRevision;
             long revision = storeRevision;
@@ -209,10 +705,28 @@ namespace Gameplay
             catch (Exception exception) { receiptRefreshBusy = false; Report("Receipt refresh blocked: " + exception.GetType().Name); }
         }
 
-        private void ProcessPendingPurchase(UnityEngine.Purchasing.PendingOrder order) => _ = ProcessOrderAsync(order, recoveryTrigger);
+        private void ProcessPendingPurchase(UnityEngine.Purchasing.PendingOrder order)
+        {
+            if (validatedRestoreSelected) return;
+            if (reconciliationSelected) return;
+            if (nativePreflight) { InspectPreflightOrder(order); return; }
+            _ = ProcessOrderAsync(order, recoveryTrigger);
+        }
 
         private void OnPurchasesFetched(UnityEngine.Purchasing.Orders orders)
         {
+            if (validatedRestoreSelected) { ValidatedRestorePurchasesFetched(orders); return; }
+            if (reconciliationSelected)
+            {
+                fetchBusy = false;
+                if (!ReconciliationReady() || !productsReady || reconciliationOrderReady == null || reconciliationOrderReady.Task.IsCompleted) return;
+                var matches = orders?.PendingOrders?.Where(o => ReconciliationOrderMatches(o, reconciliationEntry)).ToList();
+                if (matches == null || matches.Count != 1 || orders.ConfirmedOrders?.Any(o => ReconciliationOrderMatches(o, reconciliationEntry)) == true)
+                { AbortReconciliationPreparation("Original token-matched pending order not uniquely available."); return; }
+                reconciliationOrderReady.TrySetResult(matches[0]);
+                return;
+            }
+            if (nativePreflight) { Report("Purchase callback ignored read-only. All orders retained without processing."); return; }
             string trigger = recoveryTrigger == "purchase" ? "resume" : recoveryTrigger;
             fetchBusy = false;
             if (orders == null) return;
@@ -225,6 +739,8 @@ namespace Gameplay
 
         private async Task ProcessOrderAsync(UnityEngine.Purchasing.Order order, string trigger)
         {
+            if (validatedRestoreSelected) return;
+            if (nativePreflight || reconciliationSelected) return;
             string transaction = order?.Info?.TransactionID;
             if (string.IsNullOrWhiteSpace(transaction) || !processing.Add(transaction)) return;
             string owner = CloudServices.AccountService.PlayerId;
@@ -240,6 +756,8 @@ namespace Gameplay
                 { Report("Unknown, legacy, Starter or multi-item order retained without confirmation."); return; }
                 var metadata = items[0].Product.metadata;
                 if (metadata == null || metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(metadata.isoCurrencyCode)) return;
+                if (sandboxNoAds && (!SandboxOfferMatches(offer) || !await ValidateSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
+                { Report("Sandbox order retained: exact No Ads mapping/session not established."); return; }
                 long cost = Unity.Services.Analytics.AnalyticsService.Instance.ConvertCurrencyToMinorUnits(metadata.isoCurrencyCode, (double)metadata.localizedPrice);
                 if (cost <= 0 || cost > int.MaxValue) return;
                 var entry = CloudServices.ApplePurchaseRecovery.Bind(owner, CloudServices.CloudBootstrap.EnvironmentName,
@@ -248,15 +766,20 @@ namespace Gameplay
                 if (entry == null) { Report("Unowned or mismatched order retained. Return to the original account; do not erase journals."); return; }
                 if (!entry.validated)
                 {
-                    if (entry.redemptionStarted) { Report("Server outcome uncertain. Retained for reconciliation; no automatic re-redemption."); return; }
-                    string receipt = CloudServices.ApplePurchaseRecovery.AppReceipt(refreshedReceipt ?? order.Info.Apple.AppReceipt, order.Info.Receipt, transaction);
+                    if (entry.redemptionStarted)
+                    { Report("Server outcome uncertain. Retained for reconciliation; no automatic re-redemption. " + CloudServices.ApplePurchaseRecovery.DiagnosticSummary(entry)); return; }
+                    string receipt = await FreshReceiptForFirstRedemptionAsync(entry, owner, session, revision);
+                    if (receipt == null || !NativeReady(owner, session, revision))
+                    { Report("First redemption blocked: fresh receipt unavailable or session changed. " + CloudServices.ApplePurchaseRecovery.DiagnosticSummary(entry)); return; }
                     if (!await CloudServices.ApplePurchaseRecovery.RedeemAsync(entry, receipt, session, () => revision == storeRevision && !destroyed))
-                    { Report("Server validation/identity not established. Pending order retained."); return; }
+                    { Report("Server validation/identity not established. Pending order retained. " + CloudServices.ApplePurchaseRecovery.DiagnosticSummary(entry)); return; }
                 }
                 if (!NativeReady(owner, session, revision)) return;
                 // Invalidate an older Bootstrap request; it must not overwrite the post-purchase wallet.
                 if (!await CloudServices.PlayerWallet.RefreshAfterPurchaseAsync(owner, session) || !NativeReady(owner, session, revision))
                 { Report("Validated purchase saved; wallet refresh required before confirmation."); return; }
+                if (offer.noAdsOffer && !CloudServices.PlayerWallet.AdsRemoved)
+                { Report("Validated order retained: fresh cloud wallet lacks No Ads. No native confirmation or local grant."); return; }
                 if (!entry.analyticsRecorded)
                 {
                     entry.analyticsRecorded = true;
@@ -279,7 +802,8 @@ namespace Gameplay
                 {
                     try { controller.ConfirmPurchase(pending); }
                     catch { confirming.Remove(transaction); throw; }
-                    Report("Validated server rewards saved. Waiting for native confirmation.");
+                    Report(sandboxNoAds ? "Sandbox server validation passed; fresh same-account cloud No Ads is present. Waiting for native confirmation." :
+                        "Validated server rewards saved. Waiting for native confirmation.");
                 }
             }
             catch (Exception exception) { Report("Purchase retained: " + exception.GetType().Name + ". No local rewards or blind retries."); }
@@ -300,6 +824,21 @@ namespace Gameplay
 
         private void OnPurchaseConfirmed(UnityEngine.Purchasing.Order order)
         {
+            if (validatedRestoreSelected) { ValidatedRestoreConfirmed(order); return; }
+            if (reconciliationSelected)
+            {
+                if (!ReconciliationReady() || reconciliationEntry == null || !reconciliationEntry.validated ||
+                    !ReconciliationOrderMatches(order, reconciliationEntry)) return;
+                if (!(order is UnityEngine.Purchasing.ConfirmedOrder))
+                { confirming.Remove(reconciliationEntry.transaction); Report("Server proof retained; original native confirmation failed. No resubmission."); return; }
+                if (!confirming.Remove(reconciliationEntry.transaction)) return;
+                reconciliationEntry.confirmed = true;
+                CloudServices.ApplePurchaseRecovery.Save();
+                Report("Retained No Ads order RECONCILED AND CONFIRMED after exact server validation and fresh same-account cloud entitlement. No new purchase.");
+                return;
+            }
+            if (nativePreflight) { Report("Confirmation callback ignored read-only; no journal or entitlement changes."); return; }
+            if (sandboxNoAds && !SandboxReady()) return;
             string transaction = order?.Info?.TransactionID;
             if (string.IsNullOrEmpty(transaction) || !confirming.Remove(transaction)) return;
             if (order is UnityEngine.Purchasing.FailedOrder failed) { ProcessFailedPurchase(failed); return; }
@@ -313,13 +852,16 @@ namespace Gameplay
                 if (entry == null || !entry.validated) return;
                 entry.confirmed = true;
                 CloudServices.ApplePurchaseRecovery.Save();
-                Report("Purchase confirmed after server validation. Wallet credited; no coins spent or board resumed.");
+                Report(sandboxNoAds ? "Sandbox No Ads purchase CONFIRMED after server validation and fresh cloud entitlement. General checkout stays closed." :
+                    "Purchase confirmed after server validation. Wallet credited; no coins spent or board resumed.");
             }
             catch (Exception exception) { Report("Confirmation journal retained: " + exception.GetType().Name); }
         }
 
         private void ProcessFailedPurchase(UnityEngine.Purchasing.FailedOrder order)
         {
+            if (validatedRestoreSelected) { AbortValidatedRestore("native order failed"); return; }
+            if (nativePreflight) { Report("Purchase failure callback observed read-only; no purchase initiated or grant attempted."); return; }
             if (order == null) return;
             confirming.Remove(order.Info?.TransactionID ?? "");
             foreach (var item in order.CartOrdered.Items()) LevelAnalytics.PurchaseFailed(item.Product.definition.id, order.FailureReason.ToString());
@@ -327,19 +869,80 @@ namespace Gameplay
         }
         private void OnPurchaseDeferred(UnityEngine.Purchasing.DeferredOrder order) => Report("Purchase awaiting Apple approval. No rewards granted.");
         private void OnCloudSessionChanged(string owner)
-        { storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); fetchBusy = false; restoreBusy = false; CheckPendingPurchases("resume"); }
+        {
+            storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); fetchBusy = false; restoreBusy = false;
+            if (validatedRestoreSelected) { AbortValidatedRestore("cloud account/session changed"); return; }
+            if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation cloud account/session changed."); return; }
+            if (retainedInspectionSelected)
+            {
+                retainedInspectionStatus = "READ-ONLY DIAGNOSTICS INVALIDATED: account/session changed. Inspect again for the current account; nothing modified.";
+                return;
+            }
+            if (nativePreflight)
+            {
+                if (preflightOwner != null)
+                {
+                    preflightInvalidated = true;
+                    preflightProductStatus = "Invalidated by account/session change";
+                    preflightReceiptStatus = "Invalidated by account/session change";
+                    Report("Preflight account/session changed. Relaunch and explicitly start again; orders retained.");
+                }
+                return;
+            }
+            if (sandboxNoAds)
+            {
+                if (sandboxOwner != null)
+                {
+                    sandboxInvalidated = true;
+                    preflightProductStatus = "Invalidated by cloud session change";
+                    Report("Sandbox account/session changed. Relaunch; pending orders and journals retained.");
+                }
+                return;
+            }
+            CheckPendingPurchases("resume");
+        }
         private void OnStoreAccountChanged()
         {
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); productsReady = false; fetchBusy = false; restoreBusy = false;
+            if (validatedRestoreSelected) { AbortValidatedRestore("Apple account changed"); return; }
+            if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation Apple account changed."); return; }
+            if (nativePreflight)
+            {
+                preflightInvalidated = true;
+                preflightProductStatus = "Invalidated by Apple account change";
+                preflightReceiptStatus = "Invalidated by Apple account change";
+                Report("Apple account changed; native caches cleared. Relaunch preflight; no automatic fetch or processing.");
+                return;
+            }
+            if (sandboxNoAds)
+            {
+                sandboxInvalidated = true;
+                preflightProductStatus = "Invalidated by Apple account change";
+                Report("Sandbox Apple account changed. Relaunch explicitly; no automatic re-fetch or account reassignment.");
+                return;
+            }
             // IAP clears both caches BEFORE this callback. Fetch fresh products, never inspect stale cached orders.
             if (controller != null && connected) pendingCatalog.FetchProducts(products => controller.FetchProducts(products));
         }
-        private void Report(string message) { Feedback = message; Debug.Log("[IAP] " + message); }
+        private void Report(string message)
+        {
+            Feedback = message;
+            nativePreflightStatus = (validatedRestoreSelected ? (validatedRestoreCloudOnly
+                ? "EXISTING CLOUD NO ADS RECOVERY — no grant or pending confirmation\n"
+                : "SAME-INSTALL NO ADS RESTORE — no new purchase/redemption\n") :
+                reconciliationSelected ? "RECONCILE RETAINED NO ADS — general checkout closed\n" :
+                sandboxNoAds ? "SANDBOX NO ADS ONLY — general checkout closed\n" : "READ-ONLY — checkout remains closed\n") + message +
+                "\nNo Ads metadata: " + preflightProductStatus + "\nApp receipt: " + preflightReceiptStatus;
+            Debug.Log("[IAP] " + message);
+        }
 
         private void OnDestroy()
         {
             if (instance != this) return;
             destroyed = true;
+            if (validatedRestoreSelected) AbortValidatedRestore("provider destroyed");
+            reconciliationInvalidated = true;
+            reconciliationOrderReady?.TrySetResult(null);
             storeRevision++;
             PowerUpStore.PurchaseRequested -= Purchase;
             CloudServices.ConnectivityService.PurchaseRecoveryRequested -= CheckPendingPurchases;

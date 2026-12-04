@@ -83,6 +83,7 @@ namespace CloudServices
 
         private static async Task<bool> InitializeAndSignInAsync()
         {
+            int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Bootstrap, AccountConnectionDiagnostics.Stage.InitializeServices);
             try
             {
                 if (UnityServices.State == ServicesInitializationState.Uninitialized)
@@ -96,6 +97,7 @@ namespace CloudServices
                 else if (UnityServices.State == ServicesInitializationState.Initializing)
                 {
                     // Another package started initialization first; our environment/profile options were not applied.
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, AccountConnectionDiagnostics.Stage.WaitForServices, AccountConnectionDiagnostics.Outcome.Started);
                     Debug.LogWarning("[CloudBootstrap] Unity Services were initialized by another system before CloudBootstrap.");
                     while (UnityServices.State == ServicesInitializationState.Initializing) await Task.Yield();
                 }
@@ -103,28 +105,34 @@ namespace CloudServices
 
                 if (AuthenticationService.Instance.IsSignedIn)
                 {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, AccountConnectionDiagnostics.Stage.ExistingSession, AccountConnectionDiagnostics.Outcome.Succeeded);
                     SetState(CloudState.Online);
                     return true;
                 }
 
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, AccountConnectionDiagnostics.Stage.SignIn, AccountConnectionDiagnostics.Outcome.Started);
                 SetState(CloudState.SigningIn);
                 // Cached session → Game Center (iOS) → anonymous; see AccountService.
                 await AccountService.SignInAsync();
                 Debug.Log("[CloudBootstrap] Signed in. Environment=" + EnvironmentName + " PlayerId=" +
                           AuthenticationService.Instance.PlayerId + " Account=" + AccountKind);
                 SetState(CloudState.Online);
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, AccountConnectionDiagnostics.Stage.Online, AccountConnectionDiagnostics.Outcome.Succeeded);
                 return true;
             }
             catch (AuthenticationException exception)
             {
+                AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, exception);
                 Debug.LogWarning("[CloudBootstrap] Sign-in failed (code " + exception.ErrorCode + "): " + exception.Message);
             }
             catch (RequestFailedException exception)
             {
+                AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, exception);
                 Debug.LogWarning("[CloudBootstrap] Unity Services unavailable, continuing offline (code " + exception.ErrorCode + "): " + exception.Message);
             }
             catch (Exception exception)
             {
+                AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.Bootstrap, diagnosticAttempt, exception);
                 Debug.LogException(exception);
             }
 

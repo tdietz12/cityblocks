@@ -251,7 +251,17 @@ namespace Gameplay
 
             if (game != null && game.state == GameController.GameState.win && Definition.showAdAfterWin)
                 UnityAdsProvider.ShowBeforeReturningToMenu(Definition.levelNumber, LevelFlow.GoToMenu);
-            else LevelFlow.GoToMenu();
+            else
+            {
+                if (CloudServices.NoAdsDiagnostics.Enabled)
+                {
+                    _ = PowerUpStore.AdsRemoved; // Observe cached sources only; this does not request an ad or cloud refresh.
+                    CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu,
+                        game != null && game.state == GameController.GameState.win ?
+                        CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
+                }
+                LevelFlow.GoToMenu();
+            }
         }
 
         public void ExitToMenu()

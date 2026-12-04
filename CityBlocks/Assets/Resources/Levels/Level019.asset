@@ -87,4 +87,4 @@ MonoBehaviour:
   - type: 1
     target: 215
   tutorialSteps: []
-  showAdAfterWin: 0
+  showAdAfterWin: 1

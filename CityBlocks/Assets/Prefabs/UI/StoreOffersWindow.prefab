@@ -1165,10 +1165,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: '<size=12>Removes interstitial ads permanently.
-
-    Rewarded-ad features
-    remain available.</size>'
+  m_text: Removes interstitial ads permanently. Rewarded-ad features remain available.
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -1196,8 +1193,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 16
-  m_fontSizeBase: 16
+  m_fontSize: 12
+  m_fontSizeBase: 12
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -2342,6 +2339,7 @@ GameObject:
   - component: {fileID: 6230684948366295131}
   - component: {fileID: 6239782137794775263}
   - component: {fileID: 1134135837766067965}
+  - component: {fileID: 6972349689182820810}
   m_Layer: 5
   m_Name: MediumOfferRow
   m_TagString: Untagged
@@ -2494,6 +2492,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &6972349689182820810
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3328466170445951359}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 6230684948366295131}
+  offerTitle: {fileID: 6493364236747921254}
+  rewardDescription: {fileID: 8710505123545369318}
+  availabilityLabel: {fileID: 3134104642721475541}
 --- !u!1 &3431562470572819481
 GameObject:
   m_ObjectHideFlags: 0
@@ -2973,6 +2987,7 @@ GameObject:
   - component: {fileID: 4624949596614297789}
   - component: {fileID: 1839960284412258200}
   - component: {fileID: 7626525733437390040}
+  - component: {fileID: 9213379745882281064}
   m_Layer: 5
   m_Name: MegaOfferRow
   m_TagString: Untagged
@@ -3125,6 +3140,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &9213379745882281064
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3965648306564215209}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 4624949596614297789}
+  offerTitle: {fileID: 7332557117027009329}
+  rewardDescription: {fileID: 2271294588964855027}
+  availabilityLabel: {fileID: 1751224416391464790}
 --- !u!1 &4034153675994286147
 GameObject:
   m_ObjectHideFlags: 0
@@ -3139,6 +3170,7 @@ GameObject:
   - component: {fileID: 8227566540407761359}
   - component: {fileID: 912229734344209845}
   - component: {fileID: 2221682340120242464}
+  - component: {fileID: 6130444665726292298}
   m_Layer: 5
   m_Name: StarterOfferRow
   m_TagString: Untagged
@@ -3291,6 +3323,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &6130444665726292298
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4034153675994286147}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 8227566540407761359}
+  offerTitle: {fileID: 1863191373348718987}
+  rewardDescription: {fileID: 6920311137113118523}
+  availabilityLabel: {fileID: 8279165867346798257}
 --- !u!1 &4130879714449739456
 GameObject:
   m_ObjectHideFlags: 0
@@ -3443,6 +3491,7 @@ GameObject:
   - component: {fileID: 6355161035275406316}
   - component: {fileID: 3382779615264941317}
   - component: {fileID: 7042601944706457367}
+  - component: {fileID: 6044489062749851708}
   m_Layer: 5
   m_Name: LargeOfferRow
   m_TagString: Untagged
@@ -3595,6 +3644,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &6044489062749851708
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4260611833881799696}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 6355161035275406316}
+  offerTitle: {fileID: 99365737940501401}
+  rewardDescription: {fileID: 6346936830972485421}
+  availabilityLabel: {fileID: 3963861592415399636}
 --- !u!1 &5034160502570483768
 GameObject:
   m_ObjectHideFlags: 0
@@ -5006,7 +5071,7 @@ RectTransform:
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: -8, y: -8}
-  m_SizeDelta: {x: 76, y: 28}
+  m_SizeDelta: {x: 144, y: 28}
   m_Pivot: {x: 1, y: 1}
 --- !u!222 &3713869979119647136
 CanvasRenderer:
@@ -5917,6 +5982,7 @@ GameObject:
   - component: {fileID: 8535657739829122521}
   - component: {fileID: 4276013318319060639}
   - component: {fileID: 9143410132320469962}
+  - component: {fileID: 3486162944107896003}
   m_Layer: 5
   m_Name: SmallOfferRow
   m_TagString: Untagged
@@ -6069,6 +6135,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &3486162944107896003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7496045249131928630}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 8535657739829122521}
+  offerTitle: {fileID: 5177250300690988632}
+  rewardDescription: {fileID: 3335287344934754438}
+  availabilityLabel: {fileID: 3101225267068952014}
 --- !u!1 &7571594287169830607
 GameObject:
   m_ObjectHideFlags: 0
@@ -6272,7 +6354,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: $4.99
+  m_text: Checkout unavailable
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -6300,8 +6382,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 15
-  m_fontSizeBase: 15
+  m_fontSize: 12
+  m_fontSizeBase: 12
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -6649,6 +6731,7 @@ GameObject:
   - component: {fileID: 5616480553777133820}
   - component: {fileID: 3723058057833089182}
   - component: {fileID: 6908840782232061632}
+  - component: {fileID: 1250715352244569908}
   m_Layer: 5
   m_Name: NoAdsOfferRow
   m_TagString: Untagged
@@ -6801,6 +6884,22 @@ MonoBehaviour:
   m_FlexibleWidth: -1
   m_FlexibleHeight: 0
   m_LayoutPriority: 1
+--- !u!114 &1250715352244569908
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8140686431657234855}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22445b810a32041c78d770f12dea29bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.StoreOfferCard
+  offerButton: {fileID: 5616480553777133820}
+  offerTitle: {fileID: 4549855777431148724}
+  rewardDescription: {fileID: 5226600010923356492}
+  availabilityLabel: {fileID: 5441489884004970210}
 --- !u!1 &8285434084120758076
 GameObject:
   m_ObjectHideFlags: 0
@@ -6961,6 +7060,17 @@ MonoBehaviour:
   - {fileID: 5183411742926368917}
   - {fileID: 2374212782998921343}
   - {fileID: 980249360627135776}
+  offerCards:
+  - {fileID: 1250715352244569908}
+  - {fileID: 6130444665726292298}
+  - {fileID: 3486162944107896003}
+  - {fileID: 6972349689182820810}
+  - {fileID: 6044489062749851708}
+  - {fileID: 9213379745882281064}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   dailySpecialWindow: {fileID: 1641007269935553225}
   noAdsWindow: {fileID: 1641007269935553225}
   closeStoreButton: {fileID: 4779208464079569990}
@@ -7657,8 +7767,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -41, y: -8}
-  m_SizeDelta: {x: -102, y: 24}
+  m_AnchoredPosition: {x: -75, y: -8}
+  m_SizeDelta: {x: -170, y: 24}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &8508406722187806839
 CanvasRenderer:

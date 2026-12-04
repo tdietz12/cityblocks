@@ -141,8 +141,20 @@ namespace Gameplay
             Debug.LogWarning("[IAP] Local No Ads purchase grants are disabled. Existing cached entitlements are preserved.");
         }
 
-        // Cloud No Ads switch-over is Step 39; do not erase existing local entitlement/migration data here.
-        public static bool AdsRemoved => LoadProgress().adsRemoved || PlayerPrefs.GetInt(NoAdsEntitlementKey, 0) == 1;
+        // Preserve legacy device-local ownership; the new cloud cache never grants or migrates a purchase.
+        public static bool AdsRemoved
+        {
+            get
+            {
+                bool local = LoadProgress().adsRemoved;
+                if (!CloudServices.NoAdsDiagnostics.Enabled)
+                    return local || PlayerPrefs.GetInt(NoAdsEntitlementKey, 0) == 1 || CloudServices.PlayerWallet.AdsRemoved;
+                bool prefs = PlayerPrefs.GetInt(NoAdsEntitlementKey, 0) == 1;
+                bool cloud = CloudServices.PlayerWallet.AdsRemoved; // Cache read only, including when legacy ownership also applies.
+                CloudServices.NoAdsDiagnostics.ObserveSources(local, prefs, cloud);
+                return local || prefs || cloud;
+            }
+        }
 
         /// <summary>Compatibility boundary only; never grant, mark processed, confirm, spend or resume locally.</summary>
         public static bool FulfillPurchase(StoreOfferDefinition offer, string transactionId, double value, string currency)
@@ -164,7 +176,16 @@ namespace Gameplay
 
         public static void RequestInterstitialAfterWin(int levelNumber)
         {
-            if (!AdsRemoved) InterstitialRequested?.Invoke(levelNumber);
+            if (AdsRemoved)
+            {
+                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.AfterWin,
+                    CloudServices.NoAdsDiagnostics.Decision.NoAdsSuppressed);
+                return;
+            }
+            if (InterstitialRequested == null)
+                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.AfterWin,
+                    CloudServices.NoAdsDiagnostics.Decision.NoSubscriber);
+            InterstitialRequested?.Invoke(levelNumber);
         }
     }
 }

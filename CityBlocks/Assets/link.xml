@@ -1,0 +1,8 @@
+<linker>
+    <!-- GameKit wraps signature and salt pointers through reflection on iOS/IL2CPP. -->
+    <assembly fullname="Apple.Core">
+        <type fullname="Apple.Core.Runtime.NSData" preserve="nothing">
+            <method signature="System.Void .ctor(System.IntPtr)" />
+        </type>
+    </assembly>
+</linker>

@@ -41,6 +41,59 @@ namespace CloudServices
         private static bool gameCenterConflict;
         // Apple identity token kept after an AccountAlreadyLinked result so the player can choose to switch.
         private static string pendingAppleToken;
+        private static bool identityVerified;
+        private static bool identityVerificationPending;
+        private static bool gameCenterRecoveryBusy;
+        private static int identityGeneration;
+        private static string lastSessionOwner;
+        private static bool identityReadBusy;
+        private static IdentityReadState identityReadState;
+        private static string identityReadOwner;
+        private static long identityReadSession;
+        private static string identityReadEnvironment;
+        private static bool identityReadGameCenter;
+        private static bool identityReadApple;
+
+        public enum IdentityReadState { NotChecked, Checking, Verified, Unavailable }
+        public static event Action IdentityReadChanged;
+        public static bool AccountStatusRefreshBusy => identityReadBusy;
+        public static bool CanRefreshAccountStatus => !identityReadBusy && CloudBootstrap.IsSignedIn &&
+            Unity.Services.Authentication.AuthenticationService.Instance.IsAuthorized &&
+            Application.internetReachability != NetworkReachability.NotReachable;
+        private static bool IdentityReadOwnerMatches => !string.IsNullOrEmpty(identityReadOwner) &&
+            identityReadOwner == PlayerId && identityReadSession == SessionRevision && identityReadEnvironment == CloudBootstrap.EnvironmentName;
+        public static IdentityReadState AccountIdentityStatus => !CloudBootstrap.IsSignedIn ||
+            Application.internetReachability == NetworkReachability.NotReachable ||
+            !Unity.Services.Authentication.AuthenticationService.Instance.IsAuthorized ? IdentityReadState.Unavailable :
+            !IdentityReadOwnerMatches ? IdentityReadState.NotChecked : identityReadState;
+        public static bool VerifiedGameCenterLink => AccountIdentityStatus == IdentityReadState.Verified && identityReadGameCenter;
+        public static bool VerifiedAppleLink => AccountIdentityStatus == IdentityReadState.Verified && identityReadApple;
+
+        internal readonly struct IdentityFacts
+        {
+            internal readonly string Owner;
+            internal readonly bool GameCenterLinked;
+            internal readonly bool AppleLinked;
+            internal IdentityFacts(string owner, bool gameCenter, bool apple)
+            { Owner = owner; GameCenterLinked = gameCenter; AppleLinked = apple; }
+        }
+
+        public enum GameCenterRecoveryResult { Recovered, Offline, Unavailable, Pending, DifferentAccount, Failed }
+        public static bool IdentityVerificationPending => identityVerificationPending || gameCenterRecoveryBusy;
+
+        /// <summary>Recovery is for retained credentials only; it never creates or switches a player.</summary>
+        public static bool ShouldOfferGameCenterRecovery => GameCenterSupported && !IdentityVerificationPending &&
+            ((!identityVerified && CloudBootstrap.IsSignedIn) ||
+             (!CloudBootstrap.IsSignedIn && PlayerPrefs.GetString(KindPrefsKey, "") == KindGameCenter));
+
+        internal static bool CanOfferAccountChoice(bool signedIn, bool verified, bool pending, string kind,
+            bool choiceMade, GameCenterStatus gameCenter) => signedIn && verified && !pending &&
+            kind == KindAnonymous && !choiceMade &&
+            (gameCenter == GameCenterStatus.Failed || gameCenter == GameCenterStatus.Unsupported);
+
+        internal static bool RecoveryIdentityMatches(string expectedOwner, string owner, string linkedGameCenter, string nativeGameCenter) =>
+            !string.IsNullOrEmpty(owner) && (string.IsNullOrEmpty(expectedOwner) || expectedOwner == owner) &&
+            !string.IsNullOrEmpty(linkedGameCenter) && linkedGameCenter == nativeGameCenter;
 
         /// <summary>Fires when the account kind changes (e.g. Game Center linked in the background).</summary>
         public static event Action<string> KindChanged;
@@ -63,6 +116,13 @@ namespace CloudServices
         private static void PublishSession(string playerId)
         {
             SessionRevision++;
+            identityGeneration++;
+            identityVerified = false;
+            identityVerificationPending = !string.IsNullOrEmpty(playerId);
+            appleLinked = false;
+            gameCenterLinked = false;
+            gameCenterConflict = false;
+            if (!string.IsNullOrEmpty(playerId)) lastSessionOwner = playerId;
             try { SessionChanged?.Invoke(playerId); }
             catch (Exception exception) { Debug.LogException(exception); }
         }
@@ -85,6 +145,19 @@ namespace CloudServices
             gameCenterLinked = false;
             gameCenterConflict = false;
             pendingAppleToken = null;
+            identityVerified = false;
+            identityVerificationPending = false;
+            gameCenterRecoveryBusy = false;
+            identityGeneration = 0;
+            lastSessionOwner = null;
+            identityReadBusy = false;
+            identityReadState = IdentityReadState.NotChecked;
+            identityReadOwner = null;
+            identityReadSession = 0;
+            identityReadEnvironment = null;
+            identityReadGameCenter = false;
+            identityReadApple = false;
+            IdentityReadChanged = null;
             KindChanged = null;
         }
 
@@ -117,9 +190,8 @@ namespace CloudServices
         /// True when the sign-in panel should be offered: signed in with no linked account, no earlier Apple/Guest
         /// choice, and Game Center has finished without signing in (cancelled / signed out on this device).
         /// </summary>
-        public static bool ShouldOfferSignIn =>
-            CloudBootstrap.IsSignedIn && Kind == KindAnonymous && !HasMadeSignInChoice &&
-            (GameCenter == GameCenterStatus.Failed || GameCenter == GameCenterStatus.Unsupported);
+        public static bool ShouldOfferSignIn => CanOfferAccountChoice(CloudBootstrap.IsSignedIn,
+            identityVerified, IdentityVerificationPending, Kind, HasMadeSignInChoice, GameCenter);
 
 
         /// <summary>Drives Sign in with Apple callbacks; call every frame (CloudBootstrap does).</summary>
@@ -142,50 +214,66 @@ namespace CloudServices
         /// </summary>
         public static async Task SignInAsync()
         {
+            int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Startup, AccountConnectionDiagnostics.Stage.WaitForGameCenter);
             ObserveAuthentication();
-            StartGameCenter();
+            StartGameCenter(diagnosticAttempt);
 
             if (AuthenticationService.Instance.SessionTokenExists)
             {
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.CachedSessionRestore, AccountConnectionDiagnostics.Outcome.Started);
                 // Restores the same player silently, whatever accounts are linked to it.
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.CachedSessionRestored, AccountConnectionDiagnostics.Outcome.Succeeded);
                 LogSignedIn("session", false);
                 _ = RefreshKindAndLinkGameCenterAsync();
                 return;
             }
 
-            global::Apple.GameKit.GKLocalPlayer localPlayer = await WaitForGameCenterAsync(GameCenterWaitMilliseconds);
+            global::Apple.GameKit.GKLocalPlayer localPlayer = await WaitForGameCenterAsync(GameCenterWaitMilliseconds, diagnosticAttempt);
             if (localPlayer != null)
             {
                 try
                 {
-                    await SignInWithGameCenterAsync(localPlayer);
+                    await SignInWithGameCenterAsync(localPlayer, diagnosticAttempt);
                     bool isNew = await IsNewPlayerAsync();
                     SetKind(KindGameCenter);
+                    gameCenterLinked = true;
+                    identityVerified = true;
+                    identityVerificationPending = false;
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.GameCenterSignedIn, AccountConnectionDiagnostics.Outcome.Succeeded);
                     LogSignedIn(KindGameCenter, isNew);
                     return;
                 }
                 catch (Exception exception) when (!(exception is RequestFailedException) || exception is AuthenticationException)
                 {
+                    AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, exception);
                     Debug.LogWarning("[AccountService] Game Center sign-in failed, falling back to anonymous: " + exception.Message);
                 }
             }
 
+            AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.AnonymousFallback, AccountConnectionDiagnostics.Outcome.Started);
             await AuthenticationService.Instance.SignInAnonymouslyAsync();
             SetKind(KindAnonymous);
+            AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.AnonymousSignedIn, AccountConnectionDiagnostics.Outcome.Succeeded);
             LogSignedIn(KindAnonymous, true);
             _ = RefreshKindAndLinkGameCenterAsync();
         }
 
-        private static void StartGameCenter()
+        private static void StartGameCenter(int diagnosticAttempt = 0)
         {
             if (!GameCenterSupported || gameCenterAuth != null) return;
             try { gameCenterAuth = global::Apple.GameKit.GKLocalPlayer.Authenticate(); }
-            catch (Exception exception) { Debug.LogWarning("[AccountService] Game Center unavailable: " + exception.Message); }
+            catch (Exception exception)
+            {
+                gameCenterAuth = Task.FromException<global::Apple.GameKit.GKLocalPlayer>(exception);
+                AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, exception);
+                Debug.LogWarning("[AccountService] Game Center unavailable: " + exception.GetType().Name);
+            }
         }
 
         /// <summary>Returns the authenticated local player, or null if Game Center failed, was cancelled or is still pending.</summary>
-        private static async Task<global::Apple.GameKit.GKLocalPlayer> WaitForGameCenterAsync(int timeoutMilliseconds)
+        private static async Task<global::Apple.GameKit.GKLocalPlayer> WaitForGameCenterAsync(int timeoutMilliseconds, int diagnosticAttempt = 0,
+            AccountConnectionDiagnostics.Lane diagnosticLane = AccountConnectionDiagnostics.Lane.Startup)
         {
             if (gameCenterAuth == null) return null;
             if (timeoutMilliseconds > 0 && await Task.WhenAny(gameCenterAuth, Task.Delay(timeoutMilliseconds)) != gameCenterAuth) return null;
@@ -196,14 +284,17 @@ namespace CloudServices
             }
             catch (Exception exception)
             {
+                AccountConnectionDiagnostics.Failure(diagnosticLane, diagnosticAttempt, exception);
                 Debug.Log("[AccountService] Game Center not signed in: " + exception.Message);
                 return null;
             }
         }
 
-        private static async Task SignInWithGameCenterAsync(global::Apple.GameKit.GKLocalPlayer player)
+        private static async Task SignInWithGameCenterAsync(global::Apple.GameKit.GKLocalPlayer player, int diagnosticAttempt = 0)
         {
+            AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.SignatureRead, AccountConnectionDiagnostics.Outcome.Started);
             global::Apple.GameKit.Players.GKIdentityVerificationResponse items = await player.FetchItems();
+            AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.GameCenterSignIn, AccountConnectionDiagnostics.Outcome.Started);
             await AuthenticationService.Instance.SignInWithAppleGameCenterAsync(
                 Convert.ToBase64String(items.GetSignature()), player.TeamPlayerId, items.PublicKeyUrl,
                 Convert.ToBase64String(items.GetSalt()), items.Timestamp);
@@ -215,38 +306,268 @@ namespace CloudServices
         /// </summary>
         private static async Task RefreshKindAndLinkGameCenterAsync()
         {
+            string owner = PlayerId;
+            long session = SessionRevision;
+            int generation = ++identityGeneration;
+            int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.BackgroundLink, AccountConnectionDiagnostics.Stage.IdentityRead);
+            identityVerificationPending = true;
+            bool current() => !string.IsNullOrEmpty(owner) && owner == PlayerId && session == SessionRevision && generation == identityGeneration;
             try
             {
-                PlayerInfo info = await AuthenticationService.Instance.GetPlayerInfoAsync();
+                Unity.Services.Authentication.PlayerInfo info = await AuthenticationService.Instance.GetPlayerInfoAsync();
+                if (!current() || info == null || info.Id != owner)
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt,
+                        !current() ? AccountConnectionDiagnostics.Stage.StaleSession : AccountConnectionDiagnostics.Stage.IdentityReadMismatch, AccountConnectionDiagnostics.Outcome.Skipped);
+                    return;
+                }
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.IdentityReadMatched, AccountConnectionDiagnostics.Outcome.Succeeded);
                 bool hasGameCenter = !string.IsNullOrEmpty(info.GetAppleGameCenterId());
                 gameCenterLinked = hasGameCenter;
                 appleLinked = !string.IsNullOrEmpty(info.GetAppleId());
+                identityVerified = true;
+                identityVerificationPending = false;
                 SetKind(KindFrom(info));
-                if (hasGameCenter) return;
+                if (hasGameCenter)
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.LinkAlreadyPresent, AccountConnectionDiagnostics.Outcome.Succeeded);
+                    return;
+                }
 
-                global::Apple.GameKit.GKLocalPlayer player = await WaitForGameCenterAsync(0);
-                if (player == null || !CloudBootstrap.IsSignedIn) return;
+                var authentication = gameCenterAuth;
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.WaitForGameCenter, AccountConnectionDiagnostics.Outcome.Started);
+                global::Apple.GameKit.GKLocalPlayer player = await WaitForGameCenterAsync(0, diagnosticAttempt, AccountConnectionDiagnostics.Lane.BackgroundLink);
+                if (player == null || !current() || authentication != gameCenterAuth || gameCenterRecoveryBusy)
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt,
+                        player == null ? AccountConnectionDiagnostics.Stage.NativeUnavailable : !current() ? AccountConnectionDiagnostics.Stage.StaleSession :
+                        authentication != gameCenterAuth ? AccountConnectionDiagnostics.Stage.AuthenticationChanged : AccountConnectionDiagnostics.Stage.RecoveryBusy, AccountConnectionDiagnostics.Outcome.Skipped);
+                    return;
+                }
 
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.SignatureRead, AccountConnectionDiagnostics.Outcome.Started);
                 global::Apple.GameKit.Players.GKIdentityVerificationResponse items = await player.FetchItems();
+                if (!current() || authentication != gameCenterAuth || gameCenterRecoveryBusy)
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt,
+                        !current() ? AccountConnectionDiagnostics.Stage.StaleSession : authentication != gameCenterAuth ? AccountConnectionDiagnostics.Stage.AuthenticationChanged : AccountConnectionDiagnostics.Stage.RecoveryBusy,
+                        AccountConnectionDiagnostics.Outcome.Skipped);
+                    return;
+                }
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.LinkRequest, AccountConnectionDiagnostics.Outcome.Started);
                 await AuthenticationService.Instance.LinkWithAppleGameCenterAsync(
                     Convert.ToBase64String(items.GetSignature()), player.TeamPlayerId, items.PublicKeyUrl,
                     Convert.ToBase64String(items.GetSalt()), items.Timestamp);
+                if (!current())
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.StaleSession, AccountConnectionDiagnostics.Outcome.Skipped);
+                    return;
+                }
                 gameCenterLinked = true;
                 gameCenterConflict = false;
                 SetKind(KindGameCenter);
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.Linked, AccountConnectionDiagnostics.Outcome.Succeeded);
                 Gameplay.LevelAnalytics.AccountLinked(KindGameCenter, "background");
-                Debug.Log("[AccountService] Linked Game Center to PlayerId=" + AuthenticationService.Instance.PlayerId);
+                Debug.Log("[AccountService] Linked Game Center to current player.");
             }
             catch (AuthenticationException exception) when (exception.ErrorCode == AuthenticationErrorCodes.AccountAlreadyLinked)
             {
-                // This Game Center account already belongs to another player. Never force-link; Account Settings
-                // offers a "Switch to that account?" choice.
+                if (!current()) return;
+                AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, exception);
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, AccountConnectionDiagnostics.Stage.Conflict, AccountConnectionDiagnostics.Outcome.Failed);
                 gameCenterConflict = true;
                 Debug.LogWarning("[AccountService] Game Center is already linked to a different player; not linking.");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning("[AccountService] Could not refresh account / link Game Center: " + exception.Message);
+                if (current())
+                {
+                    AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.BackgroundLink, diagnosticAttempt, exception);
+                    Debug.LogWarning("[AccountService] Could not verify account / link Game Center: " + exception.GetType().Name);
+                }
+            }
+            finally
+            {
+                if (current()) identityVerificationPending = false;
+            }
+        }
+
+        internal static async Task<IdentityFacts?> ReadIdentityGuardedAsync(string owner, Func<bool> current,
+            Func<Task<IdentityFacts>> read, Task timeout)
+        {
+            if (string.IsNullOrEmpty(owner) || !current()) return null;
+            try
+            {
+                Task<IdentityFacts> request = read();
+                if (await Task.WhenAny(request, timeout) != request)
+                {
+                    // Observe a late failure, but never apply a result after timeout.
+                    _ = request.ContinueWith(completed => { var ignored = completed.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+                    return null;
+                }
+                IdentityFacts facts = await request;
+                return current() && facts.Owner == owner ? facts : (IdentityFacts?)null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Manual current-player identity read only. Does not sign in, authenticate Apple, link, switch,
+        /// refresh a wallet, write account-kind preferences, or perform purchase recovery.</summary>
+        public static async Task<IdentityReadState> RefreshAccountStatusAsync()
+        {
+            if (identityReadBusy) return IdentityReadState.Checking;
+            if (!CanRefreshAccountStatus) return IdentityReadState.Unavailable;
+            string owner = PlayerId;
+            long session = SessionRevision;
+            string environment = CloudBootstrap.EnvironmentName;
+            int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.StatusRead, AccountConnectionDiagnostics.Stage.IdentityRead);
+            bool current() => CloudBootstrap.IsSignedIn && owner == PlayerId && session == SessionRevision &&
+                environment == CloudBootstrap.EnvironmentName &&
+                Unity.Services.Authentication.AuthenticationService.Instance.IsAuthorized &&
+                Application.internetReachability != NetworkReachability.NotReachable;
+            identityReadOwner = owner;
+            identityReadSession = session;
+            identityReadEnvironment = environment;
+            identityReadBusy = true;
+            identityReadState = IdentityReadState.Checking;
+            NotifyIdentityReadChanged();
+            try
+            {
+                async Task<IdentityFacts> read()
+                {
+                    try
+                    {
+                        Unity.Services.Authentication.PlayerInfo info = await Unity.Services.Authentication.AuthenticationService.Instance.GetPlayerInfoAsync();
+                        if (current() && identityReadBusy) AccountConnectionDiagnostics.ReturnedId(diagnosticAttempt, info != null, info != null && info.Id == owner);
+                        return info == null ? default : new IdentityFacts(info.Id,
+                            !string.IsNullOrEmpty(info.GetAppleGameCenterId()), !string.IsNullOrEmpty(info.GetAppleId()));
+                    }
+                    catch (Exception exception)
+                    {
+                        if (current() && identityReadBusy) AccountConnectionDiagnostics.Failure(AccountConnectionDiagnostics.Lane.StatusRead, diagnosticAttempt, exception);
+                        throw;
+                    }
+                }
+                IdentityFacts? result = await ReadIdentityGuardedAsync(owner, current, read, Task.Delay(GameCenterWaitMilliseconds));
+                if (!current())
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.StatusRead, diagnosticAttempt, AccountConnectionDiagnostics.Stage.StaleSession, AccountConnectionDiagnostics.Outcome.Skipped);
+                    identityReadState = IdentityReadState.Unavailable;
+                    return IdentityReadState.Unavailable;
+                }
+                if (!result.HasValue)
+                {
+                    AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.StatusRead, diagnosticAttempt, AccountConnectionDiagnostics.Stage.ReadUnavailable, AccountConnectionDiagnostics.Outcome.Failed);
+                    identityReadState = IdentityReadState.Unavailable;
+                    return identityReadState;
+                }
+                identityReadGameCenter = result.Value.GameCenterLinked;
+                identityReadApple = result.Value.AppleLinked;
+                identityReadState = IdentityReadState.Verified;
+                AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.StatusRead, diagnosticAttempt, AccountConnectionDiagnostics.Stage.ReadVerified, AccountConnectionDiagnostics.Outcome.Succeeded);
+                return identityReadState;
+            }
+            finally
+            {
+                identityReadBusy = false;
+                NotifyIdentityReadChanged();
+            }
+        }
+
+        private static void NotifyIdentityReadChanged()
+        {
+            try { IdentityReadChanged?.Invoke(); }
+            catch (Exception exception) { Debug.LogException(exception); }
+        }
+
+        internal static async Task<GameCenterRecoveryResult> VerifyRecoveryIdentityAsync(string expectedOwner, string owner,
+            Func<bool> isCurrent, Func<Task<string>> readLinkedIdentity, Func<Task<string>> readNativeIdentity)
+        {
+            if (!isCurrent()) return GameCenterRecoveryResult.Failed;
+            if (string.IsNullOrEmpty(owner) || (!string.IsNullOrEmpty(expectedOwner) && expectedOwner != owner))
+                return GameCenterRecoveryResult.DifferentAccount;
+            string linked = await readLinkedIdentity();
+            if (!isCurrent()) return GameCenterRecoveryResult.Failed;
+            if (string.IsNullOrEmpty(linked)) return GameCenterRecoveryResult.DifferentAccount;
+            string native = await readNativeIdentity();
+            if (!isCurrent()) return GameCenterRecoveryResult.Failed;
+            if (string.IsNullOrEmpty(native)) return GameCenterRecoveryResult.Failed;
+            return RecoveryIdentityMatches(expectedOwner, owner, linked, native)
+                ? GameCenterRecoveryResult.Recovered : GameCenterRecoveryResult.DifferentAccount;
+        }
+
+        /// <summary>
+        /// Explicit recovery uses only the current player or a retained SDK session.No sign-out, link, switch,
+        /// purchase recovery, wallet write, or new-account fallback. A mismatched Game Center identity fails closed.
+        /// </summary>
+        public static async Task<GameCenterRecoveryResult> RecoverGameCenterAsync()
+        {
+            if (!GameCenterSupported || Unity.Services.Core.UnityServices.State != Unity.Services.Core.ServicesInitializationState.Initialized)
+                return GameCenterRecoveryResult.Unavailable;
+            if (gameCenterRecoveryBusy) return GameCenterRecoveryResult.Pending;
+            if (Application.internetReachability == NetworkReachability.NotReachable) return GameCenterRecoveryResult.Offline;
+            var auth = Unity.Services.Authentication.AuthenticationService.Instance;
+            if (!auth.IsSignedIn && !auth.SessionTokenExists) return GameCenterRecoveryResult.Unavailable;
+            string expectedOwner = auth.IsSignedIn ? auth.PlayerId : lastSessionOwner;
+            gameCenterRecoveryBusy = true;
+            int generation = ++identityGeneration;
+            try
+            {
+                // With a retained token this API restores that player; without one it would create a guest, so refuse above.
+                if (!auth.IsSignedIn)
+                {
+                    ObserveAuthentication();
+                    long beforeSignIn = SessionRevision;
+                    await auth.SignInAnonymouslyAsync();
+                    if (SessionRevision != beforeSignIn + 1) return GameCenterRecoveryResult.Failed;
+                    generation = ++identityGeneration;
+                }
+                string owner = PlayerId;
+                long session = SessionRevision;
+                bool current() => auth.IsSignedIn && owner == PlayerId && session == SessionRevision && generation == identityGeneration;
+                if (string.IsNullOrEmpty(owner) || (!string.IsNullOrEmpty(expectedOwner) && expectedOwner != owner))
+                    return GameCenterRecoveryResult.DifferentAccount;
+                identityVerified = false;
+                identityVerificationPending = true;
+                Unity.Services.Authentication.PlayerInfo info = null;
+                async Task<string> readLinked()
+                {
+                    var infoTask = auth.GetPlayerInfoAsync();
+                    if (await Task.WhenAny(infoTask, Task.Delay(GameCenterWaitMilliseconds)) != infoTask)
+                        throw new TimeoutException("Account identity verification timed out.");
+                    info = await infoTask;
+                    return current() && info != null && info.Id == owner ? info.GetAppleGameCenterId() : null;
+                }
+                async Task<string> readNative()
+                {
+                    // Never replace an authentication sheet still in progress. Only retry a completed failure.
+                    if (gameCenterAuth != null && gameCenterAuth.IsCompleted && GameCenter != GameCenterStatus.Authenticated)
+                        gameCenterAuth = null;
+                    StartGameCenter();
+                    var player = await WaitForGameCenterAsync(GameCenterWaitMilliseconds);
+                    return player != null ? player.TeamPlayerId : null;
+                }
+                var result = await VerifyRecoveryIdentityAsync(expectedOwner, owner, current, readLinked, readNative);
+                if (result != GameCenterRecoveryResult.Recovered)
+                    return result == GameCenterRecoveryResult.Failed && current() && GameCenter == GameCenterStatus.Pending
+                        ? GameCenterRecoveryResult.Pending : result;
+                if (!current()) return GameCenterRecoveryResult.Failed;
+                gameCenterLinked = true;
+                appleLinked = !string.IsNullOrEmpty(info.GetAppleId());
+                gameCenterConflict = false;
+                identityVerified = true;
+                SetKind(KindGameCenter);
+                return GameCenterRecoveryResult.Recovered;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[AccountService] Game Center recovery retained current credentials: " + exception.GetType().Name);
+                return GameCenterRecoveryResult.Failed;
+            }
+            finally
+            {
+                if (generation == identityGeneration) identityVerificationPending = false;
+                gameCenterRecoveryBusy = false;
             }
         }
 
@@ -257,6 +578,9 @@ namespace CloudServices
         /// </summary>
         public static async Task<AppleSignInResult> SignInWithAppleAsync()
         {
+            if (!ShouldOfferSignIn) return AppleSignInResult.Failed;
+            string choiceOwner = PlayerId;
+            long choiceSession = SessionRevision;
             string idToken;
             try { idToken = await RequestAppleIdTokenAsync(); }
             catch (TaskCanceledException) { return AppleSignInResult.Cancelled; }
@@ -266,6 +590,7 @@ namespace CloudServices
                 return AppleSignInResult.Failed;
             }
             if (idToken == null) return AppleSignInResult.Unsupported;
+            if (!ShouldOfferSignIn || choiceOwner != PlayerId || choiceSession != SessionRevision) return AppleSignInResult.Failed;
 
             try
             {
@@ -295,6 +620,10 @@ namespace CloudServices
 
                 SaveChoice(KindApple);
                 SetKind(KindApple);
+                identityGeneration++;
+                identityVerified = true;
+                identityVerificationPending = false;
+                appleLinked = true;
                 LogSignedIn(KindApple, isNewPlayer);
                 return AppleSignInResult.Success;
             }

@@ -30,6 +30,10 @@ namespace UI
         [SerializeField] private UnityEngine.UI.Button gameCenterButton;
         [SerializeField] private TMP_Text feedbackLabel;
         [SerializeField] private TMP_Text playerIdLabel;
+        [Tooltip("Reads linked identities for the current Unity player only. Never signs in, links, or switches.")]
+        [SerializeField] private UnityEngine.UI.Button refreshStatusButton;
+        [Tooltip("Development builds only: sanitized routing metadata and observed startup/link stages.")]
+        [SerializeField] private TMP_Text connectionDiagnosticsLabel;
 
         [Header("Switch account dialog")]
         [SerializeField] private GameObject confirmDialog;
@@ -37,24 +41,100 @@ namespace UI
         [SerializeField] private UnityEngine.UI.Button confirmButton;
         [SerializeField] private UnityEngine.UI.Button cancelButton;
 
+        private static GameObject visiblePanel;
+        /// <summary>Includes the exit animation, until the modal is actually inactive.</summary>
+        public static bool IsVisible => visiblePanel != null && visiblePanel.activeInHierarchy;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVisibility() => visiblePanel = null;
+
         private bool open;
         private bool busy;
+        private bool statusRefreshBusy;
+        private bool lastKnownOnline;
         private Func<System.Threading.Tasks.Task<bool>> pendingSwitch;
 
         private void Awake()
         {
+            lastKnownOnline = ConnectivityService.IsOnline;
+            if (refreshStatusButton != null) refreshStatusButton.onClick.AddListener(OnRefreshStatusClicked);
+            AccountService.IdentityReadChanged += OnIdentityReadChanged;
+            AccountConnectionDiagnostics.Changed += OnConnectionDiagnosticsChanged;
+            AccountService.SessionChanged += OnSessionChanged;
+            ConnectivityService.OnlineChanged += OnConnectivityChanged;
             if (closeButton != null) closeButton.onClick.AddListener(Close);
             if (appleButton != null) appleButton.onClick.AddListener(OnAppleClicked);
             if (gameCenterButton != null) gameCenterButton.onClick.AddListener(OnGameCenterClicked);
             if (confirmButton != null) confirmButton.onClick.AddListener(OnConfirmSwitch);
             if (cancelButton != null) cancelButton.onClick.AddListener(HideConfirm);
             if (panel != null) panel.SetActive(false);
+            if (connectionDiagnosticsLabel != null) connectionDiagnosticsLabel.gameObject.SetActive(AccountConnectionDiagnostics.Enabled);
             if (confirmDialog != null) confirmDialog.SetActive(false);
             AccountService.KindChanged += OnKindChanged;
         }
 
+        private void OnConnectionDiagnosticsChanged()
+        {
+            if (!open) return;
+            UpdateConnectionDiagnostics();
+            FitCard();
+        }
+
+        private void UpdateConnectionDiagnostics()
+        {
+            if (connectionDiagnosticsLabel == null) return;
+            bool enabled = AccountConnectionDiagnostics.Enabled;
+            connectionDiagnosticsLabel.gameObject.SetActive(enabled);
+            if (!enabled) return;
+            string text = AccountConnectionDiagnostics.Summary();
+            connectionDiagnosticsLabel.text = text;
+            connectionDiagnosticsLabel.rectTransform.sizeDelta = new Vector2(connectionDiagnosticsLabel.rectTransform.sizeDelta.x,
+                connectionDiagnosticsLabel.GetPreferredValues(text, connectionDiagnosticsLabel.rectTransform.rect.width, float.PositiveInfinity).y);
+        }
+
+        private void OnIdentityReadChanged() { if (open) Refresh(); }
+
+        internal static bool ShouldRefreshAfterReconnect(bool wasOnline, bool online, bool panelOpen,
+            bool accountBusy, bool refreshBusy, bool canRead) =>
+            !wasOnline && online && panelOpen && !accountBusy && !refreshBusy && canRead;
+
+        private void OnConnectivityChanged(bool online)
+        {
+            bool wasOnline = lastKnownOnline;
+            lastKnownOnline = online;
+            if (!open) return;
+            Refresh();
+            if (ShouldRefreshAfterReconnect(wasOnline, online, open, busy, statusRefreshBusy,
+                AccountService.CanRefreshAccountStatus)) OnRefreshStatusClicked();
+        }
+
+        private void OnSessionChanged(string player)
+        {
+            if (!open) return;
+            if (!busy) HideConfirm();
+            Refresh();
+        }
+
+        private async void OnRefreshStatusClicked()
+        {
+            if (busy || statusRefreshBusy || !open || !AccountService.CanRefreshAccountStatus) return;
+            statusRefreshBusy = true;
+            SetFeedback("");
+            Refresh();
+            await AccountService.RefreshAccountStatusAsync();
+            if (this == null) return;
+            statusRefreshBusy = false;
+            if (open) Refresh();
+        }
+
         private void OnDestroy()
         {
+            if (visiblePanel == panel) visiblePanel = null;
+            if (refreshStatusButton != null) refreshStatusButton.onClick.RemoveListener(OnRefreshStatusClicked);
+            AccountService.IdentityReadChanged -= OnIdentityReadChanged;
+            AccountConnectionDiagnostics.Changed -= OnConnectionDiagnosticsChanged;
+            AccountService.SessionChanged -= OnSessionChanged;
+            ConnectivityService.OnlineChanged -= OnConnectivityChanged;
             AccountService.KindChanged -= OnKindChanged;
             if (closeButton != null) closeButton.onClick.RemoveListener(Close);
             if (appleButton != null) appleButton.onClick.RemoveListener(OnAppleClicked);
@@ -74,6 +154,7 @@ namespace UI
         public void Open()
         {
             if (panel == null || open) return;
+            visiblePanel = panel;
             open = true;
             SetFeedback("");
             HideConfirm();
@@ -94,41 +175,70 @@ namespace UI
             if (open) Refresh();
         }
 
-        private void Refresh()
+        internal static void DescribeIdentity(AccountService.IdentityReadState state, bool backgroundPending,
+            bool gameCenterLinked, bool appleLinked, AccountService.GameCenterStatus native,
+            out string status, out string detail)
         {
-            bool signedIn = CloudBootstrap.IsSignedIn;
-            string kind = AccountService.Kind;
-            string status;
-            string detail;
-
-            if (!signedIn)
+            string device = native == AccountService.GameCenterStatus.Authenticated ? "Device Game Center is authenticated." :
+                native == AccountService.GameCenterStatus.Pending ? "Device Game Center is pending." :
+                native == AccountService.GameCenterStatus.Failed ? "Device Game Center is not authenticated." : "Game Center is unavailable on this platform.";
+            if (state == AccountService.IdentityReadState.Checking)
             {
-                status = "Offline";
-                detail = "Connect to the internet to manage your account.";
+                status = "Checking account links...";
+                detail = "Reading the current Unity player only. No account will be linked or switched. " + device;
             }
-            else if (kind == AccountService.KindGameCenter)
+            else if (state == AccountService.IdentityReadState.Unavailable)
             {
-                string alias = AccountService.GameCenterAlias;
-                status = string.IsNullOrEmpty(alias) ? "Signed in with Game Center" : "Signed in with Game Center as " + alias;
-                detail = "Your progress is linked to your Game Center account.";
+                status = "Account status unavailable";
+                detail = "Linked accounts could not be verified. Keep this session and refresh when connected. " + device;
             }
-            else if (kind == AccountService.KindApple)
+            else if (state != AccountService.IdentityReadState.Verified)
             {
-                status = "Signed in with Apple";
-                detail = "Your progress is linked to your Apple ID.";
+                status = backgroundPending ? "Account verification pending" : "Account status not verified";
+                detail = "Refresh account status to check this Unity player's links. A native Game Center sign-in alone is not link proof. " + device;
+            }
+            else if (gameCenterLinked)
+            {
+                status = "Game Center link verified";
+                detail = "Unity confirmed a Game Center link for the current player. " + device;
+            }
+            else if (appleLinked)
+            {
+                status = "Apple link verified";
+                detail = "Unity confirmed an Apple link for this player; no Game Center link was returned. " + device;
             }
             else
             {
-                status = "Playing as Guest";
-                detail = "Progress is only saved on this device. Sign in with Apple or turn on Game Center in your iPhone's Settings to keep it safe.";
+                status = "No Apple/Game Center link";
+                detail = "Unity returned neither link for the current player. No account has been linked or switched. " + device;
             }
+        }
 
-            if (statusLabel != null) statusLabel.text = status;
-            if (detailLabel != null) detailLabel.text = detail;
-            if (appleButton != null) appleButton.gameObject.SetActive(signedIn && !AccountService.IsAppleLinked);
-            if (gameCenterButton != null) gameCenterButton.gameObject.SetActive(signedIn && AccountService.HasGameCenterConflict);
-            if (playerIdLabel != null) playerIdLabel.text = signedIn ? "Player ID: " + AccountService.PlayerId : "";
+        private void Refresh()
+        {
+            AccountService.IdentityReadState state = AccountService.AccountIdentityStatus;
+            DescribeIdentity(state, AccountService.IdentityVerificationPending,
+                AccountService.VerifiedGameCenterLink, AccountService.VerifiedAppleLink, AccountService.GameCenter,
+                out string status, out string detail);
+            if (statusLabel != null)
+            {
+                statusLabel.text = status;
+                statusLabel.rectTransform.sizeDelta = new Vector2(statusLabel.rectTransform.sizeDelta.x,
+                    statusLabel.GetPreferredValues(status, statusLabel.rectTransform.rect.width, float.PositiveInfinity).y);
+            }
+            if (detailLabel != null)
+            {
+                detailLabel.text = detail;
+                detailLabel.rectTransform.sizeDelta = new Vector2(detailLabel.rectTransform.sizeDelta.x,
+                    detailLabel.GetPreferredValues(detail, detailLabel.rectTransform.rect.width, float.PositiveInfinity).y);
+            }
+            bool verified = state == AccountService.IdentityReadState.Verified && !statusRefreshBusy;
+            if (appleButton != null) appleButton.gameObject.SetActive(verified && !AccountService.VerifiedAppleLink);
+            if (gameCenterButton != null) gameCenterButton.gameObject.SetActive(verified && !AccountService.VerifiedGameCenterLink && AccountService.HasGameCenterConflict);
+            if (refreshStatusButton != null) refreshStatusButton.gameObject.SetActive(true);
+            if (playerIdLabel != null) playerIdLabel.text = CloudBootstrap.IsSignedIn ? "Player ID: " + AccountService.PlayerId : "";
             SetButtonsInteractable(!busy);
+            UpdateConnectionDiagnostics();
             FitCard();
         }
 
@@ -144,7 +254,7 @@ namespace UI
 
         private async void OnAppleClicked()
         {
-            if (busy) return;
+            if (busy || statusRefreshBusy || !open || AccountService.AccountIdentityStatus != AccountService.IdentityReadState.Verified) return;
             SetBusy(true, "Signing in...");
             AccountService.LinkResult result = await AccountService.LinkAppleAsync();
             SetBusy(false, "");
@@ -170,7 +280,7 @@ namespace UI
 
         private void OnGameCenterClicked()
         {
-            if (busy) return;
+            if (busy || statusRefreshBusy || !open || AccountService.AccountIdentityStatus != AccountService.IdentityReadState.Verified) return;
             ShowConfirm("Your Game Center account already has a City Blocks player. Switch to that player?", AccountService.SwitchToGameCenterAccountAsync);
         }
 
@@ -194,7 +304,7 @@ namespace UI
 
         private async void OnConfirmSwitch()
         {
-            if (busy || pendingSwitch == null) return;
+            if (busy || statusRefreshBusy || pendingSwitch == null || AccountService.AccountIdentityStatus != AccountService.IdentityReadState.Verified) return;
             Func<System.Threading.Tasks.Task<bool>> action = pendingSwitch;
             pendingSwitch = null;
             if (confirmDialog != null) UIPanelAnimator.SetAnimatedActive(confirmDialog, false);
@@ -215,8 +325,10 @@ namespace UI
 
         private void SetButtonsInteractable(bool interactable)
         {
-            if (appleButton != null) appleButton.interactable = interactable;
-            if (gameCenterButton != null) gameCenterButton.interactable = interactable;
+            bool verified = AccountService.AccountIdentityStatus == AccountService.IdentityReadState.Verified && !statusRefreshBusy;
+            if (appleButton != null) appleButton.interactable = interactable && verified;
+            if (gameCenterButton != null) gameCenterButton.interactable = interactable && verified;
+            if (refreshStatusButton != null) refreshStatusButton.interactable = interactable && !statusRefreshBusy && AccountService.CanRefreshAccountStatus;
             if (closeButton != null) closeButton.interactable = interactable;
             if (confirmButton != null) confirmButton.interactable = interactable;
             if (cancelButton != null) cancelButton.interactable = interactable;

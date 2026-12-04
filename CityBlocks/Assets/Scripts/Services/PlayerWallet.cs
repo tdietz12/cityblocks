@@ -13,6 +13,98 @@ namespace CloudServices
     public static class PlayerWallet
     {
         private const string CacheKey = "cityblocks_wallet_cache";
+        private const string NoAdsCachePrefix = "cityblocks_no_ads_cloud_v1_";
+
+        [Serializable]
+        private sealed class NoAdsCache
+        {
+            public int version;
+            public string playerId;
+            public string environment;
+            public bool adsRemoved;
+            public bool offlineEligible;
+        }
+
+        private static NoAdsCache noAdsCache;
+        private static string noAdsEnvironment;
+        private static bool noAdsSessionObserved;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void ObserveNoAdsSession()
+        {
+            if (noAdsSessionObserved) return;
+            noAdsSessionObserved = true;
+            AccountService.SessionChanged += OnNoAdsSessionChanged;
+        }
+
+        private static bool NoAdsApplies(NoAdsCache cache, string owner, string environment)
+        {
+            if (cache == null || cache.version != 1 || string.IsNullOrEmpty(cache.playerId) ||
+                string.IsNullOrEmpty(environment) || cache.environment != environment || !cache.adsRemoved) return false;
+            return string.IsNullOrEmpty(owner) ? cache.offlineEligible : cache.playerId == owner;
+        }
+
+        private static void EnsureNoAdsCacheLoaded()
+        {
+            ObserveNoAdsSession();
+            string environment = CloudBootstrap.EnvironmentName;
+            if (noAdsEnvironment == environment) return;
+            noAdsEnvironment = environment;
+            noAdsCache = null;
+            string json = PlayerPrefs.GetString(NoAdsCachePrefix + environment, "");
+            if (string.IsNullOrEmpty(json)) return;
+            try
+            {
+                var cache = JsonUtility.FromJson<NoAdsCache>(json);
+                if (cache != null && cache.version == 1 && cache.environment == environment && !string.IsNullOrEmpty(cache.playerId))
+                {
+                    noAdsCache = cache;
+                    NoAdsDiagnostics.ObserveCache(cache, cache.playerId, environment, false, cache.adsRemoved, cache.offlineEligible);
+                }
+            }
+            catch (Exception exception){ Debug.LogWarning("[PlayerWallet] Ignoring unreadable No Ads cache: " + exception.Message); }
+        }
+
+        private static void SaveNoAdsCache()
+        {
+            PlayerPrefs.SetString(NoAdsCachePrefix + noAdsCache.environment, JsonUtility.ToJson(noAdsCache));
+            PlayerPrefs.Save();
+        }
+
+        private static void OnNoAdsSessionChanged(string owner)
+        {
+            EnsureNoAdsCacheLoaded();
+            if (noAdsCache != null)
+            {
+                // Offline startup may reuse the last verified owner; an observed sign-out/switch may not.
+                bool eligible = !string.IsNullOrEmpty(owner) && noAdsCache.playerId == owner;
+                if (noAdsCache.offlineEligible != eligible)
+                {
+                    noAdsCache.offlineEligible = eligible;
+                    SaveNoAdsCache();
+                }
+            }
+            RaiseChanged();
+        }
+
+        private static bool NoAdsSessionMatches(string owner, long session, string environment,
+            string currentOwner, long currentSession, string currentEnvironment) =>
+            !string.IsNullOrEmpty(owner) && !string.IsNullOrEmpty(environment) && owner == currentOwner &&
+            session == currentSession && environment == currentEnvironment;
+
+        private static bool CacheNoAdsSnapshot(PlayerSnapshot snapshot, string owner, long session, string environment)
+        {
+            if (snapshot == null || !NoAdsSessionMatches(owner, session, environment,
+                AccountService.PlayerId, AccountService.SessionRevision, CloudBootstrap.EnvironmentName)) return false;
+            EnsureNoAdsCacheLoaded();
+            noAdsCache = new NoAdsCache
+            {
+                version = 1, playerId = owner, environment = environment, adsRemoved = snapshot.AdsRemoved, offlineEligible = true
+            };
+            SaveNoAdsCache();
+            NoAdsDiagnostics.ObserveCache(noAdsCache, owner, environment, true, snapshot.AdsRemoved, true);
+            return true;
+        }
 
         [Serializable]
         private class PowerUpEntry { public string name; public long count; }
@@ -42,18 +134,59 @@ namespace CloudServices
             cacheLoaded = false;
             refreshTask = null;
             revision = 0;
+            if (noAdsSessionObserved) AccountService.SessionChanged -= OnNoAdsSessionChanged;
+            noAdsSessionObserved = false;
+            noAdsCache = null;
+            noAdsEnvironment = null;
             Changed = null;
         }
 
         /// <summary>True once balances for the current player are known (from the cloud or the cache).</summary>
         public static bool HasValue { get { EnsureCacheLoaded(); return current != null && current.playerId == CurrentPlayerId; } }
         public static long Coins => HasValue ? current.coins : 0;
-        public static bool AdsRemoved => HasValue && current.adsRemoved;
-
-        /// <summary>Balance of a power-up by game name (GameController.PowerUpType), 0 if unknown.</summary>
-        public static long PowerUp(string name)
+        /// <summary>Last session-checked cloud No Ads value for the applicable owner/environment, including offline startup.</summary>
+        public static bool AdsRemoved
         {
-            if (!HasValue) return 0;
+            get
+            {
+                EnsureNoAdsCacheLoaded();
+                bool applies = NoAdsApplies(noAdsCache, AccountService.PlayerId, CloudBootstrap.EnvironmentName);
+                if (NoAdsDiagnostics.Enabled)
+                    NoAdsDiagnostics.ObserveCloudEvaluation(noAdsCache,
+                        noAdsCache != null && !string.IsNullOrEmpty(AccountService.PlayerId) && noAdsCache.playerId == AccountService.PlayerId,
+                        noAdsCache != null && noAdsCache.offlineEligible);
+                return applies;
+            }
+        }
+
+        #if UNITY_EDITOR || DEVELOPMENT_BUILD
+                /// <summary>Manual development inspection only. Loads the existing cache but never refreshes or persists it.</summary>
+                internal static string InspectCachedNoAds()
+                {
+                    if (!NoAdsDiagnostics.Enabled || CloudBootstrap.EnvironmentName != "development")
+                        return "Cached cloud check: unavailable_for_build_or_environment";
+                    EnsureNoAdsCacheLoaded();
+                    string owner = AccountService.PlayerId;
+                    string environment = CloudBootstrap.EnvironmentName;
+                    bool valid = noAdsCache != null && noAdsCache.version == 1 && !string.IsNullOrEmpty(noAdsCache.playerId) &&
+                        noAdsCache.environment == environment;
+                    bool applies = NoAdsApplies(noAdsCache, owner, environment);
+                    return "EXPLICIT READ-ONLY CLOUD CACHE CHECK\n" +
+                        "read_source=cached_cloud_record; valid_record_available=" + (valid ? "yes" : "no") +
+                        "\ncached_no_ads=" + (valid ? (noAdsCache.adsRemoved ? "yes" : "no") : "not_available") +
+                        "; cloud_owner_matches=" + (valid ? (!string.IsNullOrEmpty(owner) && noAdsCache.playerId == owner ? "yes" : "no") : "not_available") +
+                        "\noffline_eligible=" + (valid ? (noAdsCache.offlineEligible ? "yes" : "no") : "not_available") +
+                        "; applicable_cloud=" + (applies ? "yes" : "no") +
+                        "\nconnectivity_at_check=" + (ConnectivityService.IsOnline ? "online" : "offline") +
+                        "; environment=development; session_revision=" + AccountService.SessionRevision +
+                        "\nCloud cache only; legacy ownership not checked. No network request or ad decision performed.";
+                }
+        #endif
+
+                /// <summary>Balance of a power-up by game name (GameController.PowerUpType), 0 if unknown.</summary>
+                public static long PowerUp(string name)
+                {
+                    if (!HasValue) return 0;
             foreach (var entry in current.powerUps) if (entry.name == name) return entry.count;
             return 0;
         }
@@ -85,10 +218,12 @@ namespace CloudServices
             if (!await CloudBootstrap.EnsureSignedInAsync()) return false;
             string owner = AccountService.PlayerId;
             long session = AccountService.SessionRevision;
+            string environment = CloudBootstrap.EnvironmentName;
             var migration = Gameplay.PowerUpStore.LegacyMigrationPayload(owner);
             int startedRevision = revision;
             PlayerSnapshot snapshot = await CloudFunctions.BootstrapAsync(migration);
             if (snapshot == null || AccountService.PlayerId != owner || AccountService.SessionRevision != session || revision != startedRevision) return false;
+            if (!CacheNoAdsSnapshot(snapshot, owner, session, environment)) return false;
             Apply(snapshot);
             if (migration != null) Gameplay.PowerUpStore.MarkMigrated(owner);
             return true;

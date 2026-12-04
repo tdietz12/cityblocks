@@ -113,7 +113,11 @@ namespace CityBlocks.EditorTests
             Check(!provider.Contains("offer.priceValue") && !provider.Contains("offer.currencyCode"), "Authored prices substituted for native metadata");
             Check(!provider.Contains("PurchaseCompleted("), "Duplicate custom revenue event");
             string recovery = File.ReadAllText("Assets/Scripts/Services/ApplePurchaseRecovery.cs");
-            Check(recovery.IndexOf("entry.redemptionStarted = true;", StringComparison.Ordinal) < recovery.IndexOf(".Purchases.RedeemAppleAppStorePurchaseAsync", StringComparison.Ordinal), "Attempt not persisted before redemption");
+            int normalRedeem = recovery.IndexOf("internal static async Task<bool> RedeemAsync", StringComparison.Ordinal);
+            int attempt = recovery.IndexOf("entry.redemptionStarted = true;", normalRedeem, StringComparison.Ordinal);
+            int persistAttempt = recovery.IndexOf("RecordDiagnostic(entry, \"redemption_submitted\")", normalRedeem, StringComparison.Ordinal);
+            int submit = recovery.IndexOf(".Purchases.RedeemAppleAppStorePurchaseAsync", normalRedeem, StringComparison.Ordinal);
+            Check(normalRedeem >= 0 && attempt > normalRedeem && persistAttempt > attempt && submit > persistAttempt, "Normal attempt not persisted before redemption");
             Check(recovery.Contains("if (entry.redemptionStarted) return false;"), "Uncertain redemption blindly retried");
             foreach (string path in new[] { "Assets/Plans/cityblocks-next-step-prompt.md", "Assets/Plans/cloud-accounts-economy-monetization-ui-export-rev2.md" })
             {

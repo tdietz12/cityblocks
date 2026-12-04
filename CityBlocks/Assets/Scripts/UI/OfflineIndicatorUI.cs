@@ -17,7 +17,10 @@ namespace UI
 
         private void OnDisable() => ConnectivityService.OnlineChanged -= OnOnlineChanged;
 
-        private void OnOnlineChanged(bool online) => Apply(online);
+        // Reachability can change the combined value without a stored-state event.
+        private void Update() => Apply(ConnectivityService.IsOnline);
+
+        private void OnOnlineChanged(bool online) => Apply(ConnectivityService.IsOnline);
 
         private void Apply(bool online)
         {

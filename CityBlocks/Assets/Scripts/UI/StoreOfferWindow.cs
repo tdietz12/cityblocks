@@ -13,6 +13,7 @@ namespace UI
         [SerializeField] private UnityEngine.UI.Button[] offerButtons = Array.Empty<UnityEngine.UI.Button>();
         [SerializeField] private TMPro.TMP_Text[] offerTitles = Array.Empty<TMPro.TMP_Text>();
         [SerializeField] private TMPro.TMP_Text[] offerPrices = Array.Empty<TMPro.TMP_Text>();
+        [SerializeField] private StoreOfferCard[] offerCards = Array.Empty<StoreOfferCard>();
         [SerializeField] private GameObject dailySpecialWindow;
         [SerializeField] private GameObject noAdsWindow;
         [SerializeField] private UnityEngine.UI.Button closeStoreButton;
@@ -28,7 +29,7 @@ namespace UI
             buyActions = new UnityEngine.Events.UnityAction[offerButtons.Length];
             for (int i = 0; i < offerButtons.Length; i++)
             {
-                if (offerButtons[i] == null) continue;
+                if (offerButtons[i] == null || HasCard(i)) continue;
                 int index = i;
                 offerLabels[i] = offerButtons[i].GetComponentInChildren<TMPro.TMP_Text>();
                 buyActions[i] = () => BuyOffer(index);
@@ -45,7 +46,35 @@ namespace UI
             if (noAdsWindow != null && noAdsWindow != dailySpecialWindow) noAdsWindow.SetActive(false);
         }
 
+        private void OnEnable()
+        {
+            CloudServices.PlayerWallet.Changed += RefreshCardOwnership;
+            LevelProgressStore.Saved += RefreshCardOwnership;
+            RefreshCardOwnership();
+        }
+
+        private void OnDisable()
+        {
+            CloudServices.PlayerWallet.Changed -= RefreshCardOwnership;
+            LevelProgressStore.Saved -= RefreshCardOwnership;
+        }
+
         private void Update() => RefreshButtons();
+
+        private bool HasCard(int index) => index < offerCards.Length && offerCards[index] != null;
+
+        private void RefreshCardOwnership()
+        {
+            if (dailySpecialWindow == null || !dailySpecialWindow.activeInHierarchy) return;
+            bool owned = false;
+            bool ownershipRead = false;
+            for (int i = 0; i < offerCards.Length; i++)
+            {
+                if (offerCards[i] == null) continue;
+                if (!ownershipRead) { owned = PowerUpStore.AdsRemoved; ownershipRead = true; }
+                offerCards[i].RefreshOwnership(owned);
+            }
+        }
 
         private void OnDestroy()
         {
@@ -62,22 +91,30 @@ namespace UI
         private void RefreshButtons()
         {
             for (int i = 0; i < offerButtons.Length; i++)
-                if (offerButtons[i] != null) offerButtons[i].interactable = i < offers.Length && CanBuy(offers[i]);
+                if (offerButtons[i] != null) offerButtons[i].interactable = !HasCard(i) && i < offers.Length && CanBuy(offers[i]);
         }
 
         private void RefreshCatalog()
         {
             if (dailySpecialTitle != null) dailySpecialTitle.text = "STORE";
             if (dailySpecialDescription != null) dailySpecialDescription.text = string.Empty;
+            bool noAdsOwned = false;
+            bool ownershipRead = false;
             for (int i = 0; i < offers.Length; i++)
             {
                 var offer = offers[i];
+                if (HasCard(i))
+                {
+                    if (!ownershipRead) { noAdsOwned = PowerUpStore.AdsRemoved; ownershipRead = true; }
+                    offerCards[i].Bind(offer, noAdsOwned, offer != null && !offer.noAdsOffer ? FormatOffer(offer) : null);
+                    continue;
+                }
                 if (i < offerTitles.Length && offerTitles[i] != null) offerTitles[i].text = offer == null ? string.Empty : offer.displayName;
                 if (i < offerPrices.Length && offerPrices[i] != null) offerPrices[i].text = offer == null || offer.priceValue <= 0 ? string.Empty : "$" + offer.priceValue.ToString("0.00", CultureInfo.InvariantCulture);
             }
             if (offerLabels != null)
                 for (int i = 0; i < offerLabels.Length; i++)
-                    if (offerLabels[i] != null) offerLabels[i].text = i < offers.Length ? FormatOffer(offers[i]) : "Offer unavailable";
+                    if (!HasCard(i) && offerLabels[i] != null) offerLabels[i].text = i < offers.Length ? FormatOffer(offers[i]) : "Offer unavailable";
             RefreshButtons();
         }
 
