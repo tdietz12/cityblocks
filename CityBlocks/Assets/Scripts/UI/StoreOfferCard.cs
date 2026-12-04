@@ -14,12 +14,16 @@ namespace UI
 
         private StoreOfferDefinition offer;
         private bool? displayedOwned;
+        private bool priceDisplayRequested;
+        private string localizedPrice;
 
         public void Bind(StoreOfferDefinition definition, bool noAdsOwned, string formattedRewards = null)
         {
             offer = definition;
             if (offerTitle != null) offerTitle.text = offer == null ? string.Empty : offer.displayName;
             if (rewardDescription != null) rewardDescription.text = offer == null ? string.Empty : formattedRewards ?? offer.description;
+            priceDisplayRequested = false;
+            localizedPrice = null;
             displayedOwned = null;
             RefreshOwnership(noAdsOwned);
         }
@@ -34,7 +38,18 @@ namespace UI
             if (availabilityLabel != null)
                 // Bundle badges keep their current narrow shape, so use a short, explicit disabled state.
                 availabilityLabel.text = offer == null ? "Offer unavailable" : owned ? "Owned" :
-                    offer.noAdsOffer ? "Checkout unavailable" : "Locked";
+                    offer.noAdsOffer ? "Checkout unavailable" : priceDisplayRequested ? localizedPrice ?? "N/A" : "Locked";
+        }
+
+        public void SetLocalizedPrice(string nativePrice)
+        {
+            if (offer == null || offer.noAdsOffer || offer.coinOnlyOffer) return;
+            if (offerButton != null) offerButton.interactable = false;
+            string price = string.IsNullOrWhiteSpace(nativePrice) ? null : nativePrice;
+            if (priceDisplayRequested && localizedPrice == price) return;
+            priceDisplayRequested = true;
+            localizedPrice = price;
+            if (availabilityLabel != null) availabilityLabel.text = localizedPrice ?? "N/A";
         }
     }
 }

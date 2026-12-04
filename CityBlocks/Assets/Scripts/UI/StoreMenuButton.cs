@@ -21,9 +21,9 @@ namespace UI
         private static void OpenStore()
         {
             if (!Gameplay.PowerUpStore.CanAccessStore) return;
-            StoreOfferWindow window = FindAnyObjectByType<StoreOfferWindow>();
+            StoreScreen window = FindAnyObjectByType<StoreScreen>();
             if (window != null) window.ToggleStore();
-            else Debug.LogWarning("No StoreOfferWindow prefab instance is present in the active scene.");
+            else Debug.LogWarning("No StoreScreen prefab instance is present in the active scene.");
         }
     }
 }

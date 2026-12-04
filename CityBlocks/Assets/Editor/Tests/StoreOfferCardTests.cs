@@ -35,7 +35,7 @@ namespace CityBlocks.EditorTests
                 var source = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
                 Check(source != null, "Store prefab missing.");
                 var instance = (GameObject)PrefabUtility.InstantiatePrefab(source, scene);
-                var window = instance.GetComponent<global::UI.StoreOfferWindow>();
+                var window = instance.GetComponent<global::UI.StoreScreen>();
                 var serializedWindow = new SerializedObject(window);
                 var cards = serializedWindow.FindProperty("offerCards");
                 Check(cards.arraySize == 10, "Card array must preserve the ten-offer indexing.");
@@ -68,7 +68,7 @@ namespace CityBlocks.EditorTests
                 Check(!button.interactable, "Repeated refresh did not enforce disabled checkout.");
                 card.RefreshOwnership(false);
                 Check(status.text == "Checkout unavailable", "Card retained stale owned state.");
-                typeof(global::UI.StoreOfferWindow).GetMethod("RefreshButtons", Flags).Invoke(window, null);
+                typeof(global::UI.StoreScreen).GetMethod("RefreshButtons", Flags).Invoke(window, null);
                 Check(!button.interactable && status.text == "Checkout unavailable", "Legacy refresh overwrote card state.");
                 card.Bind(null, true);
                 Check(title.text == string.Empty && reward.text == string.Empty && status.text == "Offer unavailable" && !button.interactable, "Missing offer failed closed.");
@@ -102,7 +102,7 @@ namespace CityBlocks.EditorTests
                     var bundleStatus = (TMPro.TMP_Text)cardProperties.FindProperty("availabilityLabel").objectReferenceValue;
                     Check(bundleButton != null && bundleTitle != null && bundleReward != null && bundleStatus != null, "Bundle binding missing.");
                     string authoredReward = bundleReward.text;
-                    string formatted = (string)typeof(global::UI.StoreOfferWindow).GetMethod("FormatOffer", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { bundleOffer });
+                    string formatted = (string)typeof(global::UI.StoreScreen).GetMethod("FormatOffer", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { bundleOffer });
                     Check(formatted == authoredReward, "Existing bundle reward display changed.");
                     bundleCard.Bind(bundleOffer, false, formatted);
                     Check(bundleReward.text == authoredReward && bundleTitle.text == bundleOffer.displayName, "Bundle display not preserved.");
@@ -118,13 +118,13 @@ namespace CityBlocks.EditorTests
                     Check(!bundleStatus.isTextOverflowing && !bundleReward.isTextOverflowing, "Bundle content overflows existing geometry.");
                     if (bundleOffer.starterOffer) Check(bundleReward.text.Contains("One per account"), "Starter restriction display removed.");
                 }
-                typeof(global::UI.StoreOfferWindow).GetMethod("RefreshButtons", Flags).Invoke(window, null);
+                typeof(global::UI.StoreScreen).GetMethod("RefreshButtons", Flags).Invoke(window, null);
                 for (int i = 0; i < 6; i++)
                 {
                     var offerButton = (UnityEngine.UI.Button)serializedWindow.FindProperty("offerButtons").GetArrayElementAtIndex(i).objectReferenceValue;
                     Check(!offerButton.interactable, "Legacy refresh enabled a main offer.");
                     // The direct legacy path also remains blocked, without SDK or entitlement calls (CheckoutEnabled is false).
-                    typeof(global::UI.StoreOfferWindow).GetMethod("BuyOffer", Flags).Invoke(window, new object[] { i });
+                    typeof(global::UI.StoreScreen).GetMethod("BuyOffer", Flags).Invoke(window, new object[] { i });
                 }
                 SessionState.SetBool("StoreOfferCardTests.Passed", true);
                 Debug.Log("[StoreOfferCardTests] PASS: " + checks + " checks. Detached presentation only; not native/device verification.");

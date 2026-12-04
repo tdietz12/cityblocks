@@ -6,7 +6,7 @@ using UnityEngine;
 namespace UI
 {
     /// <summary>Data-only six-offer store preview. Checkout remains closed until validated purchase handling.</summary>
-    public class StoreOfferWindow : MonoBehaviour
+    public class StoreScreen : MonoBehaviour
     {
         [Header("Approved catalog, in display order")]
         [SerializeField] private StoreOfferDefinition[] offers = Array.Empty<StoreOfferDefinition>();
@@ -50,18 +50,32 @@ namespace UI
         {
             CloudServices.PlayerWallet.Changed += RefreshCardOwnership;
             LevelProgressStore.Saved += RefreshCardOwnership;
+            UnityIapProvider.StorePricesChanged += RefreshPriceLabels;
             RefreshCardOwnership();
+            RefreshPriceLabels();
         }
 
         private void OnDisable()
         {
             CloudServices.PlayerWallet.Changed -= RefreshCardOwnership;
             LevelProgressStore.Saved -= RefreshCardOwnership;
+            UnityIapProvider.StorePricesChanged -= RefreshPriceLabels;
         }
 
-        private void Update() => RefreshButtons();
+        private void Update()
+        {
+            RefreshButtons();
+            if (dailySpecialWindow != null && dailySpecialWindow.activeInHierarchy) RefreshPriceLabels();
+        }
 
-        private bool HasCard(int index) => index < offerCards.Length && offerCards[index] != null;
+        private void RefreshPriceLabels()
+        {
+            var provider = UnityIapProvider.Instance;
+            for (int i = 1; i <= 5 && i < offers.Length; i++)
+                if (HasCard(i)) offerCards[i].SetLocalizedPrice(provider == null || offers[i] == null ? null : provider.LocalizedStorePrice(offers[i].productId));
+        }
+
+        private bool HasCard(int index)=> index < offerCards.Length && offerCards[index] != null;
 
         private void RefreshCardOwnership()
         {
@@ -116,6 +130,7 @@ namespace UI
                 for (int i = 0; i < offerLabels.Length; i++)
                     if (!HasCard(i) && offerLabels[i] != null) offerLabels[i].text = i < offers.Length ? FormatOffer(offers[i]) : "Offer unavailable";
             RefreshButtons();
+            RefreshPriceLabels();
         }
 
         private static string FormatOffer(StoreOfferDefinition offer)
@@ -147,6 +162,8 @@ namespace UI
             foreach (var offer in offers)
                 if (offer != null) LevelAnalytics.ItemViewed(offer.productId, "store");
             UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, true);
+            var provider = UnityIapProvider.Instance;
+            if (provider != null) _ = provider.FetchStorePricesAsync(offers);
         }
 
         public void ToggleStore()

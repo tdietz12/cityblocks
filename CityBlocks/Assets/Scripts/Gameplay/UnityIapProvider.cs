@@ -353,7 +353,7 @@ namespace Gameplay
             if (validatedRestoreSelected) { Report("Same-install restore owns this launch; relaunch before selecting preflight."); return; }
             if (!PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName))
             { Report("Preflight blocked: requires an iPhone Development Build using development."); return; }
-            if (reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
+            if (storePriceSelected || reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
             { Report("Preflight already started or another catalog is active. Relaunch; no second store handler created."); return; }
             // One-way read-only mode for this launch, established BEFORE any connection or callback.
             nativePreflight = true;
@@ -411,7 +411,7 @@ namespace Gameplay
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { instance = null; }
+        private static void ResetStatics() { instance = null; StorePricesChanged = null; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void CreateProvider()
@@ -455,7 +455,7 @@ namespace Gameplay
             pendingCatalog = catalog;
         }
 
-        private bool NativeReady(string owner, long session, long revision) => !destroyed && revision == storeRevision &&
+        private bool NativeReady(string owner, long session, long revision) => !storePriceSelected && !destroyed && revision == storeRevision &&
             (!sandboxNoAds || (sandboxAcknowledged && !nativePreflight && !sandboxInvalidated &&
                 PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
                 !string.IsNullOrEmpty(sandboxOwner) && owner == sandboxOwner && session == sandboxSession && revision == sandboxRevision)) &&
@@ -489,6 +489,7 @@ namespace Gameplay
 
         private void OnStoreConnected()
         {
+            if (storePriceSelected) return;
             connected = true;
             productsReady = false;
             if (validatedRestoreSelected) { ValidatedRestoreConnected(); return; }
@@ -529,6 +530,7 @@ namespace Gameplay
 
         private void OnProductsFetched(List<UnityEngine.Purchasing.Product> products)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) { ValidatedRestoreProductsFetched(products); return; }
             if (reconciliationSelected)
             {
@@ -567,6 +569,7 @@ namespace Gameplay
 
         private void OnStoreDisconnected(UnityEngine.Purchasing.StoreConnectionFailureDescription failure)
         {
+            if (storePriceSelected) { InvalidateStorePrices(); return; }
             connected = false; productsReady = false; fetchBusy = false; restoreBusy = false; refreshedReceipt = null;
             receiptRefreshBusy = false; storeRevision++; confirming.Clear();
             if (validatedRestoreSelected) { AbortValidatedRestore("store disconnected"); return; }
@@ -707,6 +710,7 @@ namespace Gameplay
 
         private void ProcessPendingPurchase(UnityEngine.Purchasing.PendingOrder order)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) return;
             if (reconciliationSelected) return;
             if (nativePreflight) { InspectPreflightOrder(order); return; }
@@ -715,6 +719,7 @@ namespace Gameplay
 
         private void OnPurchasesFetched(UnityEngine.Purchasing.Orders orders)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) { ValidatedRestorePurchasesFetched(orders); return; }
             if (reconciliationSelected)
             {
@@ -739,6 +744,7 @@ namespace Gameplay
 
         private async Task ProcessOrderAsync(UnityEngine.Purchasing.Order order, string trigger)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) return;
             if (nativePreflight || reconciliationSelected) return;
             string transaction = order?.Info?.TransactionID;
@@ -824,6 +830,7 @@ namespace Gameplay
 
         private void OnPurchaseConfirmed(UnityEngine.Purchasing.Order order)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) { ValidatedRestoreConfirmed(order); return; }
             if (reconciliationSelected)
             {
@@ -860,6 +867,7 @@ namespace Gameplay
 
         private void ProcessFailedPurchase(UnityEngine.Purchasing.FailedOrder order)
         {
+            if (storePriceSelected) return;
             if (validatedRestoreSelected) { AbortValidatedRestore("native order failed"); return; }
             if (nativePreflight) { Report("Purchase failure callback observed read-only; no purchase initiated or grant attempted."); return; }
             if (order == null) return;
@@ -870,6 +878,7 @@ namespace Gameplay
         private void OnPurchaseDeferred(UnityEngine.Purchasing.DeferredOrder order) => Report("Purchase awaiting Apple approval. No rewards granted.");
         private void OnCloudSessionChanged(string owner)
         {
+            if (storePriceSelected) { storeRevision++; InvalidateStorePrices(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); fetchBusy = false; restoreBusy = false;
             if (validatedRestoreSelected) { AbortValidatedRestore("cloud account/session changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation cloud account/session changed."); return; }
@@ -903,6 +912,7 @@ namespace Gameplay
         }
         private void OnStoreAccountChanged()
         {
+            if (storePriceSelected) { StorePriceAccountChanged(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); productsReady = false; fetchBusy = false; restoreBusy = false;
             if (validatedRestoreSelected) { AbortValidatedRestore("Apple account changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation Apple account changed."); return; }
@@ -940,6 +950,7 @@ namespace Gameplay
         {
             if (instance != this) return;
             destroyed = true;
+            if (storePriceSelected) { DetachStorePriceHandlers(); InvalidateStorePrices(); }
             if (validatedRestoreSelected) AbortValidatedRestore("provider destroyed");
             reconciliationInvalidated = true;
             reconciliationOrderReady?.TrySetResult(null);
