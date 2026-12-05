@@ -42,7 +42,7 @@ namespace CloudServices
         }
 
         internal static bool IsCurrentSession(string owner, long revision) =>
-            !string.IsNullOrEmpty(owner) && AccountService.PlayerId == owner && AccountService.SessionRevision == revision;
+            AccountDeletionService.CanMutate && !string.IsNullOrEmpty(owner) && AccountService.PlayerId == owner && AccountService.SessionRevision == revision;
 
         // The same workflow is exercised with deferred, non-network transports by Editor regression checks.
         internal static async Task<DailyRewardResponse> CheckAndClaimForSessionAsync(string owner, long revision,

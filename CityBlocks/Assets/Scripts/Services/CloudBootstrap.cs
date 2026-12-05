@@ -76,6 +76,7 @@ namespace CloudServices
         /// </summary>
         public static Task<bool> EnsureSignedInAsync()
         {
+            if (!AccountDeletionService.CanMutate) return Task.FromResult(false);
             if (IsSignedIn) return Task.FromResult(true);
             if (signInTask == null || signInTask.IsCompleted) signInTask = InitializeAndSignInAsync();
             return signInTask;

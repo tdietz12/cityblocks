@@ -353,7 +353,7 @@ namespace CloudServices
         }
 
         internal static bool SessionMatches(string owner, long session, string environment) =>
-            CloudBootstrap.IsSignedIn && !string.IsNullOrEmpty(owner) && AccountService.PlayerId == owner &&
+            AccountDeletionService.CanMutate && CloudBootstrap.IsSignedIn && !string.IsNullOrEmpty(owner) && AccountService.PlayerId == owner &&
             AccountService.SessionRevision == session && CloudBootstrap.EnvironmentName == environment;
 
         internal static bool NativeSessionMatches(string owner, long session, string environment)

@@ -190,7 +190,7 @@ namespace CloudServices
         /// True when the sign-in panel should be offered: signed in with no linked account, no earlier Apple/Guest
         /// choice, and Game Center has finished without signing in (cancelled / signed out on this device).
         /// </summary>
-        public static bool ShouldOfferSignIn => CanOfferAccountChoice(CloudBootstrap.IsSignedIn,
+        public static bool ShouldOfferSignIn => AccountDeletionService.CanMutate && CanOfferAccountChoice(CloudBootstrap.IsSignedIn,
             identityVerified, IdentityVerificationPending, Kind, HasMadeSignInChoice, GameCenter);
 
 
@@ -214,6 +214,7 @@ namespace CloudServices
         /// </summary>
         public static async Task SignInAsync()
         {
+            if (!AccountDeletionService.CanMutate) throw new InvalidOperationException("Account deletion is pending; retained credentials were not changed.");
             int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Startup, AccountConnectionDiagnostics.Stage.WaitForGameCenter);
             ObserveAuthentication();
             StartGameCenter(diagnosticAttempt);
@@ -311,7 +312,7 @@ namespace CloudServices
             int generation = ++identityGeneration;
             int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.BackgroundLink, AccountConnectionDiagnostics.Stage.IdentityRead);
             identityVerificationPending = true;
-            bool current() => !string.IsNullOrEmpty(owner) && owner == PlayerId && session == SessionRevision && generation == identityGeneration;
+            bool current() => AccountDeletionService.CanMutate && !string.IsNullOrEmpty(owner) && owner == PlayerId && session == SessionRevision && generation == identityGeneration;
             try
             {
                 Unity.Services.Authentication.PlayerInfo info = await AuthenticationService.Instance.GetPlayerInfoAsync();
@@ -502,7 +503,8 @@ namespace CloudServices
         /// </summary>
         public static async Task<GameCenterRecoveryResult> RecoverGameCenterAsync()
         {
-            if (!GameCenterSupported || Unity.Services.Core.UnityServices.State != Unity.Services.Core.ServicesInitializationState.Initialized)
+            if (!AccountDeletionService.CanMutate) return GameCenterRecoveryResult.Pending;
+            if (!GameCenterSupported|| Unity.Services.Core.UnityServices.State != Unity.Services.Core.ServicesInitializationState.Initialized)
                 return GameCenterRecoveryResult.Unavailable;
             if (gameCenterRecoveryBusy) return GameCenterRecoveryResult.Pending;
             if (Application.internetReachability == NetworkReachability.NotReachable) return GameCenterRecoveryResult.Offline;
@@ -641,6 +643,7 @@ namespace CloudServices
         /// </summary>
         public static async Task<LinkResult> LinkAppleAsync()
         {
+            if (!AccountDeletionService.CanMutate) return LinkResult.Failed;
             string idToken;
             try { idToken = await RequestAppleIdTokenAsync(); }
             catch (TaskCanceledException) { return LinkResult.Cancelled; }
@@ -650,7 +653,7 @@ namespace CloudServices
                 return LinkResult.Failed;
             }
             if (idToken == null) return LinkResult.Unsupported;
-            if (!CloudBootstrap.IsSignedIn) return LinkResult.Failed;
+            if (!AccountDeletionService.CanMutate || !CloudBootstrap.IsSignedIn) return LinkResult.Failed;
 
             try
             {
@@ -698,6 +701,7 @@ namespace CloudServices
         /// </summary>
         private static async Task<bool> SwitchAsync(string kind, Func<Task> signIn)
         {
+            if (!AccountDeletionService.CanMutate) return false;
             ObserveAuthentication();
             string previousPlayer = PlayerId;
             try

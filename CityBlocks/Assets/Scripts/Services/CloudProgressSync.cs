@@ -157,14 +157,14 @@ namespace CloudServices
 
         private bool IsCurrentRequest(string requestOwner, long requestGeneration, long sessionRevision, string signedInPlayer)
         {
-            return this != null && !stopping && generation == requestGeneration && owner == requestOwner &&
+            return this != null && AccountDeletionService.CanMutate && !stopping && generation == requestGeneration && owner == requestOwner &&
                 !string.IsNullOrEmpty(signedInPlayer) && signedInPlayer == requestOwner &&
                 AccountService.SessionRevision == sessionRevision;
         }
 
         private async Task FlushInternalAsync()
         {
-            if (sending || stopping || (!dirty && !downloadNeeded)) return;
+            if (!AccountDeletionService.CanMutate || sending || stopping || (!dirty && !downloadNeeded)) return;
             if (CloudBootstrap.IsSignedIn && owner != CloudBootstrap.PlayerId)
                 OnSessionChanged(CloudBootstrap.PlayerId);
             string requestOwner = owner;

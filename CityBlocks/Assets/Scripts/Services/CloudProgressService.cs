@@ -105,7 +105,7 @@ namespace CloudServices
 
         private static void EnsureOwner(Func<bool> isOwner)
         {
-            if (!isOwner()) throw new OperationCanceledException("Progress account changed; stale synchronization canceled.");
+            if (!AccountDeletionService.CanMutate || !isOwner()) throw new OperationCanceledException("Progress account changed or deletion is pending; stale synchronization canceled.");
         }
     }
 }

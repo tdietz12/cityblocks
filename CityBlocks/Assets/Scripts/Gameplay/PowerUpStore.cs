@@ -21,9 +21,9 @@ namespace Gameplay
         private static bool cloudUseBusy;
         public static bool IsBusy => cloudUseBusy;
         public static string Feedback { get; private set; } = "";
-        public static bool CanUse => CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn &&
+        public static bool CanUse => CloudServices.AccountDeletionService.CanMutate && CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn &&
             CloudServices.PlayerWallet.HasValue && MigrationReady && !cloudUseBusy;
-        public static bool CanAccessStore => CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn;
+        public static bool CanAccessStore => CloudServices.AccountDeletionService.CanMutate && CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn;
         private static bool MigrationReady => !string.IsNullOrEmpty(CloudServices.AccountService.PlayerId) &&
             PlayerPrefs.GetInt("cityblocks_powerups_migrated_" + CloudServices.AccountService.PlayerId, 0) == 1;
 
@@ -91,8 +91,8 @@ namespace Gameplay
                     PlayerPrefs.Save();
                 }
                 var response = await CloudServices.CloudFunctions.UsePowerUpAsync(pending.type, pending.useId, owner);
-                if (CloudServices.AccountService.PlayerId != owner) return false;
-                if (response == null) { CloudServices.ConnectivityService.ReportCloudResult(false, "powerup"); Feedback = "Use saved for retry. Connect and try again."; return false; }
+                if (!CloudServices.AccountDeletionService.CanMutate || CloudServices.AccountService.PlayerId != owner) return false;
+                if (response == null){ CloudServices.ConnectivityService.ReportCloudResult(false, "powerup"); Feedback = "Use saved for retry. Connect and try again."; return false; }
                 CloudServices.ConnectivityService.ReportCloudResult(true, "powerup");
                 if (response.Status == "applied" || response.Status == "insufficient")
                 {

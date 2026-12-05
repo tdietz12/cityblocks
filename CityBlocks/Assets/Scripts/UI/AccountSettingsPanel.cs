@@ -49,6 +49,16 @@ namespace UI
         [SerializeField] private UnityEngine.UI.Button confirmButton;
         [SerializeField] private UnityEngine.UI.Button cancelButton;
 
+        [Header("Delete Account")]
+        [SerializeField] private UnityEngine.UI.Button deleteAccountButton;
+        [SerializeField] private GameObject deleteDialog;
+        [SerializeField] private TMP_Text deleteMessage;
+        [SerializeField] private UnityEngine.UI.Button deleteConfirmButton;
+        [SerializeField] private UnityEngine.UI.Button deleteCancelButton;
+        private string deleteOwner;
+        private string deleteEnvironment;
+        private long deleteSession;
+
         private static GameObject visiblePanel;
         /// <summary>Includes the exit animation, until the modal is actually inactive.</summary>
         public static bool IsVisible => visiblePanel != null && visiblePanel.activeInHierarchy;
@@ -83,6 +93,11 @@ namespace UI
             if (gameCenterButton != null) gameCenterButton.onClick.AddListener(OnGameCenterClicked);
             if (confirmButton != null) confirmButton.onClick.AddListener(OnConfirmSwitch);
             if (cancelButton != null) cancelButton.onClick.AddListener(HideConfirm);
+            if (deleteAccountButton != null) deleteAccountButton.onClick.AddListener(OnDeleteAccountClicked);
+            if (deleteConfirmButton != null) deleteConfirmButton.onClick.AddListener(OnConfirmDelete);
+            if (deleteCancelButton != null) deleteCancelButton.onClick.AddListener(HideDeleteDialog);
+            AccountDeletionService.Changed += OnDeletionChanged;
+            if (deleteDialog != null) deleteDialog.SetActive(false);
             if (panel != null) panel.SetActive(false);
             if (connectionDiagnosticsLabel != null) connectionDiagnosticsLabel.gameObject.SetActive(AccountConnectionDiagnostics.Enabled);
             if (confirmDialog != null) confirmDialog.SetActive(false);
@@ -127,7 +142,7 @@ namespace UI
         private void OnSessionChanged(string player)
         {
             if (!open) return;
-            if (!busy) HideConfirm();
+            if (!busy) { HideConfirm(); HideDeleteDialog(); }
             Refresh();
         }
 
@@ -208,12 +223,17 @@ namespace UI
             if (gameCenterButton != null) gameCenterButton.onClick.RemoveListener(OnGameCenterClicked);
             if (confirmButton != null) confirmButton.onClick.RemoveListener(OnConfirmSwitch);
             if (cancelButton != null) cancelButton.onClick.RemoveListener(HideConfirm);
+            if (deleteAccountButton != null) deleteAccountButton.onClick.RemoveListener(OnDeleteAccountClicked);
+            if (deleteConfirmButton != null) deleteConfirmButton.onClick.RemoveListener(OnConfirmDelete);
+            if (deleteCancelButton != null) deleteCancelButton.onClick.RemoveListener(HideDeleteDialog);
+            AccountDeletionService.Changed -= OnDeletionChanged;
         }
 
         private void Update()
         {
             if (!open || busy || !Input.GetKeyDown(KeyCode.Escape)) return;
-            if (confirmDialog != null && confirmDialog.activeSelf) HideConfirm();
+            if (deleteDialog != null && deleteDialog.activeSelf) HideDeleteDialog();
+            else if (confirmDialog != null && confirmDialog.activeSelf) HideConfirm();
             else Close();
         }
 
@@ -225,6 +245,7 @@ namespace UI
             open = true;
             SetFeedback("");
             HideConfirm();
+            HideDeleteDialog();
             // Activate first: layout (FitCard) reports zero height for inactive objects.
             UIPanelAnimator.SetAnimatedActive(panel, true);
             Refresh();
@@ -233,6 +254,7 @@ namespace UI
         public void Close()
         {
             if (!open || busy) return;
+            HideDeleteDialog();
             open = false;
             UIPanelAnimator.SetAnimatedActive(panel, false);
         }
@@ -392,8 +414,11 @@ namespace UI
 
         private void SetButtonsInteractable(bool interactable)
         {
-            bool verified = AccountService.AccountIdentityStatus == AccountService.IdentityReadState.Verified && !statusRefreshBusy;
-            if (appleButton != null) appleButton.interactable = interactable && verified;
+            bool verified = AccountDeletionService.CanMutate && AccountService.AccountIdentityStatus == AccountService.IdentityReadState.Verified && !statusRefreshBusy;
+            if (deleteAccountButton != null) deleteAccountButton.interactable = interactable && !restoreBusy && !statusRefreshBusy;
+            if (deleteConfirmButton != null) deleteConfirmButton.interactable = interactable && !restoreBusy;
+            if (deleteCancelButton != null) deleteCancelButton.interactable = interactable;
+            if (appleButton != null)appleButton.interactable = interactable && verified;
             if (gameCenterButton != null) gameCenterButton.interactable = interactable && verified;
             if (refreshStatusButton != null) refreshStatusButton.interactable = interactable && !statusRefreshBusy && AccountService.CanRefreshAccountStatus;
             if (closeButton != null) closeButton.interactable = interactable;
@@ -402,6 +427,48 @@ namespace UI
             RefreshRestoreButton();
             RefreshAnalyticsConsent();
         }
+
+        private void OnDeleteAccountClicked()
+        {
+            if (!open || busy || restoreBusy || statusRefreshBusy || deleteDialog == null) return;
+            HideConfirm();
+            deleteOwner = AccountService.PlayerId;
+            deleteEnvironment = CloudBootstrap.EnvironmentName;
+            deleteSession = AccountService.SessionRevision;
+            if (deleteMessage != null)
+                deleteMessage.text = "Delete your CityBlocks account?\n\nYour cloud progress, coins and power-ups will be removed. Apple purchases are not refunded or cancelled.\n\n" + AccountDeletionService.UnavailableMessage;
+            UIPanelAnimator.SetAnimatedActive(deleteDialog, true);
+        }
+
+        private void HideDeleteDialog()
+        {
+            if (busy) return;
+            deleteOwner = null;
+            deleteEnvironment = null;
+            if (deleteDialog != null && deleteDialog.activeSelf) UIPanelAnimator.SetAnimatedActive(deleteDialog, false);
+        }
+
+        private async void OnConfirmDelete()
+        {
+            if (!open || busy || deleteDialog == null || !deleteDialog.activeSelf) return;
+            // This batch is preparation only, including programmatically invoked Button events.
+            if (!AccountDeletionService.LiveEnabled)
+            {
+                SetFeedback(AccountDeletionService.UnavailableMessage);
+                if (deleteMessage != null) deleteMessage.text = AccountDeletionService.UnavailableMessage;
+                return;
+            }
+            if (deleteOwner != AccountService.PlayerId || deleteSession != AccountService.SessionRevision ||
+                deleteEnvironment != CloudBootstrap.EnvironmentName || !ConnectivityService.IsOnline || !CloudBootstrap.IsSignedIn)
+            { SetFeedback("Account or connection changed. No deletion was started."); return; }
+            SetBusy(true, "Requesting account deletion...");
+            string result = await AccountDeletionService.ConfirmAsync();
+            if (this == null) return;
+            SetBusy(false, result);
+            Refresh();
+        }
+
+        private void OnDeletionChanged() { if (open) Refresh(); }
 
         private void SetFeedback(string message)
         {

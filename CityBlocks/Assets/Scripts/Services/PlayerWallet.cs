@@ -222,7 +222,7 @@ namespace CloudServices
             var migration = Gameplay.PowerUpStore.LegacyMigrationPayload(owner);
             int startedRevision = revision;
             PlayerSnapshot snapshot = await CloudFunctions.BootstrapAsync(migration);
-            if (snapshot == null || AccountService.PlayerId != owner || AccountService.SessionRevision != session || revision != startedRevision) return false;
+            if (!AccountDeletionService.CanMutate || snapshot == null || AccountService.PlayerId != owner || AccountService.SessionRevision != session || revision != startedRevision) return false;
             if (!CacheNoAdsSnapshot(snapshot, owner, session, environment)) return false;
             Apply(snapshot);
             if (migration != null) Gameplay.PowerUpStore.MarkMigrated(owner);
@@ -231,7 +231,7 @@ namespace CloudServices
 
         public static void ApplyPowerUpBalance(string playerId, string name, long balance)
         {
-            if (!HasValue || AccountService.PlayerId != playerId) return;
+            if (!AccountDeletionService.CanMutate || !HasValue || AccountService.PlayerId != playerId) return;
             var entry = current.powerUps.Find(p => p.name == name);
             if (entry == null) current.powerUps.Add(new PowerUpEntry { name = name, count = balance });
             else entry.count = balance;
@@ -244,7 +244,7 @@ namespace CloudServices
         /// <summary>Stores a snapshot returned by any cloud call and notifies listeners.</summary>
         public static void Apply(PlayerSnapshot snapshot)
         {
-            if (snapshot == null || string.IsNullOrEmpty(CurrentPlayerId)) return;
+            if (!AccountDeletionService.CanMutate || snapshot == null || string.IsNullOrEmpty(CurrentPlayerId)) return;
             var cache = new Cache
             {
                 playerId = CurrentPlayerId,

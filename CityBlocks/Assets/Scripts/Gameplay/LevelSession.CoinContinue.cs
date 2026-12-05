@@ -16,7 +16,7 @@ namespace Gameplay
 public bool CanOfferCoinContinue => initialized && !finished && awaitingFailureDecision &&
             Definition != null && Definition.moveLimit > 0 && pendingFailedObjective == "moves_limit" &&
             game != null && game.QueueReady && !game.IsResolvingMove;
-        public bool CanRequestCoinContinue => CanOfferCoinContinue && !continueBusy &&
+        public bool CanRequestCoinContinue => CanOfferCoinContinue && !continueBusy && CloudServices.AccountDeletionService.CanMutate &&
             CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn && CloudServices.PlayerWallet.HasValue;
 
         internal static bool ContinueProofMatches(CloudServices.CloudFunctions.CoinContinueResponse result, string attemptId, int index) =>
@@ -111,7 +111,7 @@ public bool CanOfferCoinContinue => initialized && !finished && awaitingFailureD
         }
 
         private bool ContinueContextMatches(string owner, long revision, string environment, string attempt, LevelRunData run) =>
-            CloudServices.AccountService.PlayerId == owner && CloudServices.AccountService.SessionRevision == revision &&
+            CloudServices.AccountDeletionService.CanMutate && CloudServices.AccountService.PlayerId == owner && CloudServices.AccountService.SessionRevision == revision &&
             CloudServices.CloudBootstrap.EnvironmentName == environment && AttemptId == attempt && Progress?.activeRun == run &&
             awaitingFailureDecision && !finished;
     }

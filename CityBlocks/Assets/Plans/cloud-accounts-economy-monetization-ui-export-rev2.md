@@ -701,11 +701,89 @@ All events include `player_level_max`, `session_number`, `is_online`, `account_k
 
 ## Milestone J — Compliance
 
-#### Step 45 — Delete Account · M
-- **Files:** `PlayerModule.cs` (`DeleteMyData`), `AccountService.cs`, `AccountSettingsPanel.cs` + confirmation modal.
-- **🔍 Checkpoint:** After deleting, the next launch is a brand-new player; the Dashboard shows the data removed.
-- **⚠ Must ship before** any App Store submission that includes Step 16 (it can be pulled forward to right after Step 31 if you want to release the account features early).
-- **Depends on:** 17, 31
+#### Step 45 — Delete Account · M · 🟡 guarded client preparation implemented; live deletion CLOSED
+- **Approach:** In-app staged deletion with explicit confirmation, owner/session/environment-bound checkpoints, verified server cleanup, Authentication deletion, then owner-scoped local reset. No new background-job platform, service-account credentials in the client, or unrelated backend expansion.
+- **First reviewable batch:** Complete guarded client preparation: Settings entry and confirmation, deletion coordinator and dependency interfaces, persistence/restart handling, mutation-blocking integration, owner-scoped reset design and fixture tests, and installed-API capability audit. Live deletion remains CLOSED during this batch. No deployment, player deletion, balance reset, provider unlink/revocation, account switching, reinstall, or iOS build is approved by this plan review.
+- **Release checkpoint:** Successful end-to-end deletion must remove the account and applicable associated data; a subsequent explicit start must not re-upload deleted saves. Guarded preparation alone does not satisfy App Review.
+- **⚠ Must ship before** App Store submission including account features. Final service cleanup and Apple-provider obligations remain release gates, not optional work.
+- **Depends on:** 17, 31; existing session guards, owner journals, purchase recovery, and mutation routes.
+- **Current implementation checkpoint:** The first guarded client batch is implemented. New `AccountDeletionService.cs` supplies the closed live facade, serializable checkpoint/proof types, injected storage/transport boundaries and staged coordinator with pending-before-mutation saves and explicit status recovery. New `AccountDeletionCleanup.cs` builds an owner-scoped cleanup specification without touching real files/preferences. No live transport or real cleanup writer is provided. Settings has a separate Delete Account row/dialog and truthful unavailable feedback; existing switch/Restore/consent bindings and shapes retained. Narrow guards added to AccountService, CloudBootstrap, progress sync/transport, daily boundary, reward queue, wallet application, power-up spend and purchase/continue session checks. No current player data, credentials, purchases, grants or balances changed.
+- **Verified in this batch:** Incremental compilation; 39 deletion fixture checks; 14 deletion UI checks; 45 existing Settings UI checks; 121 identity checks; 14 progress-sync checks; 11 daily display + 11 daily boundary checks; 81 purchase-recovery checks; 36 coin-continue checks; 1,438 analytics checks. Total **1,810 deterministic checks passed**. MainMenu inherits all five new deletion bindings; prefab/scene saved. No live deletion, deployment, build, package/settings or Apple-record changes.
+- **Visual/runtime limitation:** No new Play Mode attempt was made after the prior repeated entry failures. Two isolated Edit Mode render attempts did not produce a usable UI image; the first included a preview-only RenderTexture cleanup error, which was corrected on the second attempt. No screenshot or runtime visual result is claimed; temporary preview removed. Manual Play Mode Settings → Delete Account review remains open. The visible action is still preparation, not App Review-ready account deletion.
+- **Capability audit / next blockers:** Installed Authentication exposes DeleteAccountAsync, which is not cross-service erasure. Cloud Save admin APIs expose Default/Public/Protected deletion; their use via the current Cloud Code service token/0.0.21 backend package is not proven. Economy's inspected game API deletes individual inventory items; full currency/player erasure and purchase-record retention/finalization are not established. Analytics exposes asynchronous RequestDataDeletion (request acceptance is not proof of completed erasure). Apple plugin exposes AuthorizationCode, but verified token exchange/revocation is not implemented. Cross-device write protection/finalization must be resolved before enabling deletion. Retained purchase journals and unattributed legacy purchase data are not swept by the cleanup specification.
+- **Review stop:** No subsequent server implementation/deployment, live enablement, disposable-account deletion, provider revocation or destructive testing is automatically approved. Preserve owner-bound pending work and do not present this checkpoint as complete account deletion.
+
+##### Project Overview / unchanged project constraints
+- Game Title: CityBlocks.
+- High-Level Concept: Single-player merge-and-stack city puzzle with campaign levels and Endless play, cloud progress and a server-authoritative wallet.
+- Players: Single player, with account recovery across devices.
+- Inspiration / Reference Games: 2048 / merge towers; existing puzzle/booster conventions remain unchanged.
+- Tone / Art Direction: Existing stylized city and slate/gold uGUI theme. No store geometry or styling redesign.
+- Target Platform: iOS; live bundle ID remains `com.Unity-Technologies.com.unity.template.CityBlocks`.
+- Screen Orientation / Resolution: Portrait, existing 393x852 logical reference.
+- Render Pipeline: URP-HighFidelity; Unity 6000.4.5f1. Installed Authentication 3.7.4, Cloud Save 3.4.2, Economy 3.5.4, Cloud Code 2.10.4; backend API package 0.0.21.
+
+##### Game Mechanics / controls
+- Core Gameplay Loop: No changes to dropping/merging, level objectives, rewards or continues. Deletion is a voluntary Settings action, not a gameplay reset or purchase-recovery shortcut.
+- Controls and Input Methods: Preserve Legacy Input Manager and existing uGUI Button/UIPanelAnimator patterns. Require an explicit destructive-action confirmation. Cancellation before submission does not change local or remote data.
+- A confirmed deletion intent must suspend new account mutations and account switches before any live request is permitted. Unknown outcomes retain their owner-bound checkpoint; no automatic new-account creation or blind replay.
+
+##### UI
+```
+Settings / Account
+  [existing identity / Refresh Status / Link / Restore rows]
+  [Delete Account]
+
+Delete Account confirmation
+  Delete your CityBlocks account?
+  Your cloud progress, coins and power-ups will be removed.
+  Apple purchases are not refunded or cancelled by this action.
+  [Cancel]  [Delete Account]
+
+While not enabled in this preparation batch:
+  Account deletion is not available yet. No data was deleted.
+
+Interrupted / uncertain live outcome (future enabled batch):
+  Deletion not confirmed. Keep this session to check its status.
+  [Check status] — no success message or silent reset
+```
+- Add a separate deletion confirmation, not a repurposed switch-account dialog. Preserve existing close/press animations, fonts, button shapes, restore behavior and consent preference.
+- The final confirmation displays the consequences clearly; only its dedicated handler may start deletion. Busy states disable conflicting actions. The preparation gate prevents any real request even through programmatic button invocation.
+- Fit the existing card to its visible rows. Inspect MainMenu prefab overrides before changing bindings; do not edit recovery-copy scenes.
+
+##### Key Asset & Context
+- Existing `Assets/Scripts/UI/AccountSettingsPanel.cs`: has account-switch confirmation, Restore Purchases and analytics consent, but no deletion flow. Its prefab is `Assets/Prefabs/UI/AccountSettingsPanel.prefab`, used by `Assets/Scenes/MainMenu.unity` and historical recovery copies. Modify the prefab and only necessary MainMenu overrides; preserve existing switch dialog and store UI.
+- New `Assets/Scripts/Services/AccountDeletionService.cs`: staged coordinator with injected transport/storage boundaries, owner/environment/revision checks, durable intent, explicit capability gate and a deletion-state event. Separate request acceptance, cloud cleanup, Authentication deletion and local cleanup; do not collapse them into one success boolean.
+- Existing `Assets/Scripts/Services/AccountService.cs` and `CloudBootstrap.cs`: use SessionRevision for A→B→A invalidation and automatic retained-session/Game Center/guest startup. Integrate deletion-state checks so pending work cannot create a replacement account or silently switch identity.
+- Existing `CloudProgressSync.cs` / `CloudProgressService.cs`: direct Default Cloud Save progress writes, owner journal prefixes `cityblocks_progress_owner_` / `cityblocks_progress_journal_`, debounce/lifecycle synchronization. Pause new writes and invalidate stale callbacks without losing unrelated owners' progress.
+- Existing `CloudFunctions.cs`, `PlayerWallet.cs`, `CloudDailyRewards.cs`, `LevelWinRewardQueue.cs`, `ApplePurchaseRecovery.cs`, `PowerUpStore.cs`, and `LevelSession.CoinContinue.cs`: audit mutation entry points, queued work, refresh/recovery callbacks and bootstrap/migration side effects. Add narrowly scoped deletion guards where required. Do not erase uncertain purchase/debit intents to pass tests.
+- Existing data files: `level-progress.json`, `SaveGameData`, `ProgressionData`; inspect their actual configured filenames and in-memory holders. Local cleanup must distinguish the deleted owner from unrelated owners/environment data and preserve device-level preferences such as analytics consent.
+- Existing server module: `CityBlocksCCM/CityBlocks/PlayerModule.cs`, `PowerUpModule.cs`, `PowerUpUse.cs` and reward modules. Server reward/debit journals use Protected `welcome_granted`; Default `progress` is client-writable. Installed SDK deletion capabilities and cross-device write-race protection must be established before authoring/enabling a real `DeleteMyData` endpoint.
+- New fixture tests: `Assets/Editor/Tests/AccountDeletionTests.cs`; UI binding/fit checks in the same suite or a focused companion file. Add backend deletion tests only with a verified backend implementation, not a speculative mock advertised as remote cleanup.
+- Authentication `DeleteAccountAsync()` deletes Authentication data, not all other UGS service data. Clearing credentials or unlinking providers is not account deletion. Verify applicable Economy, Cloud Save, Analytics erasure and Sign in with Apple revocation requirements before claiming completeness.
+
+##### Implementation Steps — first client-preparation batch
+1. **Capability and ownership audit.** Inspect the installed public Authentication/Cloud Save/Economy/Analytics APIs, backend API 0.0.21, access policy, provider-token support and local owner journals. Produce a concrete inventory of applicable data and deletion permissions. Distinguish scoped data deletion from balance decrements/resets, and distinguish SDK account deletion from erasure of other service records. Identify cross-device races and any Apple authorization-code/token-revocation prerequisite. No credentials, package source, policy or settings changes. Dependencies: current project/source and installed packages.
+2. **Implement the complete guarded coordinator** in `AccountDeletionService.cs`. Bind each intent to the initiating player/environment and exact session revision; persist before submission; expose progress/blocked/uncertain states and explicit status checks. Implement injected fixture transports for cloud cleanup, Authentication deletion, provider requirements and owner-scoped local cleanup. Production transport is unavailable until capability verification and separate live enablement approval. Do not delete anything on intent creation, cancel or transport failure. Dependency: Step 1 inventory.
+3. **Integrate account/workflow safety** in `AccountService.cs`, `CloudBootstrap.cs` and affected mutation/sync/recovery entry points. A pending deletion blocks new mutations, identity switches and automatic replacement-account startup; invalidate stale responses, preserve credentials needed for recovery and retain uncertain journals. Rejected/cancelled preparation requests leave normal gameplay and existing queues unchanged. Reuse current session guards rather than creating a second auth stack. Dependency: Step 2.
+4. **Implement owner-scoped cleanup boundary and fixture coverage.** Enumerate account-owned preferences, journal entries, files and in-memory holders; prevent deleted local progress/migration payload from being adopted by a new account. Never use `PlayerPrefs.DeleteAll()` or remove all persistent data. Preserve other owners, the other UGS environment, unrelated device settings and Apple purchase records. Real cleanup is not invoked in this batch. Dependency: Steps 1–3.
+5. **Build the Settings UI and bindings** in `AccountSettingsPanel.cs` and its prefab. Add Delete Account entry and dedicated confirmation; clear warning, Cancel, disabled live transport and truthful unavailable feedback. Keep link/switch/Restore/consent handlers independent, prevent duplicate taps, handle close/reopen and session changes. Verify card fit and inherited MainMenu bindings. Dependency: Steps 2–4.
+6. **One consolidated verification pass and review stop.** Compile; run deterministic coordinator, persistence, transport-ordering, owner-isolation, mutation-guard, cancellation and UI checks; rerun impacted account/recovery/wallet/continue/analytics regressions. No real deletion. Verify saved prefab/scene state and plan integrity after sequential edits. Report changed files and passed/blocked/unverified results. Dependency: Steps 1–5.
+
+##### Verification & Testing
+- Cancellation or a programmatic click with live deletion CLOSED sends zero destructive requests and preserves real player files, credentials, wallet and journals.
+- Fixture ordering: durable intent → pause writes → verified provider/server cleanup → Authentication deletion → local cleanup. Authentication/local cleanup must not run after missing, partial, stale or uncertain cloud proof.
+- Duplicate clicks, offline/expired authorization, A→B→A, environment mismatch, close/reopen, script reload, disk-save failure, lost responses and partial cleanup retain a recoverable state without success claims or blind mutation replay.
+- Pending purchase, power-up or continue outcomes cannot be erased or assigned to a new account. Test the chosen handling explicitly before live enablement; no guessed refunds or receipt grants.
+- Owner A cleanup leaves owner B entries, production/development separation, device settings, live Apple product IDs and purchase records intact. New-account bootstrap cannot import deleted A progress or migration data.
+- Verify all mutating routes—including direct Cloud Save progress writes and Bootstrap's welcome/migration effects—respect the deletion state. Quiescence on this device alone is not proof of cross-device protection.
+- UI: separate switch/delete confirmations, correct persistent bindings, readable warning, no overlapping rows, disabled busy actions and truthful preparation feedback; preserve existing styles. Manual Play Mode/visual review may be needed because automated entry previously stalled; do not repeat unchanged bootstrap attempts or report fixture tests as device evidence.
+
+##### Subsequent gates — not authorized by this first batch
+- Design and implement the minimal verified server cleanup/finalization mechanism, including race prevention across devices and provider obligations. If required capabilities need additional privileges or services, report the specific requirement for approval; do not silently expand scope or weaken compatibility guards.
+- Obtain separate approval for development deployment, a disposable development-account destructive test, provider revocation, and any required device build. Never delete the current account implicitly.
+- Before live success: verify service data removal, Authentication disappearance, provider behavior, interrupted deletion and subsequent clean startup without old-owner re-upload. Keep purchases/restore semantics accurate: deleting CityBlocks data does not delete Apple transaction history or imply a refund.
+- Production enablement and App Store submission remain separate gates. The initial UI/coordinator batch is preparation, not a claim of complete account deletion or compliance.
 
 #### Step 46 — Analytics consent toggle · S
 - **Files:** `AnalyticsSink.cs`, `AccountSettingsPanel.cs`.

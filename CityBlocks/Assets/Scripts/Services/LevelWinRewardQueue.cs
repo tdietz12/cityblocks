@@ -68,7 +68,7 @@ namespace CloudServices
 
         private async Task FlushAsync()
         {
-            if (sending) return;
+            if (!AccountDeletionService.CanMutate || sending) return;
             sending = true;
             bool processed = false;
             try
@@ -82,7 +82,7 @@ namespace CloudServices
                 if (entry == null) return; // Never submit another player's queued wins under this account.
 
                 LevelWinRewardResult response = await CloudFunctions.AwardLevelRewardsAsync(entry.level);
-                if (this == null || AccountService.PlayerId != owner) return;
+                if (this == null || !AccountDeletionService.CanMutate || AccountService.PlayerId != owner) return;
                 if (response == null)
                 {
                     ConnectivityService.ReportCloudResult(false, "level_reward");
