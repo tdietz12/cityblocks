@@ -31,6 +31,10 @@ namespace CityBlocks.CloudCode
         public const string WelcomeGrantedKey = "welcome_granted";
         public const string LegacyMigratedKey = "legacy_migrated";
 
+        /// <summary>Starter Pack: one per account, enforced by StarterClaim (Economy RMP definitions cannot limit per account).</summary>
+        public const string StarterProductId = "cityblocks.bundle.starter";
+        public const string StarterEconomyId = "RMP_STARTER";
+
         /// <summary>
         /// Turns the client's local power-up counts (by game name) into Economy grants: unknown names and
         /// non-positive counts are ignored, each type is capped at MaxMigratedPerPowerUp.

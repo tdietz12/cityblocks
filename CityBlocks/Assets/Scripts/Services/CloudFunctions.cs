@@ -108,6 +108,34 @@ catch (CloudCodeException exception)
             }
         }
 
+        /// <summary>Starter stays display-only. Eligibility is read-only and bound to the caller's exact account/session.</summary>
+        public sealed class StarterEligibilityResponse
+        {
+            public string Status { get; set; }
+            public bool Replay { get; set; }
+        }
+
+        public static async Task<StarterEligibilityResponse> GetStarterEligibilityAsync(string expectedOwner, long expectedSession)
+        {
+            string environment = CloudBootstrap.EnvironmentName;
+            if (!ApplePurchaseRecovery.SessionMatches(expectedOwner, expectedSession, environment) || !ConnectivityService.IsOnline) return null;
+            try
+            {
+                var result = await Unity.Services.CloudCode.CloudCodeService.Instance.CallModuleEndpointAsync<StarterEligibilityResponse>(
+                    ModuleName, "GetStarterEligibility", new Dictionary<string, object>());
+                return ApplePurchaseRecovery.SessionMatches(expectedOwner, expectedSession, environment) ? result : null;
+            }
+            catch (Exception)
+            {
+                // Never print Cloud Code request/response payloads. No retry or account initialization here.
+                Debug.LogWarning("[Starter] Eligibility unavailable; checkout remains closed.");
+                return null;
+            }
+        }
+
+        /// <summary>Server eligibility alone never enables Starter or authorizes a native payment.</summary>
+        internal static bool StarterCheckoutAllowed(StarterEligibilityResponse response) => false;
+
         /// <summary>Server time in UTC, or null if offline / the call failed.</summary>
         public static async Task<DateTime?> GetServerTimeAsync()
         {

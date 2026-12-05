@@ -35,6 +35,10 @@ namespace UI
         [Tooltip("Development builds only: sanitized routing metadata and observed startup/link stages.")]
         [SerializeField] private TMP_Text connectionDiagnosticsLabel;
 
+        [Header("Purchases section")]
+        [Tooltip("Apple-required Restore Purchases. Never purchases or grants; the result modal shows the outcome.")]
+        [SerializeField] private UnityEngine.UI.Button restorePurchasesButton;
+
         [Header("Switch account dialog")]
         [SerializeField] private GameObject confirmDialog;
         [SerializeField] private TMP_Text confirmMessage;
@@ -58,6 +62,7 @@ namespace UI
         {
             lastKnownOnline = ConnectivityService.IsOnline;
             if (refreshStatusButton != null) refreshStatusButton.onClick.AddListener(OnRefreshStatusClicked);
+            if (restorePurchasesButton != null) restorePurchasesButton.onClick.AddListener(OnRestorePurchasesClicked);
             AccountService.IdentityReadChanged += OnIdentityReadChanged;
             AccountConnectionDiagnostics.Changed += OnConnectionDiagnosticsChanged;
             AccountService.SessionChanged += OnSessionChanged;
@@ -127,9 +132,42 @@ namespace UI
             if (open) Refresh();
         }
 
+        private bool restoreBusy;
+
+        /// <summary>Single tap = explicit user request. Close-only modal reports the sanitized result.</summary>
+        private async void OnRestorePurchasesClicked()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (busy || restoreBusy || !open || provider == null) return;
+            if (!provider.CanRestoreFromSettings || !ConnectivityService.IsOnline || !CloudBootstrap.IsSignedIn)
+            { SetFeedback(RestoreUnavailableMessage(ConnectivityService.IsOnline && CloudBootstrap.IsSignedIn)); return; }
+            restoreBusy = true;
+            SetFeedback("Restoring purchases...");
+            RefreshRestoreButton();
+            try { await provider.RestoreFromSettingsAsync(); }
+            finally
+            {
+                restoreBusy = false;
+                if (this != null) { SetFeedback(""); RefreshRestoreButton(); }
+            }
+        }
+
+        internal static string RestoreUnavailableMessage(bool onlineSignedIn) => onlineSignedIn
+            ? "Restore isn't available right now. Restart the app and try Restore before opening the Store."
+            : "Connect to the internet and sign in to restore purchases.";
+
+        private void RefreshRestoreButton()
+        {
+            if (restorePurchasesButton == null) return;
+            restorePurchasesButton.gameObject.SetActive(true);
+            // Stays tappable so an unavailable state explains itself instead of silently doing nothing.
+            restorePurchasesButton.interactable = !busy && !restoreBusy;
+        }
+
         private void OnDestroy()
         {
             if (visiblePanel == panel) visiblePanel = null;
+            if (restorePurchasesButton != null) restorePurchasesButton.onClick.RemoveListener(OnRestorePurchasesClicked);
             if (refreshStatusButton != null) refreshStatusButton.onClick.RemoveListener(OnRefreshStatusClicked);
             AccountService.IdentityReadChanged -= OnIdentityReadChanged;
             AccountConnectionDiagnostics.Changed -= OnConnectionDiagnosticsChanged;
@@ -332,6 +370,7 @@ namespace UI
             if (closeButton != null) closeButton.interactable = interactable;
             if (confirmButton != null) confirmButton.interactable = interactable;
             if (cancelButton != null) cancelButton.interactable = interactable;
+            RefreshRestoreButton();
         }
 
         private void SetFeedback(string message)

@@ -22,6 +22,11 @@ namespace UI
 
         private TMPro.TMP_Text[] offerLabels;
         private UnityEngine.Events.UnityAction[] buyActions;
+        private static GameObject visiblePanel;
+        public static bool IsVisible => visiblePanel != null && visiblePanel.activeInHierarchy;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetVisibility() => visiblePanel = null;
 
         private void Awake()
         {
@@ -48,6 +53,7 @@ namespace UI
 
         private void OnEnable()
         {
+            visiblePanel = dailySpecialWindow;
             CloudServices.PlayerWallet.Changed += RefreshCardOwnership;
             LevelProgressStore.Saved += RefreshCardOwnership;
             UnityIapProvider.StorePricesChanged += RefreshPriceLabels;
@@ -57,6 +63,7 @@ namespace UI
 
         private void OnDisable()
         {
+            if (visiblePanel == dailySpecialWindow) visiblePanel = null;
             CloudServices.PlayerWallet.Changed -= RefreshCardOwnership;
             LevelProgressStore.Saved -= RefreshCardOwnership;
             UnityIapProvider.StorePricesChanged -= RefreshPriceLabels;
@@ -153,9 +160,17 @@ namespace UI
         public void OpenDailySpecial() => OpenStore();
         public void OpenNoAdsOffer() => OpenStore();
 
+        private bool IsStoreOpen()
+        {
+            if (dailySpecialWindow == null || !dailySpecialWindow.activeSelf) return false;
+            var animator = dailySpecialWindow.GetComponent<UIPanelAnimator>();
+            return animator == null || !animator.IsClosing;
+        }
+
         private void OpenStore()
         {
-            if (offers.Length == 0 || dailySpecialWindow == null) return;
+            // Already open: legacy entry points (OpenDailySpecial/OpenNoAdsOffer) must not re-send store_open/view events.
+            if (offers.Length == 0 || dailySpecialWindow == null || IsStoreOpen()) return;
             RefreshCatalog();
             LevelAnalytics.StoreOpened("store", CurrentLevelName());
             LevelAnalytics.ItemListViewed("store");
@@ -169,9 +184,7 @@ namespace UI
         public void ToggleStore()
         {
             if (dailySpecialWindow == null) return;
-            var animator = dailySpecialWindow.GetComponent<UIPanelAnimator>();
-            bool isOpen = dailySpecialWindow.activeSelf && (animator == null || !animator.IsClosing);
-            if (isOpen) CloseDailySpecial();
+            if (IsStoreOpen()) CloseDailySpecial();
             else OpenStore();
         }
 

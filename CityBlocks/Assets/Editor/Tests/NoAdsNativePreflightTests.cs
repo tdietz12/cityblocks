@@ -134,7 +134,7 @@ namespace CityBlocks.EditorTests
                 Check(canvas.GetComponent<UnityEngine.UI.GraphicRaycaster>() != null, "Diagnostic raycaster missing.");
                 Check(canvas.GetComponent<UnityEngine.UI.CanvasScaler>().referenceResolution == new Vector2(393, 852), "Diagnostic scaling differs from project.");
                 var buttons = uiHost.GetComponentsInChildren<UnityEngine.UI.Button>(true);
-                Check(buttons.Length == 12, "Unexpected diagnostic controls (existing native actions plus two isolated simulation choices only).");
+                Check(buttons.Length == 19, "Unexpected diagnostic controls (existing native/simulation controls plus isolated Small/Medium/Large/Mega selection and buy only).");
                 var launcher = Array.Find(buttons, button => button.name == "OpenPreflight");
                 var launcherRect = (RectTransform)launcher.transform;
                 Check(launcherRect.anchorMin == new Vector2(0.5f, 1) && launcherRect.anchorMax == launcherRect.anchorMin &&

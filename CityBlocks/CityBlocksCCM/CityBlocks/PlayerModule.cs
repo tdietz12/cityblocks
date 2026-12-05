@@ -84,6 +84,58 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
+        /// <summary>
+        /// Fail closed until trusted pre-grant Apple transaction/owner validation is implemented.
+        /// Economy redemption validates and grants in one request; checking its response afterward is too late.
+        /// </summary>
+        [CloudCodeFunction("GetStarterEligibility")]
+        public Task<StarterClaimResult> GetStarterEligibility(IExecutionContext context)
+        {
+            if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
+            return Task.FromResult(new StarterClaimResult { Status = "verification_unavailable" });
+        }
+
+        [CloudCodeFunction("RedeemStarterPurchase")]
+        public Task<StarterClaimResult> RedeemStarterPurchase(IExecutionContext context, string transactionId, string receipt,
+            int localCost, string localCurrency)
+        {
+            if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
+            // No reservation, Economy call, receipt logging, or grant. A client-supplied transaction ID is not ownership proof.
+            return Task.FromResult(new StarterClaimResult { Status = "verification_unavailable" });
+        }
+
+        private sealed class StarterRedeemer : IStarterRedeemer
+        {
+            private readonly IGameApiClient api;
+            private readonly IExecutionContext context;
+            public StarterRedeemer(IGameApiClient api, IExecutionContext context) { this.api = api; this.context = context; }
+
+            public async Task<StarterRedeemOutcome> RedeemAsync(string receipt, int localCost, string localCurrency)
+            {
+                var response = await api.EconomyPurchases.RedeemAppleAppStorePurchaseAsync(context, context.ServiceToken,
+                    context.ProjectId, context.PlayerId!,
+                    new PlayerPurchaseAppleappstoreRequest(Rules.StarterEconomyId, receipt, localCost, localCurrency));
+                var data = response.Data;
+                var outcome = new StarterRedeemOutcome { VerifiedReceipt = data?.Verification?.Store?.Receipt };
+                string status = data?.Verification?.Status.ToString() ?? "";
+                outcome.Status = status.Equals("VALID", StringComparison.OrdinalIgnoreCase) ? StarterRedeemStatus.Valid :
+                    status.StartsWith("INVALID", StringComparison.OrdinalIgnoreCase) && !status.Contains("ALREADY", StringComparison.OrdinalIgnoreCase)
+                        ? StarterRedeemStatus.Invalid : StarterRedeemStatus.Unknown;
+                var currencies = data?.Rewards?.Currency;
+                if (currencies != null)
+                    foreach (var currency in currencies)
+                    {
+                        if (currency == null) { outcome.Status = StarterRedeemStatus.Unknown; continue; }
+                        long amount = currency.Amount;
+                        outcome.Rewards[currency.Id] = outcome.Rewards.TryGetValue(currency.Id, out long sum) ? sum + amount : amount;
+                    }
+                // Inventory rewards are never expected for Starter; their presence fails RewardsMatch via an extra key.
+                var inventory = data?.Rewards?.Inventory;
+                if (inventory != null && inventory.Count > 0) outcome.Rewards["INVENTORY"] = inventory.Count;
+                return outcome;
+            }
+        }
+
         private Task IncrementAsync(IExecutionContext context, string token, string projectId, string playerId, string currencyId, long amount)
             => gameApiClient.EconomyCurrencies.IncrementPlayerCurrencyBalanceAsync(context, token, projectId, playerId, currencyId,
                 new CurrencyModifyBalanceRequest(currencyId, amount, null!));

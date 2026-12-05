@@ -102,6 +102,39 @@ namespace CloudServices
 
         internal static bool HasRetainedNoAdsHistory() => Load().entries.Any(e => e.product == "cityblocks.noads");
 
+        private static bool SmallSandboxHistoryRequiresReview(IEnumerable<Entry> entries) => entries == null || entries.Any(e =>
+            e == null || ((e.product == "cityblocks.bundle.small" || e.economyId == "RMP_SMALL") &&
+                (e.product != "cityblocks.bundle.small" || e.economyId != "RMP_SMALL" || !e.validated || !e.confirmed)));
+
+        internal static bool HasUnfinishedSmallSandboxOrder() => SmallSandboxHistoryRequiresReview(Load().entries);
+
+        private static bool MediumSandboxHistoryRequiresReview(IEnumerable<Entry> entries) => entries == null || entries.Any(e =>
+            e == null || ((e.product == "cityblocks.bundle.medium" || e.economyId == "RMP_MEDIUM") &&
+                (e.product != "cityblocks.bundle.medium" || e.economyId != "RMP_MEDIUM" || !e.validated || !e.confirmed)));
+
+        internal static bool HasUnfinishedMediumSandboxOrder() => MediumSandboxHistoryRequiresReview(Load().entries);
+
+        private static bool BundleSandboxHistoryRequiresReview(IEnumerable<Entry> entries, string product, string economyId) =>
+            string.IsNullOrEmpty(product) || string.IsNullOrEmpty(economyId) || entries == null || entries.Any(e =>
+                e == null || ((e.product == product || e.economyId == economyId) &&
+                    (e.product != product || e.economyId != economyId || !e.validated || !e.confirmed)));
+
+        internal static bool HasUnfinishedBundleSandboxOrder(string product, string economyId) =>
+            BundleSandboxHistoryRequiresReview(Load().entries, product, economyId);
+
+        /// <summary>Exact authored Large/Mega reward tables. Null for other products (handled by their own guards).</summary>
+        private static bool ExactBundleDefinitionMismatch(Entry entry, List<Reward> expected)
+        {
+            int coins, uses; string economy;
+            if (entry.product == "cityblocks.bundle.large") { economy = "RMP_LARGE"; coins = 16000; uses = 12; }
+            else if (entry.product == "cityblocks.bundle.mega") { economy = "RMP_MEGA"; coins = 35000; uses = 25; }
+            else return false;
+            return entry.economyId != economy || expected.Count != 5 ||
+                expected.Any(r => r.inventory || (r.id == "COINS" ? r.amount != coins : r.amount != uses)) ||
+                expected.Select(r => r.id).Distinct().Count() != 5 ||
+                !new[] { "COINS", "PU_DELETE", "PU_LOOKAHEAD", "PU_LEVELUP", "PU_EXTRATURNS" }.All(id => expected.Any(r => r.id == id));
+        }
+
         internal static Entry ValidatedNoAdsRestoreProof(string owner, string environment)
         {
             if (string.IsNullOrEmpty(owner) || environment != "development") return null;
@@ -432,6 +465,18 @@ namespace CloudServices
                 }).ToList();
                 if (expected.Count == 0 || expected.Any(r => r.amount <= 0 || (!r.inventory && r.id != "COINS" && r.id != "PU_DELETE" &&
                     r.id != "PU_LOOKAHEAD" && r.id != "PU_LEVELUP" && r.id != "PU_EXTRATURNS") || (r.inventory && r.id != "NO_ADS")))
+                { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
+                if (entry.product == "cityblocks.bundle.small" && (entry.economyId != "RMP_SMALL" || expected.Count != 5 ||
+                    expected.Any(r => r.inventory || (r.id == "COINS" ? r.amount != 2500 : r.amount != 3)) ||
+                    expected.Select(r => r.id).Distinct().Count() != 5 ||
+                    !new[] { "COINS", "PU_DELETE", "PU_LOOKAHEAD", "PU_LEVELUP", "PU_EXTRATURNS" }.All(id => expected.Any(r => r.id == id))))
+                { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
+                if (entry.product == "cityblocks.bundle.medium" && (entry.economyId != "RMP_MEDIUM" || expected.Count != 5 ||
+                    expected.Any(r => r.inventory || (r.id == "COINS" ? r.amount != 6000 : r.amount != 5)) ||
+                    expected.Select(r => r.id).Distinct().Count() != 5 ||
+                    !new[] { "COINS", "PU_DELETE", "PU_LOOKAHEAD", "PU_LEVELUP", "PU_EXTRATURNS" }.All(id => expected.Any(r => r.id == id))))
+                { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
+                if (ExactBundleDefinitionMismatch(entry, expected))
                 { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
                 entry.redemptionStarted = true;
                 RecordDiagnostic(entry, "redemption_submitted"); // Saved BEFORE the request; never clear on error or retry blindly.

@@ -71,7 +71,7 @@ namespace Gameplay
         /// <summary>One read-only price session per development launch. Never converts another native mode.</summary>
         public async Task FetchStorePricesAsync(IEnumerable<StoreOfferDefinition> offers)
         {
-            if (storePriceSelected || destroyed || validatedRestoreSelected || reconciliationSelected || retainedInspectionSelected ||
+            if (bundleSandboxSelected || mediumSandboxSelected || smallSandboxSelected || storePriceSelected|| destroyed || validatedRestoreSelected || reconciliationSelected || retainedInspectionSelected ||
                 nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0 || purchaseBusy || restoreBusy ||
                 receiptRefreshBusy || fetchBusy || processing.Count != 0 || confirming.Count != 0 ||
                 !PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) ||

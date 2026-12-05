@@ -27,7 +27,7 @@ namespace Gameplay
         private TaskCompletionSource<bool> validatedRestoreConfirmation;
 
         internal bool ValidatedRestoreSelected => validatedRestoreSelected;
-        internal bool CanStartValidatedRestore => !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionSelected &&
+        internal bool CanStartValidatedRestore => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionSelected &&
             !nativePreflight && !sandboxNoAds && controller == null && offersById.Count == 0 && !purchaseBusy && !fetchBusy &&
             !restoreBusy && !receiptRefreshBusy && processing.Count == 0 && !destroyed && CloudServices.ConnectivityService.IsOnline &&
             PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
@@ -38,8 +38,33 @@ namespace Gameplay
             PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, validatedRestoreEnvironment) &&
             NativeReady(validatedRestoreOwner, validatedRestoreSession, validatedRestoreRevision);
 
+        private bool validatedRestorePresentResult;
+
+        /// <summary>True only while general checkout owns a connected catalog (future release path).</summary>
+        private bool GeneralRestoreAvailable => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !storePriceSelected &&
+            !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionSelected && !nativePreflight && !sandboxNoAds &&
+            controller != null && connected && productsReady && !restoreBusy && !fetchBusy && offersById.Values.Any(o => o != null && o.CheckoutEnabled) &&
+            NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
+
+        /// <summary>Settings ▸ Restore Purchases availability. False whenever another native mode owns this launch.</summary>
+        public bool CanRestoreFromSettings => CanStartValidatedRestore || GeneralRestoreAvailable;
+
+        /// <summary>
+        /// Apple-required Restore Purchases action. Routes to general native restore when checkout is live, otherwise to the
+        /// existing No Ads restore (saved proof or existing cloud ownership). Never purchases, redeems a new transaction or grants.
+        /// </summary>
+        public async Task RestoreFromSettingsAsync()
+        {
+            if (GeneralRestoreAvailable) { RestorePurchases(); return; }
+            if (!CanStartValidatedRestore) { Report("Restore Purchases unavailable in this launch/state. Nothing started."); return; }
+            validatedRestorePresentResult = true;
+            BeginRestoreFeedback(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
+            await RestoreValidatedNoAdsAsync(true);
+        }
+
         private void AbortValidatedRestore(string reason)
         {
+            if (validatedRestorePresentResult) PublishRestoreFeedback(PurchaseFeedbackState.Failed);
             validatedRestoreInvalidated = true;
             validatedRestoreProducts?.TrySetResult(false);
             validatedRestoreNative?.TrySetResult(false);
@@ -206,15 +231,22 @@ namespace Gameplay
                     Report(validatedRestoreCloudOnly
                         ? "CLOUD-OWNED NO ADS RECOVERY VERIFIED: existing signed-in cloud entitlement refreshed; native No Ads order already confirmed. No local proof required, grant, redemption, or confirmation. Native-to-cloud transaction ownership NOT established."
                         : "SAME-INSTALL NO ADS RESTORE VERIFIED: native existing order confirmed; fresh same-account cloud entitlement present. No purchase, redemption or repeat confirmation.");
+                    if (validatedRestorePresentResult) PublishRestoreFeedback(PurchaseFeedbackState.Success);
                     return;
                 }
                 if (result != ValidatedRestoreResult.AwaitingConfirmation)
                 { AbortValidatedRestore("fresh entitlement/order check did not complete: " + result); return; }
                 if (!await WaitValidatedRestoreStep(validatedRestoreConfirmation.Task) || !await validatedRestoreConfirmation.Task) return;
                 Report("SAME-INSTALL NO ADS RESTORE VERIFIED: restored pending order finished using saved validation and fresh cloud entitlement. No purchase or redemption.");
+                if (validatedRestorePresentResult) PublishRestoreFeedback(PurchaseFeedbackState.Success);
             }
             catch (Exception exception) { AbortValidatedRestore("operation blocked: " + exception.GetType().Name); }
-            finally { validatedRestoreBusy = false; restoreBusy = false; fetchBusy = false; }
+            finally
+            {
+                validatedRestoreBusy = false; restoreBusy = false; fetchBusy = false;
+                // Any path that ended without verified success presents "nothing restored" (no-op after Success).
+                if (validatedRestorePresentResult) PublishRestoreFeedback(PurchaseFeedbackState.Failed);
+            }
         }
 
         private void ValidatedRestoreConnected()

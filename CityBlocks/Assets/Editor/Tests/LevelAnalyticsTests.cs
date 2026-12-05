@@ -121,7 +121,10 @@ namespace CityBlocks.EditorTests
                 C("PurchaseCompleted", "purchase", () => LevelAnalytics.PurchaseCompleted("t1", 2.99, "USD", "no_ads", true, 12),
                     "transaction_id", "t1", "value", 2.99, "currency", "USD", "items", "no_ads", "is_first_purchase", 1, "levels_completed", 12),
                 C("PurchaseFailed", "purchase_failed", () => LevelAnalytics.PurchaseFailed("no_ads"),
-                    "item_id", "no_ads"),
+                    "item_id", "no_ads", "reason", "unknown"),
+                // Unknown triggers are sanitized to "resume"; only resume/back_online/restore_button are sent.
+                C("PurchaseRestored", "purchase_restored", () => LevelAnalytics.PurchaseRestored("cityblocks.noads", "unexpected"),
+                    "product_id", "cityblocks.noads", "trigger", "resume"),
                 S("AdImpression", LevelAnalytics.AdImpressionEventName,
                     () => LevelAnalytics.AdImpression("UnityAds", "Interstitial_iOS", "return_to_menu", "interstitial", "partial", true, 4200L),
                     "adProvider", "UnityAds", "placementId", "Interstitial_iOS", "placementName", "return_to_menu",

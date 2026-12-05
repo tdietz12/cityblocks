@@ -121,20 +121,6 @@ namespace Gameplay
             finally { cloudUseBusy = false; }
         }
 
-        /// <summary>Called only after the platform store confirms a non-consumable/bundle purchase.</summary>
-        public static void ConfirmBundlePurchase(string productId, PowerUpInventory uses, string source = "purchase")
-        {
-            if (string.IsNullOrWhiteSpace(productId)) return;
-            Grant(uses, source);
-        }
-
-        /// <summary>Adds power-up uses to the inventory and reports powerup_granted for each type granted.</summary>
-        /// <param name="source">purchase, daily, welcome, migration…</param>
-        public static void Grant(PowerUpInventory uses, string source)
-        {
-            Debug.LogWarning("[PowerUps] Local grants are disabled. Rewards must be granted through Cloud Code.");
-        }
-
         /// <summary>Legacy purchase entry point. New purchases must be redeemed through Economy.</summary>
         public static void ConfirmNoAdsPurchase()
         {

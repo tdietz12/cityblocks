@@ -218,7 +218,7 @@ namespace CloudServices.Debugging
             if (_dialog == null) return;
             if (_lastSafeArea != Screen.safeArea || _lastScreenSize != new Vector2Int(Screen.width, Screen.height)) ApplySafeArea();
             bool menu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
-            bool settings = global::UI.AccountSettingsPanel.IsVisible;
+            bool settings = global::UI.AccountSettingsPanel.IsVisible || global::UI.StoreScreen.IsVisible || global::UI.PurchaseResultModal.IsVisible;
             if (!menu || settings) Close();
             bool launcherVisible = ShouldShowLauncher(menu, settings, _dialog.activeSelf);
             if (_launcher.gameObject.activeSelf != launcherVisible) _launcher.gameObject.SetActive(launcherVisible);

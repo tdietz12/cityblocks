@@ -121,7 +121,7 @@ namespace Gameplay
         [SerializeField, Min(1)] private int reconciliationWaitSeconds = 60;
 
         internal bool ReconciliationSelected => reconciliationSelected;
-        internal bool CanStartReconciliation => !validatedRestoreSelected && !reconciliationBusy && !reconciliationSelected && !retainedInspectionSelected && !nativePreflight && !sandboxNoAds &&
+        internal bool CanStartReconciliation => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !validatedRestoreSelected && !reconciliationBusy && !reconciliationSelected && !retainedInspectionSelected && !nativePreflight && !sandboxNoAds &&
             controller == null && !purchaseBusy && !receiptRefreshBusy && !fetchBusy && processing.Count == 0 &&
             PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
             NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
@@ -210,7 +210,7 @@ namespace Gameplay
         public string Feedback { get; private set; } = "Checkout is not enabled.";
         internal string NativePreflightStatus => retainedInspectionSelected ? retainedInspectionStatus : nativePreflightStatus;
         internal bool RetainedInspectionSelected => retainedInspectionSelected;
-        internal bool CanInspectRetainedPurchase => !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionBusy && !nativePreflight && !sandboxNoAds && controller == null &&
+        internal bool CanInspectRetainedPurchase => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionBusy && !nativePreflight && !sandboxNoAds && controller == null &&
             !purchaseBusy && !fetchBusy && !receiptRefreshBusy && processing.Count == 0 && !destroyed &&
             PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
             NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
@@ -311,7 +311,10 @@ namespace Gameplay
 
         internal async Task StartNoAdsSandboxAsync(bool acknowledged)
         {
-            if (validatedRestoreSelected) { Report("Same-install restore owns this launch; no Sandbox purchase mode. Relaunch to change modes."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega Sandbox owns this launch. Relaunch; no mode conversion."); return; }
+            if (mediumSandboxSelected) { Report("Medium Sandbox owns this launch. Relaunch; no mode conversion."); return; }
+            if (smallSandboxSelected || storePriceSelected){ Report("Another native mode owns this launch. Relaunch; no mode conversion."); return; }
+            if (validatedRestoreSelected){ Report("Same-install restore owns this launch; no Sandbox purchase mode. Relaunch to change modes."); return; }
             if (!acknowledged || !PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName))
             { Report("Sandbox test blocked. Acknowledge your Apple Sandbox tester on an iPhone Development Build."); return; }
             if (reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
@@ -350,7 +353,10 @@ namespace Gameplay
 
         internal async Task StartNoAdsPreflightAsync()
         {
-            if (validatedRestoreSelected) { Report("Same-install restore owns this launch; relaunch before selecting preflight."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega Sandbox owns this launch. Relaunch to change modes."); return; }
+            if (mediumSandboxSelected) { Report("Medium Sandbox owns this launch. Relaunch to change modes."); return; }
+            if (smallSandboxSelected){ Report("Small Sandbox owns this launch. Relaunch to change modes."); return; }
+            if (validatedRestoreSelected){ Report("Same-install restore owns this launch; relaunch before selecting preflight."); return; }
             if (!PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName))
             { Report("Preflight blocked: requires an iPhone Development Build using development."); return; }
             if (storePriceSelected || reconciliationSelected || retainedInspectionSelected || nativePreflight || sandboxNoAds || controller != null || offersById.Count != 0)
@@ -411,7 +417,7 @@ namespace Gameplay
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { instance = null; StorePricesChanged = null; }
+        private static void ResetStatics() { instance = null; StorePricesChanged = null; PurchaseFeedbackChanged = null; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void CreateProvider()
@@ -456,6 +462,15 @@ namespace Gameplay
         }
 
         private bool NativeReady(string owner, long session, long revision) => !storePriceSelected && !destroyed && revision == storeRevision &&
+            (!bundleSandboxSelected || (!bundleSandboxInvalidated && !mediumSandboxSelected && !smallSandboxSelected && !nativePreflight && !sandboxNoAds &&
+                PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+                !string.IsNullOrEmpty(bundleSandboxOwner) && owner == bundleSandboxOwner && session == bundleSandboxSession && revision == bundleSandboxRevision)) &&
+            (!mediumSandboxSelected|| (!mediumSandboxInvalidated && !smallSandboxSelected && !nativePreflight && !sandboxNoAds &&
+                PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+                !string.IsNullOrEmpty(mediumSandboxOwner) && owner == mediumSandboxOwner && session == mediumSandboxSession && revision == mediumSandboxRevision)) &&
+            (!smallSandboxSelected || (!smallSandboxInvalidated && !nativePreflight && !sandboxNoAds &&
+                PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+                !string.IsNullOrEmpty(smallSandboxOwner) && owner == smallSandboxOwner && session == smallSandboxSession && revision == smallSandboxRevision)) &&
             (!sandboxNoAds || (sandboxAcknowledged && !nativePreflight && !sandboxInvalidated &&
                 PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
                 !string.IsNullOrEmpty(sandboxOwner) && owner == sandboxOwner && session == sandboxSession && revision == sandboxRevision)) &&
@@ -492,6 +507,9 @@ namespace Gameplay
             if (storePriceSelected) return;
             connected = true;
             productsReady = false;
+            if (bundleSandboxSelected) { BundleSandboxConnected(); return; }
+            if (mediumSandboxSelected) { MediumSandboxConnected(); return; }
+            if (smallSandboxSelected) { SmallSandboxConnected(); return; }
             if (validatedRestoreSelected) { ValidatedRestoreConnected(); return; }
             if (reconciliationSelected)
             {
@@ -531,7 +549,10 @@ namespace Gameplay
         private void OnProductsFetched(List<UnityEngine.Purchasing.Product> products)
         {
             if (storePriceSelected) return;
-            if (validatedRestoreSelected) { ValidatedRestoreProductsFetched(products); return; }
+            if (bundleSandboxSelected) { BundleSandboxProductsFetched(products); return; }
+            if (mediumSandboxSelected) { MediumSandboxProductsFetched(products); return; }
+            if (smallSandboxSelected){ SmallSandboxProductsFetched(products); return; }
+            if (validatedRestoreSelected){ ValidatedRestoreProductsFetched(products); return; }
             if (reconciliationSelected)
             {
                 if (!ReconciliationReady() || reconciliationOrderReady == null || reconciliationOrderReady.Task.IsCompleted) return;
@@ -569,9 +590,13 @@ namespace Gameplay
 
         private void OnStoreDisconnected(UnityEngine.Purchasing.StoreConnectionFailureDescription failure)
         {
-            if (storePriceSelected) { InvalidateStorePrices(); return; }
+            ClearPurchaseFeedback();
+            if (storePriceSelected){ InvalidateStorePrices(); return; }
             connected = false; productsReady = false; fetchBusy = false; restoreBusy = false; refreshedReceipt = null;
             receiptRefreshBusy = false; storeRevision++; confirming.Clear();
+            if (bundleSandboxSelected) { AbortBundleSandbox("store disconnected"); return; }
+            if (mediumSandboxSelected) { AbortMediumSandbox("store disconnected"); return; }
+            if (smallSandboxSelected) { AbortSmallSandbox("store disconnected"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("store disconnected"); return; }
             if (nativePreflight) preflightInvalidated = true;
             if (sandboxNoAds) sandboxInvalidated = true;
@@ -581,28 +606,40 @@ namespace Gameplay
         private void OnProductsFetchFailed(UnityEngine.Purchasing.ProductFetchFailed failure)
         {
             productsReady = false;
-            if (validatedRestoreSelected) { AbortValidatedRestore("native metadata fetch failed"); return; }
+            if (bundleSandboxSelected) { AbortBundleSandbox("native product fetch failed"); return; }
+            if (mediumSandboxSelected) { AbortMediumSandbox("native product fetch failed"); return; }
+            if (smallSandboxSelected){ AbortSmallSandbox("native product fetch failed"); return; }
+            if (validatedRestoreSelected){ AbortValidatedRestore("native metadata fetch failed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation product fetch failed."); return; }
             Report("Product fetch failed: " + failure.FailureReason);
         }
         private void OnPurchasesFetchFailed(UnityEngine.Purchasing.PurchasesFetchFailureDescription failure)
         {
             fetchBusy = false;
-            if (validatedRestoreSelected) { AbortValidatedRestore("native order read-back failed"); return; }
+            if (bundleSandboxSelected) { AbortBundleSandbox("native order read-back failed"); return; }
+            if (mediumSandboxSelected) { AbortMediumSandbox("native order read-back failed"); return; }
+            if (smallSandboxSelected){ AbortSmallSandbox("native order read-back failed"); return; }
+            if (validatedRestoreSelected){ AbortValidatedRestore("native order read-back failed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation native order read-back failed."); return; }
             Report("Purchase recovery fetch failed: " + failure.FailureReason);
         }
 
         public async void Purchase(string productId)
         {
-            if (validatedRestoreSelected) { Report("No purchase is permitted in same-install restore mode."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega permits only the separately acknowledged development BUY action. General checkout closed."); return; }
+            if (mediumSandboxSelected) { Report("Medium permits only the separately acknowledged development BUY action. General checkout closed."); return; }
+            if (smallSandboxSelected){ Report("Small Sandbox permits only the separately acknowledged development BUY action. General checkout closed."); return; }
+            if (validatedRestoreSelected){ Report("No purchase is permitted in same-install restore mode."); return; }
             if (sandboxNoAds || reconciliationSelected) { Report("General checkout remains closed. Use only the explicitly selected development action."); return; }
             await PurchaseAsync(productId, false);
         }
 
         private async Task PurchaseAsync(string productId, bool sandboxAction)
         {
-            if (validatedRestoreSelected) { Report("Same-install restore cannot start a purchase."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega mode has a separate exact-product purchase guard; no general checkout."); return; }
+            if (mediumSandboxSelected) { Report("Medium mode has a separate exact-product purchase guard; no general checkout."); return; }
+            if (smallSandboxSelected){ Report("Small mode has a separate exact-product purchase guard; no general checkout."); return; }
+            if (validatedRestoreSelected){ Report("Same-install restore cannot start a purchase."); return; }
             if (reconciliationSelected || nativePreflight || purchaseBusy || restoreBusy || controller == null || !connected || !productsReady ||
                 !offersById.TryGetValue(productId ?? "", out var offer) ||
                 (!offer.CheckoutEnabled && !(sandboxAction && sandboxNoAds && SandboxOfferMatches(offer) && CanBuySandboxNoAds)) ||
@@ -639,15 +676,19 @@ namespace Gameplay
                     sandboxPurchaseAttempted = true;
                     Report("Opening one No Ads Sandbox purchase. General checkout remains closed; do not repeat an uncertain order.");
                 }
+                BeginPurchaseFeedback(productId, owner, session, revision);
                 controller.PurchaseProduct(product);
             }
-            catch (Exception exception) { Report("Checkout blocked: " + exception.GetType().Name + ". Journal retained."); }
+            catch (Exception exception) { PublishPurchaseFeedback(PurchaseFeedbackState.Uncertain); Report("Checkout blocked: " + exception.GetType().Name + ". Journal retained."); }
             finally { purchaseBusy = false; }
         }
 
         /// <summary>No heartbeat. Called only after a successful connectivity/resume check or explicit restore.</summary>
         public void CheckPendingPurchases(string trigger)
         {
+            if (bundleSandboxSelected) return; // Initial Large/Mega read-back only; no automatic fetch/retry.
+            if (mediumSandboxSelected) return; // Initial Medium read-back only; no automatic fetch/retry.
+            if (smallSandboxSelected) return; // Initial Small read-back only; no automatic fetch/retry.
             if (validatedRestoreSelected) return;
             if (reconciliationSelected || nativePreflight || controller == null || !connected || !productsReady || fetchBusy || restoreBusy || destroyed ||
                 !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision)) return;
@@ -660,7 +701,10 @@ namespace Gameplay
         /// <summary>Native Apple restore, not a local No Ads grant. UI wiring is a later approved UI step.</summary>
         public void RestorePurchases()
         {
-            if (validatedRestoreSelected) { Report("Same-install restore uses its one explicit attempt; no second restore."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega Sandbox cannot restore other orders."); return; }
+            if (mediumSandboxSelected) { Report("Medium Sandbox cannot restore Small, No Ads or unrelated orders."); return; }
+            if (smallSandboxSelected){ Report("Small Sandbox cannot restore No Ads or unrelated orders."); return; }
+            if (validatedRestoreSelected){ Report("Same-install restore uses its one explicit attempt; no second restore."); return; }
             if (reconciliationSelected || nativePreflight || sandboxNoAds || controller == null || !connected || !productsReady || restoreBusy || fetchBusy ||
                 !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision))
             { Report("Connect and sign in; restore is unavailable while checkout is gated."); return; }
@@ -685,7 +729,10 @@ namespace Gameplay
         /// <summary>Explicit recovery action; may show Apple's sign-in prompt. Never retries an uncertain redemption.</summary>
         public void RefreshAppleReceipt()
         {
-            if (validatedRestoreSelected) { Report("Same-install restore reuses validated proof; no receipt refresh or redemption."); return; }
+            if (bundleSandboxSelected) { Report("Large/Mega receipt refresh is managed only by first-redemption validation; no manual refresh/retry."); return; }
+            if (mediumSandboxSelected) { Report("Medium receipt refresh is managed only by first-redemption validation; no manual refresh/retry."); return; }
+            if (smallSandboxSelected){ Report("Small receipt refresh is managed only by existing first-redemption validation; no manual refresh/retry."); return; }
+            if (validatedRestoreSelected){ Report("Same-install restore reuses validated proof; no receipt refresh or redemption."); return; }
             if (reconciliationSelected) { Report("Receipt refresh is managed by the selected reconciliation action only."); return; }
             if (nativePreflight) { RefreshPreflightReceipt(); return; }
             string owner = CloudServices.AccountService.PlayerId;
@@ -711,6 +758,24 @@ namespace Gameplay
         private void ProcessPendingPurchase(UnityEngine.Purchasing.PendingOrder order)
         {
             if (storePriceSelected) return;
+            if (bundleSandboxSelected)
+            {
+                if (!BundleSandboxReady() || !BundleSandboxOrderReferencesProduct(order)) return;
+                bundleSandboxPurchaseAttempted = true;
+                if (!BundleSandboxOrderMatches(order)) { Report("Unusable " + BundleSandboxLabel + " pending order retained. New purchase closed."); return; }
+            }
+            if (mediumSandboxSelected)
+            {
+                if (!MediumSandboxReady() || !MediumSandboxOrderReferencesProduct(order)) return;
+                mediumSandboxPurchaseAttempted = true;
+                if (!MediumSandboxOrderMatches(order)) { Report("Unusable Medium pending order retained. New purchase closed."); return; }
+            }
+            if (smallSandboxSelected)
+            {
+                if (!SmallSandboxReady() || !SmallSandboxOrderReferencesProduct(order)) return;
+                smallSandboxPurchaseAttempted = true;
+                if (!SmallSandboxOrderMatches(order)) { Report("Unusable Small pending order retained. New purchase closed."); return; }
+            }
             if (validatedRestoreSelected) return;
             if (reconciliationSelected) return;
             if (nativePreflight) { InspectPreflightOrder(order); return; }
@@ -720,7 +785,10 @@ namespace Gameplay
         private void OnPurchasesFetched(UnityEngine.Purchasing.Orders orders)
         {
             if (storePriceSelected) return;
-            if (validatedRestoreSelected) { ValidatedRestorePurchasesFetched(orders); return; }
+            if (bundleSandboxSelected) { BundleSandboxPurchasesFetched(orders); return; }
+            if (mediumSandboxSelected) { MediumSandboxPurchasesFetched(orders); return; }
+            if (smallSandboxSelected){ SmallSandboxPurchasesFetched(orders); return; }
+            if (validatedRestoreSelected){ ValidatedRestorePurchasesFetched(orders); return; }
             if (reconciliationSelected)
             {
                 fetchBusy = false;
@@ -745,6 +813,9 @@ namespace Gameplay
         private async Task ProcessOrderAsync(UnityEngine.Purchasing.Order order, string trigger)
         {
             if (storePriceSelected) return;
+            if (bundleSandboxSelected && (!BundleSandboxReady() || !BundleSandboxOrderMatches(order))) return;
+            if (mediumSandboxSelected && (!MediumSandboxReady() || !MediumSandboxOrderMatches(order))) return;
+            if (smallSandboxSelected &&(!SmallSandboxReady() || !SmallSandboxOrderMatches(order))) return;
             if (validatedRestoreSelected) return;
             if (nativePreflight || reconciliationSelected) return;
             string transaction = order?.Info?.TransactionID;
@@ -762,7 +833,13 @@ namespace Gameplay
                 { Report("Unknown, legacy, Starter or multi-item order retained without confirmation."); return; }
                 var metadata = items[0].Product.metadata;
                 if (metadata == null || metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(metadata.isoCurrencyCode)) return;
-                if (sandboxNoAds && (!SandboxOfferMatches(offer) || !await ValidateSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
+                if (bundleSandboxSelected && (!BundleSandboxOfferMatches(bundleSandboxSpec, offer) || !await ValidateBundleSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
+                { Report(BundleSandboxLabel + " order retained: exact development rewards/session not established."); return; }
+                if (mediumSandboxSelected && (!MediumSandboxOfferMatches(offer) || !await ValidateMediumSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
+                { Report("Medium order retained: exact development rewards/session not established."); return; }
+                if (smallSandboxSelected && (!SmallSandboxOfferMatches(offer)|| !await ValidateSmallSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
+                { Report("Small order retained: exact development rewards/session not established."); return; }
+                if (sandboxNoAds && (!SandboxOfferMatches(offer)|| !await ValidateSandboxDefinitionAsync() || !NativeReady(owner, session, revision)))
                 { Report("Sandbox order retained: exact No Ads mapping/session not established."); return; }
                 long cost = Unity.Services.Analytics.AnalyticsService.Instance.ConvertCurrencyToMinorUnits(metadata.isoCurrencyCode, (double)metadata.localizedPrice);
                 if (cost <= 0 || cost > int.MaxValue) return;
@@ -770,6 +847,7 @@ namespace Gameplay
                     order.Info.Apple.AppAccountToken?.ToString(), transaction, offer.appleProductId, offer.economyPurchaseId,
                     (int)cost, metadata.isoCurrencyCode, trigger);
                 if (entry == null) { Report("Unowned or mismatched order retained. Return to the original account; do not erase journals."); return; }
+                ObserveFeedbackEntry(entry);
                 if (!entry.validated)
                 {
                     if (entry.redemptionStarted)
@@ -781,6 +859,12 @@ namespace Gameplay
                     { Report("Server validation/identity not established. Pending order retained. " + CloudServices.ApplePurchaseRecovery.DiagnosticSummary(entry)); return; }
                 }
                 if (!NativeReady(owner, session, revision)) return;
+                if (bundleSandboxSelected && (!BundleSandboxGrantMatches(bundleSandboxSpec, entry.economyId, entry.product, entry.rewards) || !BundleSandboxOrderMatches(order)))
+                { Report(BundleSandboxLabel + " validated reward proof/order mismatched. Retained without native confirmation."); return; }
+                if (mediumSandboxSelected && (!MediumSandboxGrantMatches(entry.economyId, entry.product, entry.rewards) || !MediumSandboxOrderMatches(order)))
+                { Report("Medium validated reward proof/order mismatched. Retained without native confirmation."); return; }
+                if (smallSandboxSelected && (!SmallSandboxGrantMatches(entry.economyId, entry.product, entry.rewards)|| !SmallSandboxOrderMatches(order)))
+                { Report("Small validated reward proof/order mismatched. Retained without native confirmation."); return; }
                 // Invalidate an older Bootstrap request; it must not overwrite the post-purchase wallet.
                 if (!await CloudServices.PlayerWallet.RefreshAfterPurchaseAsync(owner, session) || !NativeReady(owner, session, revision))
                 { Report("Validated purchase saved; wallet refresh required before confirmation."); return; }
@@ -813,7 +897,7 @@ namespace Gameplay
                 }
             }
             catch (Exception exception) { Report("Purchase retained: " + exception.GetType().Name + ". No local rewards or blind retries."); }
-            finally { processing.Remove(transaction); }
+            finally { processing.Remove(transaction); FinishPurchaseFeedbackProcessing(order); }
         }
 
         private static bool TryPowerUp(string id, out GameController.PowerUpType type)
@@ -831,7 +915,13 @@ namespace Gameplay
         private void OnPurchaseConfirmed(UnityEngine.Purchasing.Order order)
         {
             if (storePriceSelected) return;
-            if (validatedRestoreSelected) { ValidatedRestoreConfirmed(order); return; }
+            if (bundleSandboxSelected && order is UnityEngine.Purchasing.FailedOrder bundleFailed) { ProcessFailedPurchase(bundleFailed); return; }
+            if (bundleSandboxSelected && (!BundleSandboxReady() || !BundleSandboxOrderMatches(order))) return;
+            if (mediumSandboxSelected && order is UnityEngine.Purchasing.FailedOrder mediumFailed) { ProcessFailedPurchase(mediumFailed); return; }
+            if (mediumSandboxSelected && (!MediumSandboxReady() || !MediumSandboxOrderMatches(order))) return;
+            if (smallSandboxSelected &&order is UnityEngine.Purchasing.FailedOrder smallFailed) { ProcessFailedPurchase(smallFailed); return; }
+            if (smallSandboxSelected && (!SmallSandboxReady() || !SmallSandboxOrderMatches(order))) return;
+            if (validatedRestoreSelected){ ValidatedRestoreConfirmed(order); return; }
             if (reconciliationSelected)
             {
                 if (!ReconciliationReady() || reconciliationEntry == null || !reconciliationEntry.validated ||
@@ -859,7 +949,11 @@ namespace Gameplay
                 if (entry == null || !entry.validated) return;
                 entry.confirmed = true;
                 CloudServices.ApplePurchaseRecovery.Save();
-                Report(sandboxNoAds ? "Sandbox No Ads purchase CONFIRMED after server validation and fresh cloud entitlement. General checkout stays closed." :
+                PublishConfirmedFeedback(entry);
+                Report(bundleSandboxSelected ? BundleSandboxLabel + " Sandbox CONFIRMED after exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
+                    mediumSandboxSelected ?"Medium Sandbox CONFIRMEDafter exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
+                    smallSandboxSelected ? "Small Sandbox CONFIRMED after exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
+                    sandboxNoAds ? "Sandbox No Ads purchase CONFIRMED after server validation and fresh cloud entitlement. General checkout stays closed." :
                     "Purchase confirmed after server validation. Wallet credited; no coins spent or board resumed.");
             }
             catch (Exception exception) { Report("Confirmation journal retained: " + exception.GetType().Name); }
@@ -868,18 +962,72 @@ namespace Gameplay
         private void ProcessFailedPurchase(UnityEngine.Purchasing.FailedOrder order)
         {
             if (storePriceSelected) return;
-            if (validatedRestoreSelected) { AbortValidatedRestore("native order failed"); return; }
+            PublishFailedFeedback(order);
+            if (bundleSandboxSelected)
+            {
+                if (!BundleSandboxReady() || !BundleSandboxOrderReferencesProduct(order)) return;
+                bundleSandboxPurchaseAttempted = true;
+                confirming.Remove(order.Info?.TransactionID ?? "");
+                Report(BundleSandboxLabel + " Sandbox purchase failed: " + order.FailureReason + ". Attempt CLOSED; uncertain journals preserved. No automatic retry.");
+                return;
+            }
+            if (mediumSandboxSelected)
+            {
+                if (!MediumSandboxReady() || !MediumSandboxOrderReferencesProduct(order)) return;
+                mediumSandboxPurchaseAttempted = true;
+                confirming.Remove(order.Info?.TransactionID ?? "");
+                Report("Medium Sandbox purchase failed: " + order.FailureReason + ". Attempt CLOSED; uncertain journals preserved. No automatic retry.");
+                return;
+            }
+            if (smallSandboxSelected)
+            {
+                if (!SmallSandboxReady() || !SmallSandboxOrderReferencesProduct(order)) return;
+                smallSandboxPurchaseAttempted = true;
+                confirming.Remove(order.Info?.TransactionID ?? "");
+                Report("Small Sandbox purchase failed: " + order.FailureReason + ". Attempt CLOSED; uncertain journals preserved. No automatic retry.");
+                return;
+            }
+            if (validatedRestoreSelected){ AbortValidatedRestore("native order failed"); return; }
             if (nativePreflight) { Report("Purchase failure callback observed read-only; no purchase initiated or grant attempted."); return; }
             if (order == null) return;
             confirming.Remove(order.Info?.TransactionID ?? "");
             foreach (var item in order.CartOrdered.Items()) LevelAnalytics.PurchaseFailed(item.Product.definition.id, order.FailureReason.ToString());
             Report("Purchase failed: " + order.FailureReason + ". Uncertain journals retained.");
         }
-        private void OnPurchaseDeferred(UnityEngine.Purchasing.DeferredOrder order) => Report("Purchase awaiting Apple approval. No rewards granted.");
+        private void OnPurchaseDeferred(UnityEngine.Purchasing.DeferredOrder order)
+        {
+            PublishDeferredFeedback(order);
+            if (bundleSandboxSelected)
+            {
+                if (!BundleSandboxReady() || !BundleSandboxOrderReferencesProduct(order)) return;
+                bundleSandboxPurchaseAttempted = true;
+                Report(BundleSandboxLabel + " purchase awaiting Apple approval. No rewards granted; new purchase CLOSED.");
+                return;
+            }
+            if (mediumSandboxSelected)
+            {
+                if (!MediumSandboxReady() || !MediumSandboxOrderReferencesProduct(order)) return;
+                mediumSandboxPurchaseAttempted = true;
+                Report("Medium purchase awaiting Apple approval. No rewards granted; new purchase CLOSED.");
+                return;
+            }
+            if (smallSandboxSelected)
+            {
+                if (!SmallSandboxReady() || !SmallSandboxOrderReferencesProduct(order)) return;
+                smallSandboxPurchaseAttempted = true;
+                Report("Small purchase awaiting Apple approval. No rewards granted; new purchase CLOSED.");
+                return;
+            }
+            Report("Purchase awaiting Apple approval. No rewards granted.");
+        }
         private void OnCloudSessionChanged(string owner)
         {
-            if (storePriceSelected) { storeRevision++; InvalidateStorePrices(); return; }
+            ClearPurchaseFeedback();
+            if (storePriceSelected){ storeRevision++; InvalidateStorePrices(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); fetchBusy = false; restoreBusy = false;
+            if (bundleSandboxSelected) { AbortBundleSandbox("cloud account/session changed"); return; }
+            if (mediumSandboxSelected) { AbortMediumSandbox("cloud account/session changed"); return; }
+            if (smallSandboxSelected) { AbortSmallSandbox("cloud account/session changed"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("cloud account/session changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation cloud account/session changed."); return; }
             if (retainedInspectionSelected)
@@ -912,8 +1060,12 @@ namespace Gameplay
         }
         private void OnStoreAccountChanged()
         {
-            if (storePriceSelected) { StorePriceAccountChanged(); return; }
+            ClearPurchaseFeedback();
+            if (storePriceSelected){ StorePriceAccountChanged(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); productsReady = false; fetchBusy = false; restoreBusy = false;
+            if (bundleSandboxSelected) { AbortBundleSandbox("Apple account changed"); return; }
+            if (mediumSandboxSelected) { AbortMediumSandbox("Apple account changed"); return; }
+            if (smallSandboxSelected) { AbortSmallSandbox("Apple account changed"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("Apple account changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation Apple account changed."); return; }
             if (nativePreflight)
@@ -941,14 +1093,20 @@ namespace Gameplay
                 ? "EXISTING CLOUD NO ADS RECOVERY — no grant or pending confirmation\n"
                 : "SAME-INSTALL NO ADS RESTORE — no new purchase/redemption\n") :
                 reconciliationSelected ? "RECONCILE RETAINED NO ADS — general checkout closed\n" :
+                bundleSandboxSelected ? "SANDBOX " + BundleSandboxLabel.ToUpperInvariant() + " ONLY — general checkout closed\n" :
+                mediumSandboxSelected ? "SANDBOX MEDIUM ONLY — general checkout closed\n" :
+                smallSandboxSelected ? "SANDBOX SMALL ONLY — general checkout closed\n" :
                 sandboxNoAds ? "SANDBOX NO ADS ONLY — general checkout closed\n" : "READ-ONLY — checkout remains closed\n") + message +
-                "\nNo Ads metadata: " + preflightProductStatus + "\nApp receipt: " + preflightReceiptStatus;
+                (bundleSandboxSelected ? "\n" + BundleSandboxLabel + " native metadata: " + bundleSandboxMetadata + "\nReceipt freshness is managed by first-redemption validation; no manual refresh." :
+                mediumSandboxSelected ? "\nMedium native metadata: " + mediumSandboxMetadata + "\nReceipt freshness is managed by first-redemption validation; no manual refresh." :
+                    (smallSandboxSelected ? "\nSmall native metadata: " + smallSandboxMetadata : "\nNo Ads metadata: " + preflightProductStatus) + "\nApp receipt: " + preflightReceiptStatus);
             Debug.Log("[IAP] " + message);
         }
 
         private void OnDestroy()
         {
             if (instance != this) return;
+            ClearPurchaseFeedback();
             destroyed = true;
             if (storePriceSelected) { DetachStorePriceHandlers(); InvalidateStorePrices(); }
             if (validatedRestoreSelected) AbortValidatedRestore("provider destroyed");

@@ -29,7 +29,7 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
-        private sealed class Store : IPowerUpUseStore
+        internal sealed class Store : IPowerUpUseStore
         {
             private readonly IGameApiClient api;
             private readonly IExecutionContext context;

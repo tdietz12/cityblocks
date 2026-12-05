@@ -35,6 +35,8 @@ namespace CityBlocks.CloudCode
         public string LastDailyClaimUtcDate { get; set; } = "";
         public int DailyStreakDay { get; set; }
         public bool LegacyDailyStateImported { get; set; }
+        /// <summary>Account-wide Starter claim. Null = never claimed. Deliberately NOT part of HasPendingOperation.</summary>
+        public StarterClaimRecord? Starter { get; set; }
 
         public bool HasPendingOperation=> Receipts.Any(r => r.Status == "pending") ||
             LevelClaims.Any(r => r.Status == "pending") || DailyClaims.Any(r => r.Status == "pending");

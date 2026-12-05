@@ -13,6 +13,18 @@ namespace CloudServices.Debugging
         private UnityEngine.UI.Button _sandboxAcknowledgeButton;
         private UnityEngine.UI.Button _sandboxStartButton;
         private UnityEngine.UI.Button _sandboxBuyButton;
+        private UnityEngine.UI.Button _smallSandboxStartButton;
+        private UnityEngine.UI.Button _smallSandboxBuyButton;
+        private bool _smallPurchaseAcknowledged;
+        private UnityEngine.UI.Button _mediumSandboxStartButton;
+        private UnityEngine.UI.Button _mediumSandboxBuyButton;
+        private bool _mediumPurchaseAcknowledged;
+        private UnityEngine.UI.Button _largeSandboxStartButton;
+        private UnityEngine.UI.Button _megaSandboxStartButton;
+        private UnityEngine.UI.Button _bundleSandboxBuyButton;
+        private bool _bundlePurchaseAcknowledged;
+        private GameObject _smallMediumRow;
+        private GameObject _largeMegaRow;
         private UnityEngine.UI.Button _reconcileButton;
         private UnityEngine.UI.Button _restoreButton;
         private UnityEngine.UI.Button _simulationButton;
@@ -110,6 +122,19 @@ namespace CloudServices.Debugging
             _sandboxStartButton = Button(_dialog.transform, "StartSandboxNoAds", "START NO ADS SANDBOX MODE", StartSandbox);
             _sandboxBuyButton = Button(_dialog.transform, "BuySandboxNoAds", "BUY NO ADS — ONE SANDBOX TEST", BuySandbox);
             _sandboxBuyButton.gameObject.SetActive(false);
+            // Selection buttons share rows so the idle dialog keeps its previous height on small screens.
+            _smallMediumRow = Row(_dialog.transform, "SmallMediumChoices");
+            _smallSandboxStartButton = Button(_smallMediumRow.transform, "StartSandboxSmall", "SELECT SMALL SANDBOX", StartSmallSandbox);
+            _mediumSandboxStartButton = Button(_smallMediumRow.transform, "StartSandboxMedium", "SELECT MEDIUM SANDBOX", StartMediumSandbox);
+            _largeMegaRow = Row(_dialog.transform, "LargeMegaChoices");
+            _largeSandboxStartButton = Button(_largeMegaRow.transform, "StartSandboxLarge", "SELECT LARGE SANDBOX", () => StartBundleSandbox(false));
+            _megaSandboxStartButton = Button(_largeMegaRow.transform, "StartSandboxMega", "SELECT MEGA SANDBOX", () => StartBundleSandbox(true));
+            _smallSandboxBuyButton = Button(_dialog.transform, "BuySandboxSmall", "BUY SMALL — ACKNOWLEDGE ONE TEST", BuySmallSandbox);
+            _smallSandboxBuyButton.gameObject.SetActive(false);
+            _mediumSandboxBuyButton = Button(_dialog.transform, "BuySandboxMedium", "BUY MEDIUM — ACKNOWLEDGE ONE TEST", BuyMediumSandbox);
+            _mediumSandboxBuyButton.gameObject.SetActive(false);
+            _bundleSandboxBuyButton = Button(_dialog.transform, "BuySandboxBundle", "BUY SELECTED BUNDLE — ACKNOWLEDGE ONE TEST", BuyBundleSandbox);
+            _bundleSandboxBuyButton.gameObject.SetActive(false);
             _reconcileButton = Button(_dialog.transform, "ReconcileRetainedNoAds", "RECONCILE RETAINED NO ADS", ReconcileRetained);
             _restoreButton = Button(_dialog.transform, "RestoreValidatedNoAds", "RESTORE NO ADS — EXISTING OWNERSHIP", RestoreValidated);
             _simulationRow = new GameObject("SimulationChoices", typeof(RectTransform), typeof(UnityEngine.UI.HorizontalLayoutGroup),
@@ -172,7 +197,7 @@ namespace CloudServices.Debugging
             if (!DeviceAllowed() || _connecting || _simulationSelected ||
                 UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return false;
             var provider = Gameplay.UnityIapProvider.Instance;
-            if (provider != null && (provider.NativePreflightStarted || provider.SandboxNoAdsStarted ||
+            if (provider != null && (provider.BundleSandboxStarted || provider.MediumSandboxStarted || provider.SmallSandboxStarted || provider.StorePriceModeSelected || provider.NativePreflightStarted || provider.SandboxNoAdsStarted ||
                 provider.RetainedInspectionSelected || provider.ReconciliationSelected || provider.ValidatedRestoreSelected)) return false;
             _simulationSelected = true;
             _adSimulationSelected = adCancellation;
@@ -270,6 +295,108 @@ namespace CloudServices.Debugging
             finally { _connecting = false; }
         }
 
+        private async void StartSmallSandbox()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            _connecting = true;
+            try { await provider.StartSmallSandboxAsync(_sandboxAcknowledged); }
+            finally { _connecting = false; }
+        }
+
+        private bool AcknowledgeSmallPurchase()
+        {
+            if (_smallPurchaseAcknowledged) return true;
+            _smallPurchaseAcknowledged = true;
+            _smallSandboxBuyButton.GetComponentInChildren<TMPro.TMP_Text>().text = "CONFIRM BUY SMALL — ONE SANDBOX TEST";
+            return false;
+        }
+
+        private async void BuySmallSandbox()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                !provider.CanBuySmallSandbox || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            if (!AcknowledgeSmallPurchase()) return;
+            _connecting = true;
+            try { await provider.BuySmallSandboxAsync(_smallPurchaseAcknowledged); }
+            finally { _connecting = false; }
+        }
+
+        private async void StartMediumSandbox()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            _connecting = true;
+            try { await provider.StartMediumSandboxAsync(_sandboxAcknowledged); }
+            finally { _connecting = false; }
+        }
+
+        private bool AcknowledgeMediumPurchase()
+        {
+            if (_mediumPurchaseAcknowledged) return true;
+            _mediumPurchaseAcknowledged = true;
+            _mediumSandboxBuyButton.GetComponentInChildren<TMPro.TMP_Text>().text = "CONFIRM BUY MEDIUM — ONE SANDBOX TEST";
+            return false;
+        }
+
+        private async void BuyMediumSandbox()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                !provider.CanBuyMediumSandbox || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            if (!AcknowledgeMediumPurchase()) return;
+            _connecting = true;
+            try { await provider.BuyMediumSandboxAsync(_mediumPurchaseAcknowledged); }
+            finally { _connecting = false; }
+        }
+
+        private static GameObject Row(Transform parent, string name)
+        {
+            var row = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.HorizontalLayoutGroup), typeof(UnityEngine.UI.LayoutElement));
+            row.transform.SetParent(parent, false);
+            row.GetComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 52;
+            var layout = row.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            layout.spacing = 8;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            return row;
+        }
+
+        private async void StartBundleSandbox(bool mega)
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            _connecting = true;
+            try { await (mega ? provider.StartMegaSandboxAsync(_sandboxAcknowledged) : provider.StartLargeSandboxAsync(_sandboxAcknowledged)); }
+            finally { _connecting = false; }
+        }
+
+        private bool AcknowledgeBundlePurchase()
+        {
+            if (_bundlePurchaseAcknowledged) return true;
+            _bundlePurchaseAcknowledged = true;
+            var provider = Gameplay.UnityIapProvider.Instance;
+            string label = provider == null ? "BUNDLE" : provider.BundleSandboxLabel.ToUpperInvariant();
+            _bundleSandboxBuyButton.GetComponentInChildren<TMPro.TMP_Text>().text = "CONFIRM BUY " + label + " — ONE SANDBOX TEST";
+            return false;
+        }
+
+        private async void BuyBundleSandbox()
+        {
+            var provider = Gameplay.UnityIapProvider.Instance;
+            if (_connecting || _simulationSelected || !_sandboxAcknowledged || provider == null || !DeviceAllowed() ||
+                !provider.CanBuyBundleSandbox || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "MainMenu") return;
+            if (!AcknowledgeBundlePurchase()) return;
+            _connecting = true;
+            try { await provider.BuyBundleSandboxAsync(_bundlePurchaseAcknowledged); }
+            finally { _connecting = false; }
+        }
+
         private void ApplySafeArea()
         {
             _lastSafeArea = Screen.safeArea;
@@ -282,8 +409,10 @@ namespace CloudServices.Debugging
 
         private void RefreshLauncher(bool menu)
         {
-            bool showLauncher = menu && !global::UI.AccountSettingsPanel.IsVisible;
+            bool blocked = global::UI.AccountSettingsPanel.IsVisible || global::UI.StoreScreen.IsVisible || global::UI.PurchaseResultModal.IsVisible;
+            bool showLauncher = menu && !blocked;
             if (_openButton.gameObject.activeSelf != showLauncher) _openButton.gameObject.SetActive(showLauncher);
+            if (blocked && _dialog.activeSelf) _dialog.SetActive(false); // UI only; no store operation or attempt flags reset.
         }
 
         private void Update()
@@ -299,7 +428,11 @@ namespace CloudServices.Debugging
             bool inspection = provider != null && provider.RetainedInspectionSelected;
             bool reconciliation = provider != null && provider.ReconciliationSelected;
             bool restore = provider != null && provider.ValidatedRestoreSelected;
-            bool idle = !readOnly && !sandbox && !inspection && !reconciliation && !restore;
+            bool small = provider != null && provider.SmallSandboxStarted;
+            bool medium = provider != null && provider.MediumSandboxStarted;
+            bool bundle = provider != null && provider.BundleSandboxStarted;
+            bool priceOnly = provider != null && provider.StorePriceModeSelected;
+            bool idle = !readOnly && !sandbox && !inspection && !reconciliation && !restore && !small && !medium && !bundle && !priceOnly;
             _simulationRow.SetActive(idle || _simulationSelected);
             _simulationButton.gameObject.SetActive(_simulationSelected ? !_adSimulationSelected : idle);
             _adSimulationButton.gameObject.SetActive(_simulationSelected ? _adSimulationSelected : idle);
@@ -315,7 +448,16 @@ namespace CloudServices.Debugging
                 _sandboxAcknowledgeButton.gameObject.SetActive(false);
                 _sandboxStartButton.gameObject.SetActive(false);
                 _sandboxBuyButton.gameObject.SetActive(false);
-                if (_status.text != _simulationStatus) _status.text = _simulationStatus;
+                _smallSandboxStartButton.gameObject.SetActive(false);
+                _smallSandboxBuyButton.gameObject.SetActive(false);
+                _mediumSandboxStartButton.gameObject.SetActive(false);
+                _mediumSandboxBuyButton.gameObject.SetActive(false);
+                _largeSandboxStartButton.gameObject.SetActive(false);
+                _megaSandboxStartButton.gameObject.SetActive(false);
+                _bundleSandboxBuyButton.gameObject.SetActive(false);
+                _smallMediumRow.SetActive(false);
+                _largeMegaRow.SetActive(false);
+                if (_status.text != _simulationStatus)_status.text = _simulationStatus;
                 return;
             }
             _restoreButton.gameObject.SetActive(idle || restore);
@@ -324,11 +466,30 @@ namespace CloudServices.Debugging
             _reconcileButton.interactable = menu && !_connecting && _sandboxAcknowledged && provider != null && provider.CanStartReconciliation;
             _inspectButton.gameObject.SetActive(idle || inspection);
             _inspectButton.interactable = menu && !_connecting && provider != null && provider.CanInspectRetainedPurchase;
-            _connectButton.gameObject.SetActive(!sandbox && !inspection && !reconciliation && !restore);
-            _receiptButton.gameObject.SetActive(!inspection && !reconciliation && !restore);
+            _connectButton.gameObject.SetActive(!sandbox && !inspection && !reconciliation && !restore && !small && !medium && !bundle && !priceOnly);
+            _receiptButton.gameObject.SetActive((readOnly || sandbox) && !small && !medium && !bundle && !priceOnly);
+            _smallMediumRow.SetActive(idle);
+            _largeMegaRow.SetActive(idle);
+            _largeSandboxStartButton.gameObject.SetActive(idle);
+            _megaSandboxStartButton.gameObject.SetActive(idle);
+            _bundleSandboxBuyButton.gameObject.SetActive(bundle);
+            _largeSandboxStartButton.interactable = menu && !_connecting && provider != null && idle && _sandboxAcknowledged &&
+                CloudBootstrap.IsSignedIn && ConnectivityService.IsOnline;
+            _megaSandboxStartButton.interactable = _largeSandboxStartButton.interactable;
+            _bundleSandboxBuyButton.interactable = menu && !_connecting && _sandboxAcknowledged && bundle && provider.CanBuyBundleSandbox;
             _sandboxAcknowledgeButton.gameObject.SetActive(idle);
             _sandboxStartButton.gameObject.SetActive(idle);
             _sandboxBuyButton.gameObject.SetActive(sandbox);
+            _smallSandboxStartButton.gameObject.SetActive(idle);
+            _smallSandboxBuyButton.gameObject.SetActive(small);
+            _smallSandboxStartButton.interactable = menu && !_connecting && provider != null && idle && _sandboxAcknowledged &&
+                CloudBootstrap.IsSignedIn && ConnectivityService.IsOnline;
+            _smallSandboxBuyButton.interactable = menu && !_connecting && _sandboxAcknowledged && small && provider.CanBuySmallSandbox;
+            _mediumSandboxStartButton.gameObject.SetActive(idle);
+            _mediumSandboxBuyButton.gameObject.SetActive(medium);
+            _mediumSandboxStartButton.interactable = menu && !_connecting && provider != null && idle && _sandboxAcknowledged &&
+                CloudBootstrap.IsSignedIn && ConnectivityService.IsOnline;
+            _mediumSandboxBuyButton.interactable = menu && !_connecting && _sandboxAcknowledged && medium && provider.CanBuyMediumSandbox;
             _connectButton.interactable = menu && !_connecting && provider != null && idle &&
                 CloudBootstrap.IsSignedIn && ConnectivityService.IsOnline;
             _sandboxStartButton.interactable = menu && !_connecting && provider != null && idle && _sandboxAcknowledged &&
@@ -337,6 +498,7 @@ namespace CloudServices.Debugging
             _receiptButton.interactable = menu && provider != null &&
                 (sandbox ? provider.CanRefreshSandboxReceipt : provider.CanRefreshPreflightReceipt);
             string status = provider == null ? "Waiting for the existing IAP provider." : provider.NativePreflightStatus;
+            if (priceOnly) status = "PRICE-ONLY MODE SELECTED\nRelaunch, then select Small Sandbox or Medium Sandbox BEFORE opening Store. No purchase or mode conversion permitted in this launch.";
             if (status != _lastStatus) { _lastStatus = status; _status.text = status; }
         }
     }
