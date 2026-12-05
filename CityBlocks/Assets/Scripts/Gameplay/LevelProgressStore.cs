@@ -56,7 +56,9 @@ namespace Gameplay
             }
         }
 
-        public static void Save(LevelProgressData data)
+        public static void Save(LevelProgressData data) => TrySave(data);
+
+        public static bool TrySave(LevelProgressData data)
         {
             try
             {
@@ -64,15 +66,17 @@ namespace Gameplay
                 Directory.CreateDirectory(Application.persistentDataPath);
                 string temporaryPath = path + ".tmp";
                 File.WriteAllText(temporaryPath, JsonUtility.ToJson(data, true));
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(temporaryPath, path);
+                if (File.Exists(path)) File.Replace(temporaryPath, path, null);
+                else File.Move(temporaryPath, path);
                 if (data != null) cachedHighestUnlockedLevel = Mathf.Max(1, data.highestUnlockedLevel);
                 try { Saved?.Invoke(); }
                 catch (Exception exception) { Debug.LogException(exception); }
+                return true;
             }
             catch (Exception exception)
             {
                 Debug.LogError("Could not save level progress: " + exception);
+                return false;
             }
         }
     }

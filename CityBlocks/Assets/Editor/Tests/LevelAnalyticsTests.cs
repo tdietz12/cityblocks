@@ -100,12 +100,17 @@ namespace CityBlocks.EditorTests
                     "booster_id", "look_ahead", "level_number", 5, "attempt_number", 2, "is_endless_level", 1, "attempt_id", "a1", "balance_after", 0),
                 C("PowerUpGranted", "powerup_granted", () => LevelAnalytics.PowerUpGranted(GameController.PowerUpType.delete, 2, "daily", 3),
                     "booster_id", "delete", "amount", 2, "source", "daily", "balance_after", 3),
-                C("ContinueOffered", "continue_offered", () => LevelAnalytics.ContinueOffered(5, 2, "a1", 1, 5),
-                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "moves_offered", 5),
-                C("ContinuePurchased", "continue_purchased", () => LevelAnalytics.ContinuePurchased(5, 2, "a1", 1, "iap", 5),
-                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "currency", "iap", "moves_granted", 5),
-                C("ContinueDeclined", "continue_declined", () => LevelAnalytics.ContinueDeclined(5, 2, "a1", 1, "retry"),
-                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "choice", "retry"),
+                C("ContinueOffered", "continue_offered", () => LevelAnalytics.ContinueOffered(5, 2, "a1", 1, 5, 900),
+                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "moves_offered", 5,
+                    "coin_cost", 500, "coins_balance", 900L, "currency", "coins"),
+                C("ContinuePurchased", "continue_purchased", () => LevelAnalytics.ContinuePurchased(5, 2, "a1", 1, "coins", 5, 400),
+                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "currency", "coins", "moves_granted", 5,
+                    "coin_cost", 500, "coins_balance", 400L),
+                C("ContinueDeclined", "continue_declined", () => LevelAnalytics.ContinueDeclined(5, 2, "a1", 1, "retry", 900),
+                    "level_number", 5, "attempt_number", 2, "attempt_id", "a1", "continue_index", 1, "choice", "retry",
+                    "coin_cost", 500, "coins_balance", 900L, "currency", "coins"),
+                C("CoinsSpent", "coins_spent", () => LevelAnalytics.CoinsSpent(500, "continue", 400),
+                    "amount", 500, "sink", "continue", "balance_after", 400L),
                 C("InsufficientFunds", "insufficient_funds", () => LevelAnalytics.InsufficientFunds("coins", 25.0, "continue", "Level 5"),
                     "currency", "coins", "shortfall", 25.0, "item_name", "continue", "level_name", "Level 5"),
                 C("RecordInsufficientFunds", "insufficient_funds", () => LevelAnalytics.RecordInsufficientFunds("coins", 25.0, "continue", "Level 5"),
@@ -139,6 +144,7 @@ namespace CityBlocks.EditorTests
             switch (value)
             {
                 case int _: return "Integer";
+                case long _: return "Integer";
                 case double _: return "Float";
                 case string _: return "String";
                 default: return value == null ? "null" : value.GetType().Name;

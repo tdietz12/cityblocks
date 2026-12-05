@@ -29,7 +29,7 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
-        internal sealed class Store : IPowerUpUseStore
+        internal sealed class Store : ICoinContinueStore
         {
             private readonly IGameApiClient api;
             private readonly IExecutionContext context;
@@ -71,6 +71,14 @@ namespace CityBlocks.CloudCode
                 var response = await api.EconomyCurrencies.GetPlayerCurrenciesAsync(context, context.ServiceToken,
                     context.ProjectId, playerId);
                 return response.Data.Results.FirstOrDefault(b => b.CurrencyId == currencyId)?.Balance ?? 0;
+            }
+
+            public async Task<long> DecrementCoinsAsync(long amount)
+            {
+                var response = await api.EconomyCurrencies.DecrementPlayerCurrencyBalanceAsync(context, context.ServiceToken,
+                    context.ProjectId, playerId, "COINS",
+                    new Unity.Services.Economy.Model.CurrencyModifyBalanceRequest("COINS", amount, null!));
+                return response.Data.Balance;
             }
 
             public async Task<long> DecrementAsync(string currencyId)

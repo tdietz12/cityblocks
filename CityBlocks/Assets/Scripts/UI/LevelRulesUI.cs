@@ -68,6 +68,11 @@ namespace UI
         [SerializeField] private Button lossMenuButton;
         [SerializeField] private Button buyExtraMovesButton;
         [SerializeField] private StoreOfferDefinition extraMovesOffer;
+        [SerializeField] private StoreScreen continueStorePrefab;
+        [SerializeField] private TMP_Text continueStatusLabel;
+        private TMP_Text coinContinueLabel;
+        private StoreScreen continueStore;
+        private int lastContinueDisplay;
 
         [Header("Tutorial")]
         [SerializeField] private GameObject tutorialPanel;
@@ -144,7 +149,8 @@ namespace UI
             AdvanceCounterPulses(Time.unscaledDeltaTime);
             // Continuously update button interactability and remaining booster count labels
             RefreshPowerUps();
-            if (_deferredResult != 0 && game != null && !game.HasPendingScoreFeedback)
+            RefreshContinueControls();
+            if (_deferredResult != 0&& game != null && !game.HasPendingScoreFeedback)
             {
                 int result = _deferredResult;
                 _deferredResult = 0;
@@ -288,7 +294,11 @@ namespace UI
             if (winMenuButton != null) winMenuButton.onClick.AddListener(ReturnToMenu);
             if (retryButton != null) retryButton.onClick.AddListener(Retry);
             if (lossMenuButton != null) lossMenuButton.onClick.AddListener(ReturnToMenu);
-            if (buyExtraMovesButton != null) buyExtraMovesButton.onClick.AddListener(BuyExtraMoves);
+            if (buyExtraMovesButton != null)
+            {
+                coinContinueLabel = buyExtraMovesButton.GetComponentInChildren<TMP_Text>(true);
+                buyExtraMovesButton.onClick.AddListener(BuyExtraMoves);
+            }
             if (endlessLossBackButton != null) endlessLossBackButton.onClick.AddListener(ReturnToMenu);
             if (endlessLossRetryButton != null) endlessLossRetryButton.onClick.AddListener(Retry);
 
@@ -571,25 +581,9 @@ namespace UI
             SetPanelActive(endlessLossPanel, false);
             SetPanelActive(lossPanel, true);
 
-            if (session != null)
-            {
-                if (buyExtraMovesButton != null)
-                {
-                    bool canBuyMoves = session.PendingFailedObjective == "moves_limit" &&
-                                       extraMovesOffer != null &&
-                                       extraMovesOffer.extraMovesOnPurchase > 0 &&
-                                       !string.IsNullOrWhiteSpace(extraMovesOffer.productId);
-                    buyExtraMovesButton.gameObject.SetActive(canBuyMoves);
-                    if (canBuyMoves) session.NoteContinueOffered(extraMovesOffer.extraMovesOnPurchase);
-                }
-            }
-            else
-            {
-                if (buyExtraMovesButton != null)
-                {
-                    buyExtraMovesButton.gameObject.SetActive(false);
-                }
-            }
+            if (session != null && session.CanOfferCoinContinue)
+                session.NoteContinueOffered(LevelSession.CoinContinueMoves);
+            RefreshContinueControls();
 
             Refresh();
         }
@@ -604,16 +598,58 @@ namespace UI
             SetPanelActive(playPanel, true);
         }
 
-        /// <summary>
-        /// Initiates the IAP purchase flow for extra moves during a moves-exhausted loss state.
-        /// </summary>
-        private void BuyExtraMoves()
+        private void RefreshContinueControls()
         {
-            if (session == null || !session.AwaitingFailureDecision || extraMovesOffer == null ||
-                extraMovesOffer.extraMovesOnPurchase <= 0) return;
+            if (buyExtraMovesButton == null) return;
+            bool visible = session != null && session.CanOfferCoinContinue;
+            buyExtraMovesButton.gameObject.SetActive(visible);
+            if (continueStatusLabel != null) continueStatusLabel.gameObject.SetActive(visible);
+            if (!visible) return;
+            session.NoteContinueOffered(LevelSession.CoinContinueMoves);
+            bool pending = session.HasPendingCoinContinue;
+            int cost = LevelSession.CoinContinueCost(session.ContinuesUsed + 1);
+            buyExtraMovesButton.interactable = session.CanRequestCoinContinue;
+            int display = session.ContinueBusy ? -1 : pending ? -2 : cost;
+            if (coinContinueLabel != null && display != lastContinueDisplay)
+            {
+                lastContinueDisplay = display;
+                coinContinueLabel.text = display == -1 ? "PLEASE WAIT..." : display == -2 ? "CHECK CONTINUE" :
+                    "+5 MOVES — " + cost.ToString("N0") + " COINS";
+            }
+            if (continueStatusLabel != null)
+            {
+                string status = !CloudServices.ConnectivityService.IsOnline ? "Offline — connect to use coins." : session.ContinueFeedback ?? "";
+                if (continueStatusLabel.text != status) continueStatusLabel.text = status;
+            }
+            bool navigationAllowed = !session.ContinueBusy && !pending;
+            if (retryButton != null) retryButton.interactable = navigationAllowed;
+            if (lossMenuButton != null) lossMenuButton.interactable = navigationAllowed;
+        }
 
-            LevelAnalytics.CheckoutStarted(extraMovesOffer.productId, extraMovesOffer.priceValue, extraMovesOffer.currencyCode);
-            PowerUpStore.RequestPurchase(extraMovesOffer.productId);
+        private async void BuyExtraMoves()
+        {
+            if (session == null || !session.CanRequestCoinContinue) return;
+            if (!session.HasPendingCoinContinue && CloudServices.PlayerWallet.Coins < LevelSession.CoinContinueCost(session.ContinuesUsed + 1))
+            {
+                LevelAnalytics.InsufficientFunds("coins", LevelSession.CoinContinueCost(session.ContinuesUsed + 1) - CloudServices.PlayerWallet.Coins,
+                    "continue", "Level " + session.Definition.levelNumber);
+                OpenContinueStore(); return;
+            }
+            await session.BuyCoinContinueAsync();
+            if (this == null || session == null) return;
+            if (session.AwaitingFailureDecision && !session.HasPendingCoinContinue && session.ContinueInsufficient)
+            {
+                LevelAnalytics.InsufficientFunds("coins", session.ContinueShortfall, "continue", "Level " + session.Definition.levelNumber);
+                OpenContinueStore();
+            }
+            RefreshContinueControls();
+        }
+
+        private void OpenContinueStore()
+        {
+            if (continueStorePrefab == null) return;
+            if (continueStore == null) continueStore = Instantiate(continueStorePrefab);
+            continueStore.OpenDailySpecial(); // Same Store UI; closing it never resumes/spends automatically.
         }
 
         /// <summary>

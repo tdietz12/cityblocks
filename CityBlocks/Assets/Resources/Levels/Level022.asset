@@ -86,11 +86,11 @@ MonoBehaviour:
     durability: 1
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 0
+  moveLimit: 5
   objectives:
   - type: 0
     target: 5
   - type: 1
-    target: 230
+    target: 10000
   tutorialSteps: []
   showAdAfterWin: 0

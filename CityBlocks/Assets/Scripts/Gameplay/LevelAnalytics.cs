@@ -109,15 +109,18 @@ namespace Gameplay
             "booster_id", boosterId ?? "", "level_number", level, "is_endless_level", endless ? 1 : 0);
 
         /// <summary>A continue (extra moves) was shown on the loss screen. continueIndex: 1 = first continue in this attempt.</summary>
-        public static void ContinueOffered(int level, int attempt, string attemptId, int continueIndex, int movesOffered) => Record("continue_offered",
-            "level_number", level, "attempt_number", attempt, "attempt_id", attemptId ?? "", "continue_index", continueIndex, "moves_offered", movesOffered);
-        /// <summary>currency: "iap" today; "coins" from Step 43.</summary>
-        public static void ContinuePurchased(int level, int attempt, string attemptId, int continueIndex, string currency, int movesGranted) => Record("continue_purchased",
+        public static void ContinueOffered(int level, int attempt, string attemptId, int continueIndex, int movesOffered, long coinsBalance = 0) => Record("continue_offered",
+            "level_number", level, "attempt_number", attempt, "attempt_id", attemptId ?? "", "continue_index", continueIndex, "moves_offered", movesOffered,
+            "coin_cost", LevelSession.CoinContinueCost(continueIndex), "coins_balance", coinsBalance, "currency", "coins");
+        public static void ContinuePurchased(int level, int attempt, string attemptId, int continueIndex, string currency, int movesGranted, long coinsBalance = 0) => Record("continue_purchased",
             "level_number", level, "attempt_number", attempt, "attempt_id", attemptId ?? "", "continue_index", continueIndex,
-            "currency", currency ?? "", "moves_granted", movesGranted);
-        /// <summary>choice: "retry" or "menu".</summary>
-        public static void ContinueDeclined(int level, int attempt, string attemptId, int continueIndex, string choice) => Record("continue_declined",
-            "level_number", level, "attempt_number", attempt, "attempt_id", attemptId ?? "", "continue_index", continueIndex, "choice", choice ?? "");
+            "currency", currency ?? "", "moves_granted", movesGranted,
+            "coin_cost", currency == "coins" ? LevelSession.CoinContinueCost(continueIndex) : 0, "coins_balance", coinsBalance);
+        public static void ContinueDeclined(int level, int attempt, string attemptId, int continueIndex, string choice, long coinsBalance = 0) => Record("continue_declined",
+            "level_number", level, "attempt_number", attempt, "attempt_id", attemptId ?? "", "continue_index", continueIndex, "choice", choice ?? "",
+            "coin_cost", LevelSession.CoinContinueCost(continueIndex), "coins_balance", coinsBalance, "currency", "coins");
+        public static void CoinsSpent(int amount, string sink, long balanceAfter) => Record("coins_spent",
+            "amount", amount, "sink", sink ?? "", "balance_after", balanceAfter);
         public static void InsufficientFunds(string currency, double shortfall, string item, string levelName) => Record("insufficient_funds",
             "currency", currency ?? "", "shortfall", shortfall, "item_name", item ?? "", "level_name", levelName ?? "");
         public static void StoreOpened(string entryPoint, string levelName) => Record("store_open", "entry_point", entryPoint ?? "", "level_name", levelName ?? "");

@@ -26,7 +26,21 @@ namespace CityBlocks.CloudCode
             this.logger = logger;
         }
 
-        /// <summary>Current server time in UTC, ISO 8601 round-trip format (e.g. 2026-01-31T09:15:00.0000000Z).</summary>
+        [CloudCodeFunction("BuyContinue")]
+        public Task<CoinContinueResult> BuyContinue(IExecutionContext context, string attemptId, int continueIndex)
+        {
+            if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
+            return CoinContinue.BuyAsync(new PowerUpModule.Store(gameApiClient, context), attemptId, continueIndex);
+        }
+
+        [CloudCodeFunction("GetContinueStatus")]
+        public Task<CoinContinueResult> GetContinueStatus(IExecutionContext context, string attemptId, int continueIndex)
+        {
+            if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
+            return CoinContinue.StatusAsync(new PowerUpModule.Store(gameApiClient, context), attemptId, continueIndex);
+        }
+
+        /// <summary>Current server time in UTC, ISO 8601 round-trip format(e.g. 2026-01-31T09:15:00.0000000Z).</summary>
         [CloudCodeFunction("GetServerTime")]
         public string GetServerTime() => FormatUtc(DateTime.UtcNow);
 

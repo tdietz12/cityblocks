@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    public class LevelSession : MonoBehaviour
+    public partial class LevelSession : MonoBehaviour
     {
         public LevelDefinition Definition { get; private set; }
         public LevelProgressData Progress { get; private set; }
@@ -35,13 +35,13 @@ namespace Gameplay
             int index = ContinuesUsed + 1;
             if (offeredContinueIndex == index) return; // already reported for this failure
             offeredContinueIndex = index;
-            LevelAnalytics.ContinueOffered(Definition.levelNumber, AttemptNumber, AttemptId, index, movesOffered);
+            LevelAnalytics.ContinueOffered(Definition.levelNumber, AttemptNumber, AttemptId, index, movesOffered, CloudServices.PlayerWallet.Coins);
         }
 
         private void ReportContinueDeclined(string choice)
         {
             if (!awaitingFailureDecision || offeredContinueIndex <= 0 || Definition == null) return;
-            LevelAnalytics.ContinueDeclined(Definition.levelNumber, AttemptNumber, AttemptId, offeredContinueIndex, choice);
+            LevelAnalytics.ContinueDeclined(Definition.levelNumber, AttemptNumber, AttemptId, offeredContinueIndex, choice, CloudServices.PlayerWallet.Coins);
             offeredContinueIndex = 0;
         }
 
@@ -128,6 +128,8 @@ namespace Gameplay
             rulesUI = FindAnyObjectByType<LevelRulesUI>(FindObjectsInactive.Include);
             if (rulesUI != null) rulesUI.Bind(this, game);
             initialized = true;
+            if (run.failurePending) Fail(run.failedObjective);
+            else if (Definition.moveLimit > 0 && MovesRemaining <= 0) Fail("moves_limit");
         }
 
         public void RecordMove()
@@ -152,6 +154,8 @@ namespace Gameplay
             run.score = game.score;
             run.highestTowerLevel = game.level;
             run.movesRemaining = MovesRemaining;
+            run.failurePending = awaitingFailureDecision;
+            run.failedObjective = pendingFailedObjective;
             run.queueIndex = game.QueueIndex;
             game.GetQueueLevels(out run.firstInQueue, out run.nextInQueue, out run.thirdInQueue);
             run.lookAheadTurnsRemaining = game.LookAheadTurnsRemaining;
@@ -164,7 +168,8 @@ namespace Gameplay
 
         public void Retry()
         {
-            string fromState = awaitingFailureDecision ? "fail"
+            if (ContinueBusy || HasPendingCoinContinue) return;
+            string fromState= awaitingFailureDecision ? "fail"
                 : game != null && game.state == GameController.GameState.win ? "win" : "playing";
             ReportContinueDeclined("retry");
             if (awaitingFailureDecision) FinalizeFailure();
@@ -222,6 +227,7 @@ namespace Gameplay
             awaitingFailureDecision = true;
             pendingFailedObjective = string.IsNullOrEmpty(failedObjective) ? FindFailedObjective() : failedObjective;
             game.state = GameController.GameState.lose;
+            SaveRun();
             if (rulesUI != null) rulesUI.ShowLoss();
         }
 
@@ -240,6 +246,7 @@ namespace Gameplay
 
         public void ReturnToMenu()
         {
+            if (ContinueBusy || HasPendingCoinContinue) return;
             discardRunOnExit = true;
             ReportContinueDeclined("menu");
             if (awaitingFailureDecision) FinalizeFailure();

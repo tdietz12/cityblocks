@@ -136,6 +136,31 @@ catch (CloudCodeException exception)
         /// <summary>Server eligibility alone never enables Starter or authorizes a native payment.</summary>
         internal static bool StarterCheckoutAllowed(StarterEligibilityResponse response) => false;
 
+        public sealed class CoinContinueResponse
+        {
+            public string Status { get; set; }
+            public string AttemptId { get; set; }
+            public int ContinueIndex { get; set; }
+            public long Cost { get; set; }
+            public int MovesGranted { get; set; }
+            public long BalanceAfter { get; set; }
+            public bool Replay { get; set; }
+        }
+
+        internal static async Task<CoinContinueResponse> ContinueRequestAsync(bool statusOnly, string attemptId, int continueIndex,
+            string owner, long session, string environment)
+        {
+            if (!ConnectivityService.IsOnline || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return null;
+            try
+            {
+                var response = await Unity.Services.CloudCode.CloudCodeService.Instance.CallModuleEndpointAsync<CoinContinueResponse>(
+                    ModuleName, statusOnly ? "GetContinueStatus" : "BuyContinue",
+                    new Dictionary<string, object> { { "attemptId", attemptId }, { "continueIndex", continueIndex } });
+                return ApplePurchaseRecovery.SessionMatches(owner, session, environment) ? response : null;
+            }
+            catch (Exception) { Debug.LogWarning("[Continue] Result unavailable; no automatic spend retry."); return null; }
+        }
+
         /// <summary>Server time in UTC, or null if offline / the call failed.</summary>
         public static async Task<DateTime?> GetServerTimeAsync()
         {

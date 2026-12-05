@@ -13,6 +13,11 @@ namespace Gameplay
         public string attemptId;
         /// <summary>Extra-move continues used in this attempt (survives relaunch).</summary>
         public int continuesUsed;
+        public bool failurePending;
+        public string failedObjective;
+        public int pendingContinueIndex;
+        public string pendingContinueOwner;
+        public string pendingContinueEnvironment;
         public int score;
         public int highestTowerLevel;
         public int movesRemaining;
