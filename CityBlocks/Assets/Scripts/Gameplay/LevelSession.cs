@@ -273,6 +273,7 @@ namespace Gameplay
 
         public void ExitToMenu()
         {
+            if (ContinueBusy || HasPendingCoinContinue) return;
             discardRunOnExit = true;
             if (awaitingFailureDecision)
             {

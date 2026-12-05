@@ -45,6 +45,7 @@ namespace Gameplay
         {
             if (ActiveSession != null)
             {
+                if (ActiveSession.ContinueBusy || ActiveSession.HasPendingCoinContinue) return;
                 // Discard level progress as requested when exiting back to main menu from a level
                 ActiveSession.ExitToMenu();
             }

@@ -68,6 +68,38 @@ namespace CityBlocks.EditorTests
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(fixture);
             try
             {
+                var sessionObject = new GameObject("CoinContinueNavigationFixture");
+                var session = sessionObject.AddComponent<Gameplay.LevelSession>();
+                session.enabled = false;
+                var pendingRun = new Gameplay.LevelRunData
+                {
+                    attemptId = attempt, pendingContinueIndex = 1,
+                    pendingContinueOwner = "fixture-owner", pendingContinueEnvironment = "development",
+                    failurePending = true, failedObjective = "moves_limit"
+                };
+                var progress = new Gameplay.LevelProgressData { activeRun = pendingRun };
+                type.GetProperty("Progress", Flags).SetValue(session, progress);
+                type.GetField("awaitingFailureDecision", Flags).SetValue(session, true);
+                var activeSession = typeof(Gameplay.LevelFlow).GetField("<ActiveSession>k__BackingField", Flags);
+                var previousSession = activeSession.GetValue(null);
+                try
+                {
+                    activeSession.SetValue(null, session);
+                    session.ExitToMenu();
+                    Check(progress.activeRun == pendingRun && session.AwaitingFailureDecision, "Direct exit discarded pending continue.");
+                    Check(!(bool)type.GetField("discardRunOnExit", Flags).GetValue(session), "Pending exit marked run for discard.");
+                    Gameplay.LevelFlow.GoToMenu();
+                    Check(Gameplay.LevelFlow.ActiveSession == session && EditorSceneManager.GetActiveScene() == fixture,
+                        "Alternate menu navigation escaped pending continue guard.");
+                    pendingRun.pendingContinueIndex = 0;
+                    type.GetField("continueBusy", Flags).SetValue(session, true);
+                    session.ExitToMenu();
+                    Gameplay.LevelFlow.GoToMenu();
+                    Check(progress.activeRun == pendingRun && session.AwaitingFailureDecision && Gameplay.LevelFlow.ActiveSession == session &&
+                        EditorSceneManager.GetActiveScene() == fixture, "In-flight continue was discarded by navigation.");
+                }
+                finally { activeSession.SetValue(null, previousSession); }
+
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/LevelRulesUI.prefab");
                 var root = UnityEngine.Object.Instantiate(prefab); root.SetActive(false); root.transform.localScale = Vector3.one;
                 foreach (var behaviour in root.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
