@@ -28,6 +28,35 @@ namespace CloudServices
 
         private static readonly Queue<PendingEvent> Pending = new Queue<PendingEvent>();
         private static bool collectionStarted;
+        private const string ConsentKey = "cityblocks_analytics_consent_v1";
+        /// <summary>Device preference, independent of account and purchases. Defaults on; saved opt-outs remain off.</summary>
+        public static bool AnalyticsEnabled => PlayerPrefs.GetInt(ConsentKey, 1) == 1;
+        public static event Action<bool> ConsentChanged;
+
+        public static void SetAnalyticsEnabled(bool enabled)
+        {
+            PlayerPrefs.SetInt(ConsentKey, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            Pending.Clear(); // Never replay events collected while consent was absent/revoked.
+            collectionStarted = false;
+            ApplyInitialConsent();
+#if !ENABLE_UNITY_CONSENT
+            if (!enabled && UnityServices.State == ServicesInitializationState.Initialized)
+                Unity.Services.Analytics.AnalyticsService.Instance.StopDataCollection();
+#endif
+            if (enabled) TryStartCollection();
+            ConsentChanged?.Invoke(enabled);
+        }
+
+        /// <summary>Call before UnityServices.InitializeAsync; never initialize services or change AdsIntent here.</summary>
+        internal static void ApplyInitialConsent()
+        {
+#if ENABLE_UNITY_CONSENT
+            var state = UnityEngine.UnityConsent.EndUserConsent.GetConsentState();
+            state.AnalyticsIntent = AnalyticsEnabled ? UnityEngine.UnityConsent.ConsentStatus.Granted : UnityEngine.UnityConsent.ConsentStatus.Denied;
+            UnityEngine.UnityConsent.EndUserConsent.SetConsentState(state);
+#endif
+        }
 
         // Session IDs: UGS stamps its standard `sessionID` on every event, so no custom session_id parameter is sent.
         // session_number comes from SessionTracker.
@@ -37,6 +66,7 @@ namespace CloudServices
         {
             Pending.Clear();
             collectionStarted = false;
+            ConsentChanged = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -70,6 +100,7 @@ namespace CloudServices
 
         private static void Submit(PendingEvent pendingEvent)
         {
+            if (!AnalyticsEnabled) return;
             if (!collectionStarted) TryStartCollection();
             if (collectionStarted)
             {
@@ -83,12 +114,15 @@ namespace CloudServices
 
         private static void TryStartCollection()
         {
-            if (collectionStarted) return;
+            if (collectionStarted || !AnalyticsEnabled) return;
             if (UnityServices.State != ServicesInitializationState.Initialized || !CloudBootstrap.Ready.IsCompleted) return;
             try
             {
-                // Consent: collection starts for everyone for now; the in-app opt-out toggle arrives in Step 46.
+#if ENABLE_UNITY_CONSENT
+                ApplyInitialConsent();
+#else
                 AnalyticsService.Instance.StartDataCollection();
+#endif
                 collectionStarted = true;
             }
             catch (Exception exception)
@@ -102,7 +136,8 @@ namespace CloudServices
 
         private static void Send(PendingEvent pendingEvent)
         {
-            // Services can shut down before late events (e.g. session_end on quit / leaving Play Mode); keep them buffered.
+            if (!AnalyticsEnabled) return;
+            // Services can shut down before late events(e.g. session_end on quit / leaving Play Mode); keep them buffered.
             if (UnityServices.State != ServicesInitializationState.Initialized)
             {
                 if (Pending.Count >= MaxBufferedEvents) Pending.Dequeue();

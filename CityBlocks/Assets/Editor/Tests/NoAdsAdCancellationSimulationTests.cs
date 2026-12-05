@@ -79,7 +79,7 @@ namespace CityBlocks.EditorTests
                 uiType.GetMethod("BuildUi", Flags).Invoke(ui, null);
                 host.SetActive(true);
                 var buttons = host.GetComponentsInChildren<UnityEngine.UI.Button>(true);
-                Check(buttons.Length == 12, "Unexpected simulation/native control count.");
+                Check(buttons.Length == 19, "Unexpected simulation/native control count.");
                 var adButton = buttons.Single(button => button.name == "SimulateAdCancellation");
                 var recoveryButton = buttons.Single(button => button.name == "SimulateNoAdsRecovery");
                 var dialog = (GameObject)uiType.GetField("_dialog", Flags).GetValue(ui);

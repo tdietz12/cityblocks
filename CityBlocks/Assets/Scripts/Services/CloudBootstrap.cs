@@ -86,6 +86,7 @@ namespace CloudServices
             int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Bootstrap, AccountConnectionDiagnostics.Stage.InitializeServices);
             try
             {
+                AnalyticsSink.ApplyInitialConsent();
                 if (UnityServices.State == ServicesInitializationState.Uninitialized)
                 {
                     SetState(CloudState.Initializing);

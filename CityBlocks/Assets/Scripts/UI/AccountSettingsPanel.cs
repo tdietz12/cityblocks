@@ -39,8 +39,12 @@ namespace UI
         [Tooltip("Apple-required Restore Purchases. Never purchases or grants; the result modal shows the outcome.")]
         [SerializeField] private UnityEngine.UI.Button restorePurchasesButton;
 
+        [Header("Privacy section")]
+        [SerializeField] private UnityEngine.UI.Button analyticsConsentButton;
+        private TMP_Text analyticsConsentLabel;
+
         [Header("Switch account dialog")]
-        [SerializeField] private GameObject confirmDialog;
+[SerializeField] private GameObject confirmDialog;
         [SerializeField] private TMP_Text confirmMessage;
         [SerializeField] private UnityEngine.UI.Button confirmButton;
         [SerializeField] private UnityEngine.UI.Button cancelButton;
@@ -60,6 +64,13 @@ namespace UI
 
         private void Awake()
         {
+            if (analyticsConsentButton != null)
+            {
+                analyticsConsentLabel = analyticsConsentButton.GetComponentInChildren<TMP_Text>(true);
+                analyticsConsentButton.onClick.AddListener(OnAnalyticsConsentClicked);
+            }
+            AnalyticsSink.ConsentChanged += OnAnalyticsConsentChanged;
+            RefreshAnalyticsConsent();
             lastKnownOnline = ConnectivityService.IsOnline;
             if (refreshStatusButton != null) refreshStatusButton.onClick.AddListener(OnRefreshStatusClicked);
             if (restorePurchasesButton != null) restorePurchasesButton.onClick.AddListener(OnRestorePurchasesClicked);
@@ -164,8 +175,26 @@ namespace UI
             restorePurchasesButton.interactable = !busy && !restoreBusy;
         }
 
+        private void OnAnalyticsConsentClicked()
+        {
+            if (!open || busy) return;
+            AnalyticsSink.SetAnalyticsEnabled(!AnalyticsSink.AnalyticsEnabled);
+        }
+
+        private void OnAnalyticsConsentChanged(bool enabled) => RefreshAnalyticsConsent();
+
+        private void RefreshAnalyticsConsent()
+        {
+            if (analyticsConsentButton == null) return;
+            analyticsConsentButton.interactable = !busy;
+            if (analyticsConsentLabel != null)
+                analyticsConsentLabel.text = AnalyticsSink.AnalyticsEnabled ? "Analytics: ON" : "Analytics: OFF";
+        }
+
         private void OnDestroy()
         {
+            AnalyticsSink.ConsentChanged -= OnAnalyticsConsentChanged;
+            if (analyticsConsentButton != null) analyticsConsentButton.onClick.RemoveListener(OnAnalyticsConsentClicked);
             if (visiblePanel == panel) visiblePanel = null;
             if (restorePurchasesButton != null) restorePurchasesButton.onClick.RemoveListener(OnRestorePurchasesClicked);
             if (refreshStatusButton != null) refreshStatusButton.onClick.RemoveListener(OnRefreshStatusClicked);
@@ -371,6 +400,7 @@ namespace UI
             if (confirmButton != null) confirmButton.interactable = interactable;
             if (cancelButton != null) cancelButton.interactable = interactable;
             RefreshRestoreButton();
+            RefreshAnalyticsConsent();
         }
 
         private void SetFeedback(string message)
