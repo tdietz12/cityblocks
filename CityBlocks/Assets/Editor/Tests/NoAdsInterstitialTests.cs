@@ -9,6 +9,10 @@ namespace CityBlocks.EditorTests
     internal static class NoAdsInterstitialTests
     {
         private const string EntitlementKey = "cityblocks_no_ads_owned";
+        private delegate bool CancelInterstitial(bool owned, ref Action pendingAction, ref bool queuedShow);
+        private delegate void CompleteAd(ref Action pendingAction, ref bool queuedShow);
+        private delegate bool WinNavigation(ref bool started, bool showAd, int levelNumber, bool returningToMenu,
+            Action continuation, Action<int, Action, bool> requestAd);
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.NonPublic;
         private static int checks;
         private static FieldInfo Field(string name) => typeof(Gameplay.UnityAdsProvider).GetField(name, InstanceFlags);
@@ -20,6 +24,174 @@ namespace CityBlocks.EditorTests
         {
             if (!condition) throw new Exception(message);
             checks++;
+        }
+
+        [MenuItem("Tools/City Blocks/Tests/Unity Ads Release Routing Checks")]
+        public static void RunReleaseRouting()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Run release routing checks in Edit Mode.");
+            SessionState.SetBool("AdsReleaseRoutingTests.Passed", false);
+            checks = 0;
+            const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+            var mode = typeof(Gameplay.UnityAdsProvider).GetMethod("UseTestAds", staticFlags);
+            Check(mode != null, "Release/test routing helper missing.");
+            foreach (bool configured in new[] { false, true })
+                foreach (bool editor in new[] { false, true })
+                    foreach (bool development in new[] { false, true })
+                        Check((bool)mode.Invoke(null, new object[] { configured, editor, development }) ==
+                            (configured || editor || development), "Incorrect release/editor/development test-mode routing.");
+
+            var settings = AssetDatabase.LoadAssetAtPath<Gameplay.UnityAdsSettings>("Assets/Resources/UnityAdsSettings.asset");
+            Check(settings != null && !settings.testMode, "Ordinary release must not retain the authored test override.");
+            Check(settings.iOSGameId == "5497695" && settings.iOSInterstitialAdUnitId == "Interstitial_iOS",
+                "Existing iOS game/ad-unit identifiers changed.");
+            Check(settings.androidGameId == "5497694" && settings.androidInterstitialAdUnitId == "Interstitial_Android",
+                "Unrelated Android identifiers changed.");
+
+            // Exercise the pure cancellation helper only. These booleans are synthetic inputs;
+            // no real ownership flag, wallet, account, preference or SDK state is changed.
+            var cancelMethod = typeof(Gameplay.UnityAdsProvider).GetMethod("CancelOwnedInterstitial", staticFlags);
+            var cancel = (CancelInterstitial)Delegate.CreateDelegate(typeof(CancelInterstitial), cancelMethod);
+            int completed = 0;
+            Action ownedAction = null;
+            bool ownedQueued = true;
+            Action continuation = () =>
+            {
+                Check(ownedAction == null && !ownedQueued, "Suppression must clear state before callback.");
+                completed++;
+                cancel(true, ref ownedAction, ref ownedQueued); // Reentry must not repeat the continuation.
+            };
+            ownedAction = continuation;
+            Check(cancel(true, ref ownedAction, ref ownedQueued), "Owned interstitial was not suppressed.");
+            Check(completed == 1 && ownedAction == null && !ownedQueued,
+                "Owned suppression did not cancel the queue and complete exactly once.");
+            cancel(true, ref ownedAction, ref ownedQueued);
+            Check(completed == 1, "Repeated suppression ran a completed continuation again.");
+            Action unownedAction = continuation;
+            bool unownedQueued = true;
+            Check(!cancel(false, ref unownedAction, ref unownedQueued), "Synthetic non-owner was incorrectly suppressed.");
+            Check(ReferenceEquals(unownedAction, continuation) && unownedQueued && completed == 1,
+                "Synthetic non-owner cancellation changed its pending state.");
+
+            string provider = File.ReadAllText("Assets/Scripts/Gameplay/UnityAdsProvider.cs");
+            Check(provider.Contains("UseTestAds(settings.testMode, Application.isEditor, Debug.isDebugBuild)"),
+                "Ads initialization does not use the verified routing helper.");
+            Check(provider.Contains("if (!PowerUpStore.AdsRemoved) return false;") &&
+                provider.Contains("if (PowerUpStore.AdsRemoved)"), "No Ads suppression guards changed.");
+            SessionState.SetInt("AdsReleaseRoutingTests.Checks", checks);
+            SessionState.SetBool("AdsReleaseRoutingTests.Passed", true);
+            Debug.Log("[Unity Ads release routing] " + checks + " checks PASSED. No SDK initialization/load/show, preferences, cloud calls or Play Mode.");
+        }
+
+        [MenuItem("Tools/City Blocks/Tests/After Win Next And Menu Ad Checks")]
+        public static void RunWinNavigation()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Run win-navigation checks in Edit Mode.");
+            SessionState.SetBool("WinNavigationTests.Passed", false);
+            checks = 0;
+            const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+            var method = typeof(Gameplay.LevelSession).GetMethod("TryNavigateAfterWin", staticFlags);
+            Check(method != null, "Shared win-navigation method is missing.");
+            var navigate = (WinNavigation)Delegate.CreateDelegate(typeof(WinNavigation), method);
+            foreach (bool menu in new[] { false, true })
+                foreach (bool winning in new[] { false, true })
+                    foreach (bool flag in new[] { false, true })
+                    {
+                        bool started = false;
+                        int requests = 0, destinations = 0;
+                        Action pending = null;
+                        Action<int, Action, bool> request = (level, finish, returning) =>
+                        {
+                            requests++;
+                            Check(level == 16 && returning == menu, "Wrong completed level or destination attribution.");
+                            pending = finish;
+                        };
+                        Check(navigate(ref started, winning && flag, 16, menu, () => destinations++, request),
+                            "First transition was rejected.");
+                        Check(started && requests == (winning && flag ? 1 : 0), "Incorrect per-level win policy.");
+                        Check(destinations == (winning && flag ? 0 : 1), "Transition did not wait only for a flagged win.");
+                        Check(!navigate(ref started, true, 17, !menu, () => destinations++, request),
+                            "Repeated/cross-destination tap started a second transition.");
+                        pending?.Invoke(); pending?.Invoke();
+                        Check(destinations == 1, "Repeated callback loaded a destination more than once.");
+                    }
+
+            var completionMethod = typeof(Gameplay.UnityAdsProvider).GetMethod("CompleteDeferredAction", staticFlags);
+            var completeAd = (CompleteAd)Delegate.CreateDelegate(typeof(CompleteAd), completionMethod);
+            foreach (bool menu in new[] { false, true })
+            {
+                bool started = false;
+                int destinations = 0, requests = 0;
+                Check(navigate(ref started, true, 16, menu, () => destinations++, (level, finish, returning) =>
+                {
+                    requests++;
+                    // Immediate completion models the provider's ownership/unavailable bypass.
+                    finish(); finish();
+                }), "Immediate completion transition failed.");
+                Check(requests == 1 && destinations == 1, "Immediate completion duplicated or stalled.");
+
+                started = false;
+                destinations = 0;
+                Action pending = null;
+                bool queued = true;
+                Check(navigate(ref started, true, 16, menu, () => destinations++,
+                    (level, finish, returning) => pending = finish), "Deferred transition failed.");
+                Check(destinations == 0 && pending != null, "Deferred transition did not wait for provider completion.");
+                completeAd(ref pending, ref queued); completeAd(ref pending, ref queued);
+                Check(destinations == 1 && pending == null && !queued,
+                    "Actual provider completion helper did not clear and finish exactly once.");
+            }
+
+            foreach (bool callbackBeforeThrow in new[] { false, true })
+            {
+                bool started = false;
+                int destinations = 0;
+                Check(navigate(ref started, true, 16, false, () => destinations++, (level, finish, menu) =>
+                {
+                    if (callbackBeforeThrow) finish();
+                    throw new InvalidOperationException("Synthetic request failure; no SDK call.");
+                }), "Request failure did not complete the transition.");
+                Check(destinations == 1, "Exception fallback stalled or repeated navigation.");
+            }
+            {
+                bool started = false;
+                int destinations = 0, rejectedReentry = 0;
+                Action<int, Action, bool> immediate = (level, finish, menu) => finish();
+                Check(navigate(ref started, true, 16, false, () =>
+                {
+                    destinations++;
+                    if (!navigate(ref started, true, 16, true, () => destinations++, immediate)) rejectedReentry++;
+                }, immediate), "Reentrant transition was rejected before its first destination.");
+                Check(destinations == 1 && rejectedReentry == 1, "Navigation callback reentry was not guarded.");
+            }
+            {
+                bool started = false;
+                Check(!navigate(ref started, true, 16, false, null, null) && !started,
+                    "Missing destination must not start or lock a transition.");
+            }
+
+            string ui = File.ReadAllText("Assets/Scripts/UI/LevelRulesUI.cs");
+            string session = File.ReadAllText("Assets/Scripts/Gameplay/LevelSession.cs");
+            string provider = File.ReadAllText("Assets/Scripts/Gameplay/UnityAdsProvider.cs");
+            Check(ui.Contains("nextLevelButton.onClick.AddListener(NextLevel)") && ui.Contains("session.NextLevel();"),
+                "Next button is not wired to the guarded session path.");
+            Check(session.Contains("winning && Definition != null && Definition.showAdAfterWin") &&
+                session.Contains("game == null || game.state != GameController.GameState.win) return;"),
+                "Completed-level policy or winning-state guard changed.");
+            Check(session.Contains("if (next == null) return;") &&
+                session.Contains("NavigateAfterWin(() => LevelFlow.StartLevel(next.levelNumber), false);") &&
+                session.Contains("NavigateAfterWin(LevelFlow.GoToMenu, true);"), "Next/Menu routing or final-level guard missing.");
+            Check(provider.Contains("ShowAfterWin(levelNumber, continuation, true);") &&
+                provider.Contains("instance.placementName = returningToMenu ? PlacementReturnToMenu : PlacementAfterWin;"),
+                "Legacy menu entry or next-level placement attribution changed.");
+            Check(provider.Contains("if (PowerUpStore.AdsRemoved)") &&
+                provider.Contains("string.IsNullOrWhiteSpace(instance.interstitialAdUnitId) || !instance.adLoaded)"),
+                "Ownership/unavailable guards missing.");
+            SessionState.SetInt("WinNavigationTests.Checks", checks);
+            SessionState.SetBool("WinNavigationTests.Passed", true);
+            Debug.Log("[After-win navigation] " + checks + " checks PASSED. Synthetic callbacks only; no SDK, scene load, preferences, cloud calls or Play Mode.");
         }
 
         [MenuItem("Tools/City Blocks/Tests/No Ads Interstitial Checks")]

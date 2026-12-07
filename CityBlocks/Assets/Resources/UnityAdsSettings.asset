@@ -16,4 +16,4 @@ MonoBehaviour:
   iOSGameId: 5497695
   androidInterstitialAdUnitId: Interstitial_Android
   iOSInterstitialAdUnitId: Interstitial_iOS
-  testMode: 1
+  testMode: 0

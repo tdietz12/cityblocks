@@ -62,8 +62,14 @@ namespace Gameplay
                 return;
             }
 
-            Advertisement.Initialize(gameId, settings.testMode, this);
+            Advertisement.Initialize(gameId,
+                UseTestAds(settings.testMode, Application.isEditor, Debug.isDebugBuild), this);
         }
+
+        // Development/editor sessions must never request live ads. The existing asset flag
+        // remains an explicit test override for a release build when needed.
+        internal static bool UseTestAds(bool configuredTestMode, bool isEditor, bool isDevelopmentBuild) =>
+            configuredTestMode || isEditor || isDevelopmentBuild;
 
         private void OnDestroy()
         {
@@ -228,11 +234,16 @@ namespace Gameplay
             ReportImpression(interstitialAdUnitId, "incomplete");
         }
 
-        public static void ShowBeforeReturningToMenu(int levelNumber, Action continuation)
+        public static void ShowBeforeReturningToMenu(int levelNumber, Action continuation) =>
+            ShowAfterWin(levelNumber, continuation, true);
+
+        public static void ShowAfterWin(int levelNumber, Action continuation, bool returningToMenu)
         {
+            var placement = returningToMenu ? CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu :
+                CloudServices.NoAdsDiagnostics.Placement.AfterWin;
             if (PowerUpStore.AdsRemoved)
             {
-                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu,
+                CloudServices.NoAdsDiagnostics.RecordDecision(placement,
                     CloudServices.NoAdsDiagnostics.Decision.NoAdsSuppressed);
                 continuation?.Invoke();
                 return;
@@ -243,14 +254,14 @@ namespace Gameplay
                 var decision = instance == null ? CloudServices.NoAdsDiagnostics.Decision.ProviderUnavailable :
                     !instance.initialized || string.IsNullOrWhiteSpace(instance.interstitialAdUnitId) ?
                     CloudServices.NoAdsDiagnostics.Decision.ProviderNotReady : CloudServices.NoAdsDiagnostics.Decision.AdUnavailable;
-                CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu, decision);
+                CloudServices.NoAdsDiagnostics.RecordDecision(placement, decision);
                 continuation?.Invoke();
                 return;
             }
 
             instance.requestedLevel = levelNumber;
-            instance.placementName = PlacementReturnToMenu;
-            instance.diagnosticPlacement = CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu;
+            instance.placementName = returningToMenu ? PlacementReturnToMenu : PlacementAfterWin;
+            instance.diagnosticPlacement = placement;
             instance.afterAdAction = continuation;
             if (instance.adLoaded)
             {

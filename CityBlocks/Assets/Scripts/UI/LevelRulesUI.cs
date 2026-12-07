@@ -674,11 +674,7 @@ namespace UI
         public void NextLevel()
         {
             if (session == null) return;
-            LevelDefinition next = LevelCatalog.Next(session.Definition.levelNumber);
-            if (next != null)
-            {
-                LevelFlow.StartLevel(next.levelNumber);
-            }
+            session.NextLevel();
         }
 
         /// <summary>

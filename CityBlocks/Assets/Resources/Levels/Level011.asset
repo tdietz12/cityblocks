@@ -87,4 +87,10 @@ MonoBehaviour:
   - type: 1
     target: 175
   tutorialSteps: []
-  showAdAfterWin: 0
+  showAdAfterWin: 1
+  firstWinRewards:
+    coins: 0
+    deleteUses: 0
+    levelUpUses: 0
+    lookAheadUses: 0
+    extraTurnsUses: 0

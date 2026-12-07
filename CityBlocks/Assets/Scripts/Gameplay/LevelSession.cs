@@ -20,6 +20,7 @@ namespace Gameplay
         private bool initialized;
         private bool awaitingFailureDecision;
         private bool discardRunOnExit;
+        private bool winNavigationStarted;
         private string pendingFailedObjective;
 
         public bool AwaitingFailureDecision => awaitingFailureDecision;
@@ -244,9 +245,59 @@ namespace Gameplay
             game.state = GameController.GameState.lose;
         }
 
+        public void NextLevel()
+        {
+            if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue || Definition == null ||
+                game == null || game.state != GameController.GameState.win) return;
+            LevelDefinition next = LevelCatalog.Next(Definition.levelNumber);
+            if (next == null) return;
+            NavigateAfterWin(() => LevelFlow.StartLevel(next.levelNumber), false);
+        }
+
+        private void NavigateAfterWin(System.Action continuation, bool returningToMenu)
+        {
+            bool winning = game != null && game.state == GameController.GameState.win;
+            bool showAd = winning && Definition != null && Definition.showAdAfterWin;
+            if (!showAd && CloudServices.NoAdsDiagnostics.Enabled)
+            {
+                _ = PowerUpStore.AdsRemoved; // Observe cached sources only; never request ads for an unflagged level.
+                CloudServices.NoAdsDiagnostics.RecordDecision(returningToMenu ?
+                    CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu : CloudServices.NoAdsDiagnostics.Placement.AfterWin,
+                    winning ? CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
+            }
+            TryNavigateAfterWin(ref winNavigationStarted, showAd, Definition != null ? Definition.levelNumber : 0,
+                returningToMenu, continuation, UnityAdsProvider.ShowAfterWin);
+        }
+
+        // Shared by both win exits. Injected callbacks also allow verification without native ads or scene loads.
+        internal static bool TryNavigateAfterWin(ref bool started, bool showAd, int levelNumber, bool returningToMenu,
+            System.Action continuation, System.Action<int, System.Action, bool> requestAd)
+        {
+            if (started || continuation == null) return false;
+            started = true; // Set before any ad callback can reenter Next/Menu.
+            bool completed = false;
+            System.Action finish = () =>
+            {
+                if (completed) return;
+                completed = true;
+                continuation();
+            };
+            if (!showAd) finish();
+            else
+            {
+                try { requestAd(levelNumber, finish, returningToMenu); }
+                catch (System.Exception exception)
+                {
+                    Debug.LogWarning("After-win ad request failed; continuing without an ad: " + exception.GetType().Name);
+                    finish();
+                }
+            }
+            return true;
+        }
+
         public void ReturnToMenu()
         {
-            if (ContinueBusy || HasPendingCoinContinue) return;
+            if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue) return;
             discardRunOnExit = true;
             ReportContinueDeclined("menu");
             if (awaitingFailureDecision) FinalizeFailure();
@@ -256,19 +307,7 @@ namespace Gameplay
                 LevelProgressStore.Save(Progress);
             }
 
-            if (game != null && game.state == GameController.GameState.win && Definition.showAdAfterWin)
-                UnityAdsProvider.ShowBeforeReturningToMenu(Definition.levelNumber, LevelFlow.GoToMenu);
-            else
-            {
-                if (CloudServices.NoAdsDiagnostics.Enabled)
-                {
-                    _ = PowerUpStore.AdsRemoved; // Observe cached sources only; this does not request an ad or cloud refresh.
-                    CloudServices.NoAdsDiagnostics.RecordDecision(CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu,
-                        game != null && game.state == GameController.GameState.win ?
-                        CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
-                }
-                LevelFlow.GoToMenu();
-            }
+            NavigateAfterWin(LevelFlow.GoToMenu, true);
         }
 
         public void ExitToMenu()

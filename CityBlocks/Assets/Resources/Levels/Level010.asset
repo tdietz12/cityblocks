@@ -87,7 +87,7 @@ MonoBehaviour:
   - type: 1
     target: 170
   tutorialSteps: []
-  showAdAfterWin: 0
+  showAdAfterWin: 1
   firstWinRewards:
     coins: 20
     deleteUses: 0
