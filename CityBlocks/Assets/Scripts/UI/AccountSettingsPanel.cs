@@ -75,9 +75,20 @@ namespace UI
         private string switchOwner;
         private string switchEnvironment;
         private long switchSession;
+        private UnityEngine.UI.Button playerIdCopyButton;
 
         private void Awake()
         {
+            if (playerIdLabel != null)
+            {
+                playerIdCopyButton = playerIdLabel.GetComponent<UnityEngine.UI.Button>();
+                if (playerIdCopyButton == null) playerIdCopyButton = playerIdLabel.gameObject.AddComponent<UnityEngine.UI.Button>();
+                playerIdCopyButton.transition = UnityEngine.UI.Selectable.Transition.None;
+                playerIdCopyButton.targetGraphic = playerIdLabel;
+                playerIdLabel.raycastTarget = true;
+                playerIdCopyButton.interactable = !string.IsNullOrEmpty(AccountService.PlayerId);
+                playerIdCopyButton.onClick.AddListener(OnCopyPlayerIdClicked);
+            }
             if (analyticsConsentButton != null)
             {
                 analyticsConsentLabel = analyticsConsentButton.GetComponentInChildren<TMP_Text>(true);
@@ -215,8 +226,22 @@ Refresh();
                 analyticsConsentLabel.text = AnalyticsSink.AnalyticsEnabled ? "Analytics: ON" : "Analytics: OFF";
         }
 
+        internal static bool CopyPlayerId(string playerId)
+        {
+            if (string.IsNullOrWhiteSpace(playerId)) return false;
+            GUIUtility.systemCopyBuffer = playerId;
+            return true;
+        }
+
+        private void OnCopyPlayerIdClicked()
+        {
+            if (!open || !CopyPlayerId(AccountService.PlayerId)) return;
+            SetFeedback("Player ID copied.");
+        }
+
         private void OnDestroy()
         {
+            if (playerIdCopyButton != null) playerIdCopyButton.onClick.RemoveListener(OnCopyPlayerIdClicked);
             AnalyticsSink.ConsentChanged -= OnAnalyticsConsentChanged;
             if (analyticsConsentButton != null) analyticsConsentButton.onClick.RemoveListener(OnAnalyticsConsentClicked);
             if (visiblePanel == panel) visiblePanel = null;
@@ -335,6 +360,7 @@ Refresh();
             if (gameCenterButton != null) gameCenterButton.gameObject.SetActive(verified && !AccountService.VerifiedGameCenterLink && AccountService.HasGameCenterConflict);
             if (refreshStatusButton != null) refreshStatusButton.gameObject.SetActive(true);
             if (playerIdLabel != null) playerIdLabel.text = CloudBootstrap.IsSignedIn ? "Player ID: " + AccountService.PlayerId : "";
+            if (playerIdCopyButton != null) playerIdCopyButton.interactable = !string.IsNullOrEmpty(AccountService.PlayerId);
             SetButtonsInteractable(!busy);
             UpdateConnectionDiagnostics();
             FitCard();
