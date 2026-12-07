@@ -122,8 +122,31 @@ namespace CityBlocks.EditorTests
             Check(recovery.Contains("SessionRevision != beforeSignIn + 1"), "Retained restoration lacks session-transition guard.");
             Check(recovery.Contains("gameCenterAuth.IsCompleted"), "Pending authentication sheet can be replaced.");
 
+            bool LinkContext(string owner, long session, string environment, string currentOwner, long currentSession, string currentEnvironment) =>
+                (bool)Call(type, null, "LinkContextMatches", owner, session, environment, currentOwner, currentSession, currentEnvironment);
+            Check(LinkContext("A", 1, "production", "A", 1, "production"), "Exact Apple-link initiating context rejected.");
+            Check(!LinkContext("A", 1, "production", "B", 1, "production"), "Apple-link owner change accepted.");
+            Check(!LinkContext("A", 1, "production", "A", 3, "production"), "A-B-A session accepted for Apple-link callback.");
+            Check(!LinkContext("A", 1, "production", "A", 1, "development"), "Apple-link environment change accepted.");
+            Check(!LinkContext(null, 1, "production", null, 1, "production") &&
+                !LinkContext("A", 1, null, "A", 1, null), "Missing Apple-link owner/environment accepted.");
+            int linkStart = source.IndexOf("public static async Task<LinkResult> LinkAppleAsync()", StringComparison.Ordinal);
+            int linkEnd = source.IndexOf("public static Task<bool> SwitchToAppleAccountAsync()", linkStart, StringComparison.Ordinal);
+            string linkSource = source.Substring(linkStart, linkEnd - linkStart);
+            Check(linkSource.IndexOf("string owner = PlayerId;", StringComparison.Ordinal) <
+                linkSource.IndexOf("await RequestAppleIdTokenAsync()", StringComparison.Ordinal) &&
+                linkSource.Contains("long session = SessionRevision;") && linkSource.Contains("string environment = CloudBootstrap.EnvironmentName;"),
+                "Apple-link context captured after native token request.");
+            Check(linkSource.Contains("await AuthenticationService.Instance.LinkWithAppleAsync(idToken);\n                if (!current()) return LinkResult.Failed;") &&
+                linkSource.Contains("if (!current()) return LinkResult.Failed;\n                pendingAppleToken = idToken;"),
+                "Apple-link successful/conflict callbacks publish stale state.");
+            int publishStart = source.IndexOf("private static void PublishSession(string playerId)", StringComparison.Ordinal);
+            int publishEnd = source.IndexOf("[RuntimeInitializeOnLoadMethod", publishStart, StringComparison.Ordinal);
+            Check(source.Substring(publishStart, publishEnd - publishStart).Contains("pendingAppleToken = null;"),
+                "Session transition retained an Apple account-switch token.");
+
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-            bool dirty = scene.isDirty;
+bool dirty = scene.isDirty;
             var preview = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
             UnityEngine.SceneManagement.SceneManager.SetActiveScene(preview);
             try
@@ -219,8 +242,30 @@ namespace CityBlocks.EditorTests
                 Check(PlayerPrefs.HasKey(choiceKey) == hadChoice && PlayerPrefs.GetString(choiceKey, "") == choiceBefore,
                     "NOT NOW saved a Guest choice.");
                 Check((bool)typeof(UI.SignInPanel).GetField("recoveryDismissed", Flags).GetValue(ui), "Recovery dismissal was not retained for menu visit.");
+
+                var settingsHost = new GameObject("Settings callback fixture"); settingsHost.SetActive(false);
+                var settings = settingsHost.AddComponent<global::UI.AccountSettingsPanel>();
+                var settingsType = settings.GetType(); int switches = 0;
+                settingsType.GetField("busy", Flags).SetValue(settings, true);
+                settingsType.GetField("pendingSwitch", Flags).SetValue(settings, new Func<Task<bool>>(() =>
+                    { switches++; return Task.FromResult(true); }));
+                Call(settingsType, settings, "OnSessionChanged", "B");
+                Check(settingsType.GetField("pendingSwitch", Flags).GetValue(settings) == null && switches == 0,
+                    "Closed/busy Settings retained or dispatched an old-session switch action.");
+                Check(!(bool)Call(settingsType, settings, "AccountActionContextMatches", "A", 1L, "production"),
+                    "Closed Settings accepted a stale Apple-link result.");
+                string settingsSource = File.ReadAllText("Assets/Scripts/UI/AccountSettingsPanel.cs");
+                int appleStart = settingsSource.IndexOf("private async void OnAppleClicked()", StringComparison.Ordinal);
+                int appleEnd = settingsSource.IndexOf("private void OnGameCenterClicked()", appleStart, StringComparison.Ordinal);
+                string appleSource = settingsSource.Substring(appleStart, appleEnd - appleStart);
+                Check(appleSource.IndexOf("string owner = AccountService.PlayerId;", StringComparison.Ordinal) <
+                    appleSource.IndexOf("await AccountService.LinkAppleAsync()", StringComparison.Ordinal) &&
+                    appleSource.IndexOf("if (!AccountActionContextMatches(owner, session, environment))", StringComparison.Ordinal) <
+                    appleSource.IndexOf("switch (result)", StringComparison.Ordinal), "Settings publishes link/switch result without initiating-session checks.");
+                Check(settingsSource.Contains("if (!AccountActionContextMatches(switchOwner, switchSession, switchEnvironment)) { HideConfirm(); return; }"),
+                    "Settings switch confirmation lacks exact initiating-context guard.");
             }
-            finally
+finally
             {
                 UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
                 EditorSceneManager.CloseScene(preview, true);

@@ -106,8 +106,32 @@ namespace CityBlocks.EditorTests
                 var journal = JsonUtility.FromJson(json, journalType);
                 Recovery.GetField("journal", Flags).SetValue(null, journal);
                 var entries = (IList)Get(journal, "entries"); var proof = entries[0];
+                for (int mask = 0; mask < 16; mask++)
+                {
+                    bool editor = (mask & 1) != 0, ios = (mask & 2) != 0, development = (mask & 4) != 0,
+                        production = (mask & 8) != 0;
+                    bool allowed = (bool)Call(null, "ReleaseRestoreContextAllowed", editor,
+                        ios ? RuntimePlatform.IPhonePlayer : RuntimePlatform.Android, development,
+                        production ? "production" : "development");
+                    Check(allowed == (!editor && ios && !development && production), "Release Restore context gate mismatch: " + mask);
+                }
+                bool Routing(string environment, string profile, string project, string[] audiences) =>
+                    (bool)Recovery.GetMethod("ReleaseRestoreRoutingMatches", Flags).Invoke(null, new object[] { environment, profile, project, audiences });
+                const string projectId = "59df1639-a463-491f-8463-f5c8050ff1a0";
+                const string productionAudience = "envId:1d180f4b-47aa-4b56-b5ce-92ac83466f57";
+                Check(Routing("production", "production", projectId, new[] { "other-audience", productionAudience }), "Exact release routing rejected.");
+                Check(!Routing("development", "production", projectId, new[] { productionAudience }) &&
+                    !Routing("production", "development", projectId, new[] { productionAudience }) &&
+                    !Routing("production", "production", "other-project", new[] { productionAudience }), "Foreign desired/profile/project routing accepted.");
+                Check(!Routing("production", "production", projectId, null) &&
+                    !Routing("production", "production", projectId, new string[0]) &&
+                    !Routing("production", "production", projectId, new[] { "envId:other" }) &&
+                    !Routing("production", "production", projectId, new[] { productionAudience, "envId:other" }) &&
+                    !Routing("production", "production", projectId, new[] { productionAudience, productionAudience }), "Missing/foreign/ambiguous production audience accepted.");
+                Check(!(bool)Recovery.GetMethod("ReleaseRestoreSessionMatches", Flags).Invoke(null,
+                    new object[] { "fixture-owner", 1L, "production" }), "Editor authorized a native release Restore session.");
                 Check(ReferenceEquals(Eligible(), proof), "Existing reconciled/confirmed validated No Ads proof rejected.");
-                Check(Eligible("other-owner") == null && Eligible("fixture-owner", "production") == null, "Other owner/environment authorized.");
+Check(Eligible("other-owner") == null && Eligible("fixture-owner", "production") == null, "Other owner/environment authorized.");
                 foreach (string flag in new[] { "validated", "redemptionStarted" })
                 { Set(proof, flag, false); Check(Eligible() == null, "Missing " + flag + " proof authorized."); Set(proof, flag, true); }
                 Set(proof, "confirmed", false); Check(Eligible() != null, "Validated interrupted confirmation cannot recover."); Set(proof, "confirmed", true);
@@ -206,8 +230,19 @@ namespace CityBlocks.EditorTests
                 Set(provider, "validatedRestoreProof", null);
                 Recovery.GetField("journal", Flags).SetValue(null, journal);
                 Check(!(bool)Call(provider, "CurrentRestoreOrderMatches", confirmed), "History arriving during recovery did not invalidate cloud-only matching.");
+                Set(provider, "validatedRestoreRelease", true);
+                Check((bool)Call(provider, "CurrentRestoreOrderMatches", confirmed), "Release existing-cloud recovery incorrectly used development history as its authority.");
+                Check(!(bool)Call(provider, "CurrentRestoreOrderMatches", pending), "Release recovery accepted an unproven pending order.");
+                Set(provider, "validatedRestoreProof", proof);
+                Check(!(bool)Call(provider, "CurrentRestoreOrderMatches", confirmed), "Release recovery adopted development saved proof.");
+                Set(provider, "validatedRestoreProof", null);
+                object[] confirmationArgs = { true, false, true, false };
+                Check(!(bool)Call(null, "TryBeginRestoreConfirmation", confirmationArgs) && !(bool)confirmationArgs[3],
+                    "Cloud-only release recovery started pending confirmation.");
+                Check(!(bool)Provider.GetProperty("CanStartValidatedRestore", Flags).GetValue(provider), "Editor release flag bypassed native context checks.");
+                Set(provider, "validatedRestoreRelease", false);
                 Set(provider, "validatedRestoreCloudOnly", false);
-                var rejected = (Task)Call(provider, "RestoreValidatedNoAdsAsync", true);
+var rejected = (Task)Call(provider, "RestoreValidatedNoAdsAsync", true);
                 Check(rejected.IsCompleted && !(bool)Get(provider, "validatedRestoreSelected") && Get(provider, "controller") == null, "Editor started native restore.");
                 Check(((Task)Call(provider, "RestoreValidatedNoAdsAsync", false)).IsCompleted, "Unacknowledged restore started.");
                 Set(provider, "validatedRestoreSelected", true); Set(provider, "validatedRestoreAttempted", true);

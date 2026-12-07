@@ -26,17 +26,28 @@ namespace Gameplay
         private TaskCompletionSource<UnityEngine.Purchasing.Order> validatedRestoreOrders;
         private TaskCompletionSource<bool> validatedRestoreConfirmation;
 
+        private bool validatedRestoreRelease;
+        internal static bool ReleaseRestoreContextAllowed(bool editor, RuntimePlatform platform, bool development, string environment) =>
+            !editor && platform == RuntimePlatform.IPhonePlayer && !development && environment == "production";
+
+        private bool ReleaseRestoreSessionReady(string owner, long session, long revision) => !storePriceSelected && !destroyed &&
+            revision == storeRevision && ReleaseRestoreContextAllowed(Application.isEditor, Application.platform,
+                Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+            CloudServices.ApplePurchaseRecovery.ReleaseRestoreSessionMatches(owner, session, CloudServices.CloudBootstrap.EnvironmentName);
+
         internal bool ValidatedRestoreSelected => validatedRestoreSelected;
         internal bool CanStartValidatedRestore => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionSelected &&
             !nativePreflight && !sandboxNoAds && controller == null && offersById.Count == 0 && !purchaseBusy && !fetchBusy &&
             !restoreBusy && !receiptRefreshBusy && processing.Count == 0 && !destroyed && CloudServices.ConnectivityService.IsOnline &&
-            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
-            NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
+            ((PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
+                NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision)) ||
+                ReleaseRestoreSessionReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision));
 
         private bool ValidatedRestoreReady() => validatedRestoreSelected && !validatedRestoreInvalidated && !destroyed &&
             CloudServices.ConnectivityService.IsOnline && validatedRestoreEnvironment == CloudServices.CloudBootstrap.EnvironmentName &&
-            PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, validatedRestoreEnvironment) &&
-            NativeReady(validatedRestoreOwner, validatedRestoreSession, validatedRestoreRevision);
+            (validatedRestoreRelease ? ReleaseRestoreSessionReady(validatedRestoreOwner, validatedRestoreSession, validatedRestoreRevision) :
+                PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, validatedRestoreEnvironment) &&
+                NativeReady(validatedRestoreOwner, validatedRestoreSession, validatedRestoreRevision));
 
         private bool validatedRestorePresentResult;
 
@@ -108,8 +119,9 @@ namespace Gameplay
             !hasLocalProof && !hasRetainedHistory && nativeConfirmed;
 
         private bool CurrentRestoreOrderMatches(UnityEngine.Purchasing.Order order) => validatedRestoreCloudOnly
-            ? CloudOwnedRecoveryEligible(validatedRestoreProof != null, CloudServices.ApplePurchaseRecovery.HasRetainedNoAdsHistory(),
-                order is UnityEngine.Purchasing.ConfirmedOrder) && CloudOwnedConfirmedOrderMatches(order)
+            ? (validatedRestoreRelease ? validatedRestoreProof == null && order is UnityEngine.Purchasing.ConfirmedOrder :
+                CloudOwnedRecoveryEligible(validatedRestoreProof != null, CloudServices.ApplePurchaseRecovery.HasRetainedNoAdsHistory(),
+                    order is UnityEngine.Purchasing.ConfirmedOrder)) && CloudOwnedConfirmedOrderMatches(order)
             : ReferenceEquals(validatedRestoreProof, CloudServices.ApplePurchaseRecovery.ValidatedNoAdsRestoreProof(validatedRestoreOwner, validatedRestoreEnvironment)) &&
                 ValidatedRestoreOrderMatches(order, validatedRestoreProof);
 
@@ -152,23 +164,26 @@ namespace Gameplay
         internal async Task RestoreValidatedNoAdsAsync(bool acknowledged)
         {
             if (!acknowledged || !CanStartValidatedRestore)
-            { Report("Restore requires explicit acknowledgement, online original-account development routing, and no selected test mode. Nothing started."); return; }
+            { Report("Restore requires explicit acknowledgement, an online verified account/environment, and no selected native mode. Nothing started."); return; }
             // This launch can never be converted into checkout, reconciliation, preflight or a second restore.
+            validatedRestoreRelease = ReleaseRestoreContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild,
+                CloudServices.CloudBootstrap.EnvironmentName);
             validatedRestoreSelected = true;
-            validatedRestoreBusy = true;
+validatedRestoreBusy = true;
             validatedRestoreOwner = CloudServices.AccountService.PlayerId;
             validatedRestoreEnvironment = CloudServices.CloudBootstrap.EnvironmentName;
             validatedRestoreSession = CloudServices.AccountService.SessionRevision;
             validatedRestoreRevision = storeRevision;
             try
             {
-                validatedRestoreProof = CloudServices.ApplePurchaseRecovery.ValidatedNoAdsRestoreProof(validatedRestoreOwner, validatedRestoreEnvironment);
+                validatedRestoreProof = validatedRestoreRelease ? null :
+                    CloudServices.ApplePurchaseRecovery.ValidatedNoAdsRestoreProof(validatedRestoreOwner, validatedRestoreEnvironment);
                 if (validatedRestoreProof == null)
                 {
-                    if (CloudServices.ApplePurchaseRecovery.HasRetainedNoAdsHistory())
+                    if (!validatedRestoreRelease && CloudServices.ApplePurchaseRecovery.HasRetainedNoAdsHistory())
                     { AbortValidatedRestore("retained No Ads history lacks unique original-account proof; it will not be bypassed"); return; }
                     validatedRestoreCloudOnly = true;
-                    Report("No local No Ads history. Checking existing cloud ownership; this cannot grant or finish pending purchases.");
+Report("No local No Ads history. Checking existing cloud ownership; this cannot grant or finish pending purchases.");
                     var ownership = CloudServices.PlayerWallet.RefreshAfterPurchaseAsync(validatedRestoreOwner, validatedRestoreSession);
                     if (!await WaitValidatedRestoreStep(ownership) || !await ownership || !CloudServices.PlayerWallet.AdsRemoved)
                     { AbortValidatedRestore("fresh signed-in cloud account does not establish existing No Ads ownership"); return; }

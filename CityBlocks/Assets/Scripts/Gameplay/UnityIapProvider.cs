@@ -484,9 +484,10 @@ namespace Gameplay
                 string owner = CloudServices.AccountService.PlayerId;
                 long session = CloudServices.AccountService.SessionRevision;
                 if (validatedRestoreSelected && !ValidatedRestoreReady()) return;
-                if (!NativeReady(owner, session, storeRevision) || (nativePreflight && !PreflightReady())) return;
+                if (validatedRestoreSelected ? !ValidatedRestoreReady() : !NativeReady(owner, session, storeRevision)) return;
+                if (nativePreflight && !PreflightReady()) return;
                 controller = UnityEngine.Purchasing.UnityIAPServices.StoreController();
-                controller.OnStoreConnected += OnStoreConnected;
+controller.OnStoreConnected += OnStoreConnected;
                 controller.OnStoreDisconnected += OnStoreDisconnected;
                 controller.OnProductsFetched += OnProductsFetched;
                 controller.OnProductsFetchFailed += OnProductsFetchFailed;

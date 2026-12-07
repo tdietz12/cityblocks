@@ -72,6 +72,9 @@ namespace UI
         private bool statusRefreshBusy;
         private bool lastKnownOnline;
         private Func<System.Threading.Tasks.Task<bool>> pendingSwitch;
+        private string switchOwner;
+        private string switchEnvironment;
+        private long switchSession;
 
         private void Awake()
         {
@@ -146,9 +149,10 @@ namespace UI
 
         private void OnSessionChanged(string player)
         {
+            pendingSwitch = null;
             if (!open) return;
             if (!busy) { HideConfirm(); HideDeleteDialog(); }
-            Refresh();
+Refresh();
         }
 
         private async void OnRefreshStatusClicked()
@@ -346,13 +350,26 @@ namespace UI
             card.sizeDelta = new Vector2(card.sizeDelta.x, top + rows + bottomPadding);
         }
 
+        private bool AccountActionContextMatches(string owner, long session, string environment) => open &&
+            AccountDeletionService.CanMutate && CloudBootstrap.IsSignedIn &&
+            AccountService.LinkContextMatches(owner, session, environment, AccountService.PlayerId,
+                AccountService.SessionRevision, CloudBootstrap.EnvironmentName);
+
         private async void OnAppleClicked()
         {
             if (busy || statusRefreshBusy || !open || AccountService.AccountIdentityStatus != AccountService.IdentityReadState.Verified) return;
+            string owner = AccountService.PlayerId;
+            long session = AccountService.SessionRevision;
+            string environment = CloudBootstrap.EnvironmentName;
             SetBusy(true, "Signing in...");
             AccountService.LinkResult result = await AccountService.LinkAppleAsync();
-            SetBusy(false, "");
             if (this == null) return;
+            SetBusy(false, "");
+            if (!AccountActionContextMatches(owner, session, environment))
+            {
+                if (open) Refresh();
+                return;
+            }
 
             switch (result)
             {
@@ -380,6 +397,9 @@ namespace UI
 
         private void ShowConfirm(string question, Func<System.Threading.Tasks.Task<bool>> switchAction)
         {
+            switchOwner = AccountService.PlayerId;
+            switchSession = AccountService.SessionRevision;
+            switchEnvironment = CloudBootstrap.EnvironmentName;
             pendingSwitch = switchAction;
             bool recoverable = AccountService.IsAppleLinked || AccountService.IsGameCenterLinked;
             string warning = recoverable
@@ -399,6 +419,7 @@ namespace UI
         private async void OnConfirmSwitch()
         {
             if (busy || statusRefreshBusy || pendingSwitch == null || AccountService.AccountIdentityStatus != AccountService.IdentityReadState.Verified) return;
+            if (!AccountActionContextMatches(switchOwner, switchSession, switchEnvironment)) { HideConfirm(); return; }
             Func<System.Threading.Tasks.Task<bool>> action = pendingSwitch;
             pendingSwitch = null;
             if (confirmDialog != null) UIPanelAnimator.SetAnimatedActive(confirmDialog, false);

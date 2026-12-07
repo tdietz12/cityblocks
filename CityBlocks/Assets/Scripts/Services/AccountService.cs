@@ -122,8 +122,9 @@ namespace CloudServices
             appleLinked = false;
             gameCenterLinked = false;
             gameCenterConflict = false;
+            pendingAppleToken = null;
             if (!string.IsNullOrEmpty(playerId)) lastSessionOwner = playerId;
-            try { SessionChanged?.Invoke(playerId); }
+try { SessionChanged?.Invoke(playerId); }
             catch (Exception exception) { Debug.LogException(exception); }
         }
 
@@ -664,23 +665,34 @@ namespace CloudServices
         /// switches automatically; if the Apple ID already belongs to another player it returns AlreadyLinked and keeps
         /// the token so SwitchToAppleAccountAsync can be offered.
         /// </summary>
+        internal static bool LinkContextMatches(string owner, long session, string environment,
+            string currentOwner, long currentSession, string currentEnvironment) =>
+            !string.IsNullOrEmpty(owner) && !string.IsNullOrEmpty(environment) && owner == currentOwner &&
+            session == currentSession && environment == currentEnvironment;
+
         public static async Task<LinkResult> LinkAppleAsync()
         {
-            if (!AccountDeletionService.CanMutate) return LinkResult.Failed;
+            if (!AccountDeletionService.CanMutate || !CloudBootstrap.IsSignedIn) return LinkResult.Failed;
+            string owner = PlayerId;
+            long session = SessionRevision;
+            string environment = CloudBootstrap.EnvironmentName;
+            bool current() => AccountDeletionService.CanMutate && CloudBootstrap.IsSignedIn &&
+                LinkContextMatches(owner, session, environment, PlayerId, SessionRevision, CloudBootstrap.EnvironmentName);
             string idToken;
             try { idToken = await RequestAppleIdTokenAsync(); }
-            catch (TaskCanceledException) { return LinkResult.Cancelled; }
+            catch (TaskCanceledException) { return current() ? LinkResult.Cancelled : LinkResult.Failed; }
             catch (Exception exception)
             {
                 Debug.LogWarning("[AccountService] Sign in with Apple failed: " + exception.Message);
                 return LinkResult.Failed;
             }
+            if (!current()) return LinkResult.Failed;
             if (idToken == null) return LinkResult.Unsupported;
-            if (!AccountDeletionService.CanMutate || !CloudBootstrap.IsSignedIn) return LinkResult.Failed;
 
             try
             {
                 await AuthenticationService.Instance.LinkWithAppleAsync(idToken);
+                if (!current()) return LinkResult.Failed;
                 appleLinked = true;
                 pendingAppleToken = null;
                 SaveChoice(KindApple);
@@ -691,6 +703,7 @@ namespace CloudServices
             }
             catch (AuthenticationException exception) when (exception.ErrorCode == AuthenticationErrorCodes.AccountAlreadyLinked)
             {
+                if (!current()) return LinkResult.Failed;
                 pendingAppleToken = idToken;
                 return LinkResult.AlreadyLinked;
             }

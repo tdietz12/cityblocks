@@ -381,10 +381,33 @@ namespace CloudServices
             catch { return false; }
         }
 
+        // This guard is ONLY for the selected read-only release Restore lane, never redemption or confirmation.
+        internal static bool ReleaseRestoreRoutingMatches(string environment, string profile, string project, IEnumerable<string> audiences) =>
+            environment == "production" && profile == environment && project == ProjectId && audiences != null &&
+            audiences.Count(a => a != null && a.StartsWith("envId:", StringComparison.Ordinal)) == 1 &&
+            audiences.Contains("envId:1d180f4b-47aa-4b56-b5ce-92ac83466f57");
+
+        internal static bool ReleaseRestoreSessionMatches(string owner, long session, string environment)
+        {
+            if (Application.isEditor || Debug.isDebugBuild || Application.platform != RuntimePlatform.IPhonePlayer ||
+                Application.identifier != BundleId || Application.cloudProjectId != ProjectId ||
+                !ConnectivityService.IsOnline || !SessionMatches(owner, session, environment)) return false;
+            try
+            {
+                var auth = Unity.Services.Authentication.AuthenticationService.Instance;
+                string payload = auth.AccessToken.Split('.')[1].Replace('-', '+').Replace('_', '/');
+                payload = payload.PadRight((payload.Length + 3) / 4 * 4, '=');
+                var claims = Newtonsoft.Json.Linq.JObject.Parse(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+                var audiences = (claims["aud"] as Newtonsoft.Json.Linq.JArray)?.Select(a => (string)a).ToList();
+                return auth.IsAuthorized && ReleaseRestoreRoutingMatches(environment, auth.Profile, (string)claims["project_id"], audiences);
+            }
+            catch { return false; }
+        }
+
         internal static Entry Bind(string owner, string environment, string token, string transaction,
             string product, string economyId, int localCost, string currency, string trigger)
         {
-            if (string.IsNullOrEmpty(transaction) || string.IsNullOrEmpty(token) ||
+if (string.IsNullOrEmpty(transaction) || string.IsNullOrEmpty(token) ||
                 AccountToken(owner, environment, false) != token || localCost <= 0 || string.IsNullOrEmpty(currency)) return null;
             var data = Load();
             var entry = data.entries.SingleOrDefault(e => e.environment == environment && e.transaction == transaction);
