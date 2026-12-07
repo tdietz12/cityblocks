@@ -53,7 +53,8 @@ namespace CloudServices
         {
 #if ENABLE_UNITY_CONSENT
             var state = UnityEngine.UnityConsent.EndUserConsent.GetConsentState();
-            state.AnalyticsIntent = AnalyticsEnabled ? UnityEngine.UnityConsent.ConsentStatus.Granted : UnityEngine.UnityConsent.ConsentStatus.Denied;
+            state.AnalyticsIntent = AnalyticsEnabled && AccountDeletionService.CanMutate
+                ? UnityEngine.UnityConsent.ConsentStatus.Granted : UnityEngine.UnityConsent.ConsentStatus.Denied;
             UnityEngine.UnityConsent.EndUserConsent.SetConsentState(state);
 #endif
         }

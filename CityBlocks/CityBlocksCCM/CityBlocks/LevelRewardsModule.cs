@@ -35,14 +35,17 @@ namespace CityBlocks.CloudCode
             private readonly IGameApiClient api;
             private readonly IExecutionContext context;
             private readonly string playerId;
-            public Store(IGameApiClient api, IExecutionContext context)
+            private readonly bool readOnly;
+            public Store(IGameApiClient api, IExecutionContext context, bool readOnly = false)
             {
                 this.api = api;
                 this.context = context;
+                this.readOnly = readOnly;
                 playerId = context.PlayerId ?? throw new InvalidOperationException("A signed-in player is required.");
             }
             public async Task<JournalRead?> ReadAsync()
             {
+                if (!readOnly) await AccountLifecycleGuard.EnsureMutationAllowedAsync(api, context);
                 var response = await api.CloudSaveData.GetProtectedItemsAsync(context, context.ServiceToken,
                     context.ProjectId, playerId, new List<string> { Rules.WelcomeGrantedKey });
                 var item = response.Data.Results.FirstOrDefault(i => i.Key == Rules.WelcomeGrantedKey);
@@ -55,6 +58,7 @@ namespace CityBlocks.CloudCode
             }
             public async Task<string> WriteAsync(PowerUpJournal journal, string writeLock)
             {
+                if (readOnly) throw new InvalidOperationException("Read-only recovery cannot write a journal.");
                 var response = await api.CloudSaveData.SetProtectedItemAsync(context, context.ServiceToken,
                     context.ProjectId, playerId, new Unity.Services.CloudSave.Model.SetItemBody(
                         Rules.WelcomeGrantedKey, JsonSerializer.Serialize(journal), writeLock));
@@ -62,6 +66,7 @@ namespace CityBlocks.CloudCode
             }
             public async Task<long> IncrementAsync(string currencyId, long amount)
             {
+                if (readOnly) throw new InvalidOperationException("Read-only recovery cannot grant currency.");
                 var response = await api.EconomyCurrencies.IncrementPlayerCurrencyBalanceAsync(context, context.ServiceToken,
                     context.ProjectId, playerId, currencyId,
                     new Unity.Services.Economy.Model.CurrencyModifyBalanceRequest(currencyId, amount, null!));

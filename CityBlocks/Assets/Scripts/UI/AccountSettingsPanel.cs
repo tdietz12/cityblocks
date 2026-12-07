@@ -55,6 +55,7 @@ namespace UI
         [SerializeField] private TMP_Text deleteMessage;
         [SerializeField] private UnityEngine.UI.Button deleteConfirmButton;
         [SerializeField] private UnityEngine.UI.Button deleteCancelButton;
+        private TMP_Text deleteConfirmLabel;
         private string deleteOwner;
         private string deleteEnvironment;
         private long deleteSession;
@@ -94,7 +95,11 @@ namespace UI
             if (confirmButton != null) confirmButton.onClick.AddListener(OnConfirmSwitch);
             if (cancelButton != null) cancelButton.onClick.AddListener(HideConfirm);
             if (deleteAccountButton != null) deleteAccountButton.onClick.AddListener(OnDeleteAccountClicked);
-            if (deleteConfirmButton != null) deleteConfirmButton.onClick.AddListener(OnConfirmDelete);
+            if (deleteConfirmButton != null)
+            {
+                deleteConfirmLabel = deleteConfirmButton.GetComponentInChildren<TMP_Text>(true);
+                deleteConfirmButton.onClick.AddListener(OnConfirmDelete);
+            }
             if (deleteCancelButton != null) deleteCancelButton.onClick.AddListener(HideDeleteDialog);
             AccountDeletionService.Changed += OnDeletionChanged;
             if (deleteDialog != null) deleteDialog.SetActive(false);
@@ -428,15 +433,29 @@ namespace UI
             RefreshAnalyticsConsent();
         }
 
-        private void OnDeleteAccountClicked()
+        private void RefreshDeletePresentation()
         {
-            if (!open || busy || restoreBusy || statusRefreshBusy || deleteDialog == null) return;
-            HideConfirm();
             deleteOwner = AccountService.PlayerId;
             deleteEnvironment = CloudBootstrap.EnvironmentName;
             deleteSession = AccountService.SessionRevision;
             if (deleteMessage != null)
-                deleteMessage.text = "Delete your CityBlocks account?\n\nYour cloud progress, coins and power-ups will be removed. Apple purchases are not refunded or cancelled.\n\n" + AccountDeletionService.UnavailableMessage;
+            {
+                deleteMessage.text = AccountDeletionService.HasManualRequestReceipt || AccountDeletionService.HasUnconfirmedManualRequest
+                    ? AccountDeletionService.LocalReceiptMessage
+                    : AccountDeletionService.ConfirmationMessage;
+            }
+            if (deleteConfirmLabel != null)
+                deleteConfirmLabel.text = AccountDeletionService.AwaitingFreshStart ? "Start fresh" :
+                    AccountDeletionService.NeedsLocalClosure ? "Finish reset" :
+                    AccountDeletionService.HasManualRequestReceipt ? "View request" :
+                    AccountDeletionService.HasUnconfirmedManualRequest ? "Retry request" : "Request deletion";
+        }
+
+        private void OnDeleteAccountClicked()
+        {
+            if (!open || busy || restoreBusy || statusRefreshBusy || deleteDialog == null) return;
+            HideConfirm();
+            RefreshDeletePresentation();
             UIPanelAnimator.SetAnimatedActive(deleteDialog, true);
         }
 
@@ -458,17 +477,38 @@ namespace UI
                 if (deleteMessage != null) deleteMessage.text = AccountDeletionService.UnavailableMessage;
                 return;
             }
+            if (AccountDeletionService.AwaitingFreshStart)
+            {
+                SetBusy(true, "Starting a fresh guest game...");
+                string fresh = await AccountDeletionService.StartFreshAsync();
+                if (this == null) return;
+                SetBusy(false, fresh);
+                HideDeleteDialog();
+                Refresh();
+                return;
+            }
             if (deleteOwner != AccountService.PlayerId || deleteSession != AccountService.SessionRevision ||
-                deleteEnvironment != CloudBootstrap.EnvironmentName || !ConnectivityService.IsOnline || !CloudBootstrap.IsSignedIn)
-            { SetFeedback("Account or connection changed. No deletion was started."); return; }
-            SetBusy(true, "Requesting account deletion...");
-            string result = await AccountDeletionService.ConfirmAsync();
+                deleteEnvironment != CloudBootstrap.EnvironmentName ||
+                !AccountDeletionService.HasManualRequestReceipt &&
+                    (!ConnectivityService.IsOnline || !CloudBootstrap.IsSignedIn && !AccountDeletionService.HasUnconfirmedManualRequest))
+            { SetFeedback("Account or connection changed. No new request or device reset was started."); return; }
+            SetBusy(true, AccountDeletionService.NeedsLocalClosure ? "Clearing this account from the device..." :
+                AccountDeletionService.HasManualRequestReceipt ? "Reading deletion request..." : "Requesting account deletion...");
+            string result = AccountDeletionService.HasManualRequestReceipt
+                ? await AccountDeletionService.CheckStatusAsync()
+                : await AccountDeletionService.ConfirmAsync();
             if (this == null) return;
             SetBusy(false, result);
+            RefreshDeletePresentation();
             Refresh();
         }
 
-        private void OnDeletionChanged() { if (open) Refresh(); }
+        private void OnDeletionChanged()
+        {
+            if (!open) return;
+            Refresh();
+            if (!busy && deleteDialog != null && deleteDialog.activeSelf) RefreshDeletePresentation();
+        }
 
         private void SetFeedback(string message)
         {

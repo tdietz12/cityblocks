@@ -217,6 +217,24 @@ namespace CloudServices
             if (!AccountDeletionService.CanMutate) throw new InvalidOperationException("Account deletion is pending; retained credentials were not changed.");
             int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Startup, AccountConnectionDiagnostics.Stage.WaitForGameCenter);
             ObserveAuthentication();
+            if (AccountDeletionService.FreshStartWasRequested ||
+                AccountDeletionService.HasClosedReceiptHistory && !AuthenticationService.Instance.SessionTokenExists)
+            {
+                bool restoring = AuthenticationService.Instance.SessionTokenExists;
+                await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                if (AccountDeletionService.WasOwnerLocallyClosed(AuthenticationService.Instance.PlayerId, CloudBootstrap.EnvironmentName))
+                {
+                    AuthenticationService.Instance.SignOut(true);
+                    throw new InvalidOperationException("Closed account credentials were refused; no old progress was restored.");
+                }
+                SaveChoice(KindGuest);
+                SetKind(KindGuest);
+                identityVerified = true;
+                identityVerificationPending = false;
+                AccountDeletionService.FinishFreshStart(AuthenticationService.Instance.PlayerId);
+                LogSignedIn(KindGuest, !restoring);
+                return;
+            }
             StartGameCenter(diagnosticAttempt);
 
             if (AuthenticationService.Instance.SessionTokenExists)
@@ -224,6 +242,11 @@ namespace CloudServices
                 AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.CachedSessionRestore, AccountConnectionDiagnostics.Outcome.Started);
                 // Restores the same player silently, whatever accounts are linked to it.
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                if (AccountDeletionService.WasOwnerLocallyClosed(AuthenticationService.Instance.PlayerId, CloudBootstrap.EnvironmentName))
+                {
+                    AuthenticationService.Instance.SignOut(true);
+                    throw new InvalidOperationException("This account was closed on the device; its saved progress will not be restored.");
+                }
                 AccountConnectionDiagnostics.Record(AccountConnectionDiagnostics.Lane.Startup, diagnosticAttempt, AccountConnectionDiagnostics.Stage.CachedSessionRestored, AccountConnectionDiagnostics.Outcome.Succeeded);
                 LogSignedIn("session", false);
                 _ = RefreshKindAndLinkGameCenterAsync();
@@ -708,6 +731,11 @@ namespace CloudServices
             {
                 AuthenticationService.Instance.SignOut(true);
                 await signIn();
+                if (AccountDeletionService.WasOwnerLocallyClosed(AuthenticationService.Instance.PlayerId, CloudBootstrap.EnvironmentName))
+                {
+                    AuthenticationService.Instance.SignOut(true);
+                    throw new InvalidOperationException("This account has a deletion request and cannot be restored on this device.");
+                }
                 pendingAppleToken = null;
                 if (kind == KindGameCenter) { gameCenterConflict = false; gameCenterLinked = true; }
                 if (kind == KindApple) appleLinked = true;
@@ -725,6 +753,27 @@ namespace CloudServices
                 if (!CloudBootstrap.IsSignedIn) await CloudBootstrap.EnsureSignedInAsync();
                 return false;
             }
+        }
+
+        internal static bool SignOutForManualLocalClosure(AccountDeletionCheckpoint checkpoint)
+        {
+            if (checkpoint == null || !checkpoint.IsValid || !checkpoint.localDeviceOwned ||
+                checkpoint.stage != AccountDeletionStage.ManualLocalClosing || checkpoint.environment != CloudBootstrap.EnvironmentName) return false;
+            var auth = AuthenticationService.Instance;
+            if (auth.Profile != checkpoint.environment || !string.IsNullOrEmpty(auth.PlayerId) && auth.PlayerId != checkpoint.owner ||
+                string.IsNullOrEmpty(auth.PlayerId) && auth.SessionTokenExists) return false;
+            ObserveAuthentication();
+            auth.SignOut(true);
+            cachedKind = null;
+            pendingAppleToken = null;
+            appleLinked = false; gameCenterLinked = false; gameCenterConflict = false;
+            identityVerified = false; identityVerificationPending = false;
+            identityReadState = IdentityReadState.NotChecked;
+            identityReadOwner = null; identityReadEnvironment = null;
+            lastSessionOwner = null;
+            KindChanged?.Invoke(KindSignedOut);
+            IdentityReadChanged?.Invoke();
+            return !auth.IsSignedIn && !auth.SessionTokenExists && string.IsNullOrEmpty(auth.PlayerId);
         }
 
         /// <summary>Keeps the current anonymous player and remembers the choice so the panel never shows again.</summary>

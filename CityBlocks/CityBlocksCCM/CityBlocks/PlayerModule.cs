@@ -37,7 +37,7 @@ namespace CityBlocks.CloudCode
         public Task<CoinContinueResult> GetContinueStatus(IExecutionContext context, string attemptId, int continueIndex)
         {
             if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
-            return CoinContinue.StatusAsync(new PowerUpModule.Store(gameApiClient, context), attemptId, continueIndex);
+            return CoinContinue.StatusAsync(new PowerUpModule.Store(gameApiClient, context, readOnly: true), attemptId, continueIndex);
         }
 
         /// <summary>Current server time in UTC, ISO 8601 round-trip format(e.g. 2026-01-31T09:15:00.0000000Z).</summary>
@@ -52,6 +52,57 @@ namespace CityBlocks.CloudCode
         [CloudCodeFunction("Bootstrap")]
         public async Task<BootstrapResult> Bootstrap(IExecutionContext context, Dictionary<string, int>? legacyPowerUps = null)
         {
+            if (!RetainedAccountLifecycle.LiveEnabled)
+                return await BootstrapJournalAsync(context, legacyPowerUps, true, "");
+            var lifecycle = new PrivateLifecycleStore(gameApiClient, context);
+            string operationId = Guid.NewGuid().ToString("N");
+            var result = await RetainedAccountLifecycle.BootstrapAsync(lifecycle, lifecycle.Owner, operationId,
+                initialized => BootstrapJournalAsync(context, legacyPowerUps, !initialized, operationId));
+            if (result.Status != "applied" || result.Value == null)
+                throw new InvalidOperationException("Bootstrap lifecycle is unavailable or pending; no automatic grant retry.");
+            return result.Value;
+        }
+
+        [CloudCodeFunction("GetRetainedBootstrapStatus")]
+        public async Task<string> GetRetainedBootstrapStatus(IExecutionContext context)
+        {
+            if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
+            if (!RetainedAccountLifecycle.LiveEnabled) return "unavailable";
+            var lifecycle = new PrivateLifecycleStore(gameApiClient, context);
+            var read = await lifecycle.ReadAsync();
+            if (!RetainedAccountLifecycle.Matches(read, lifecycle.Owner)) return "not_initialized";
+            if (read!.Record.State != AccountLifecycleState.Active) return "deletion_pending";
+            if (!string.IsNullOrEmpty(read.Record.BootstrapPendingOperationId)) return "pending";
+            return read.Record.BootstrapInitialized ? "initialized" : "not_initialized";
+        }
+
+        private async Task<BootstrapResult> BootstrapJournalAsync(IExecutionContext context,
+            Dictionary<string, int>? legacyPowerUps, bool allowInitialization, string bootstrapOperationId)
+        {
+            var store = new PowerUpModule.Store(gameApiClient, context, bootstrapOperationId);
+            var read = await store.ReadAsync();
+            if (read == null)
+            {
+                if (!allowInitialization) throw new InvalidOperationException("Initialized player marker is missing; no grants or recreation.");
+                return await BootstrapCoreAsync(context, legacyPowerUps, true);
+            }
+            if (!string.IsNullOrEmpty(read.Journal.DeletionOperationId))
+                throw new InvalidOperationException("Account deletion is pending.");
+            var migration = await gameApiClient.CloudSaveData.GetProtectedItemsAsync(context, context.ServiceToken,
+                context.ProjectId, context.PlayerId!, new List<string> { Rules.LegacyMigratedKey });
+            if (legacyPowerUps == null || migration.Data.Results.Any(item => item.Key == Rules.LegacyMigratedKey))
+                return await BootstrapCoreAsync(context, null, false);
+            string payload = System.Text.Json.JsonSerializer.Serialize(new SortedDictionary<string, int>(legacyPowerUps));
+            var result = await AccountMutationFence.ExecuteAsync(store, Guid.NewGuid().ToString("N"), "bootstrap_migration",
+                AccountMutationFence.Hash(payload), () => BootstrapCoreAsync(context, legacyPowerUps, false));
+            if (result.Status != "applied" || result.Value == null)
+                throw new InvalidOperationException("Bootstrap migration is pending; no automatic grant retry.");
+            return result.Value;
+        }
+
+        private async Task<BootstrapResult> BootstrapCoreAsync(IExecutionContext context,
+            Dictionary<string, int>? legacyPowerUps, bool allowInitialization)
+        {
             string token = context.ServiceToken;
             string projectId = context.ProjectId;
             string playerId = context.PlayerId ?? throw new InvalidOperationException("Bootstrap needs a signed-in player.");
@@ -60,6 +111,8 @@ namespace CityBlocks.CloudCode
             var flags = await gameApiClient.CloudSaveData.GetProtectedItemsAsync(context, token, projectId, playerId,
                 new List<string> { Rules.WelcomeGrantedKey, Rules.LegacyMigratedKey });
             var done = new HashSet<string>(flags.Data.Results.Select(item => item.Key));
+            if (!allowInitialization && !done.Contains(Rules.WelcomeGrantedKey))
+                throw new InvalidOperationException("Initialized account marker disappeared; bootstrap grants refused.");
 
             if (!done.Contains(Rules.WelcomeGrantedKey))
             {

@@ -56,6 +56,13 @@ namespace Gameplay
             }
         }
 
+        internal static void InvalidateAfterLocalClosure()
+        {
+            cachedHighestUnlockedLevel = 1;
+            try { Saved?.Invoke(); }
+            catch (Exception exception) { Debug.LogException(exception); }
+        }
+
         public static void Save(LevelProgressData data) => TrySave(data);
 
         public static bool TrySave(LevelProgressData data)

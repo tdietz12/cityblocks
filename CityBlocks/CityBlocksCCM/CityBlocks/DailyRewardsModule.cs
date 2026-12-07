@@ -19,7 +19,7 @@ namespace CityBlocks.CloudCode
         [CloudCodeFunction("GetDailyRewardStatus")]
         public async Task<DailyRewardResult> GetDailyRewardStatus(IExecutionContext context)
         {
-            var read = await new LevelRewardsModule.Store(api, context).ReadAsync();
+            var read = await new LevelRewardsModule.Store(api, context, readOnly: true).ReadAsync();
             return DailyRewardClaim.Preview(read?.Journal, RewardCatalog.Deployed, DateTimeOffset.UtcNow);
         }
 

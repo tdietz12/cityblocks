@@ -36,7 +36,11 @@ namespace CloudServices
             try
             {
                 EnsureOwner(isOwner);
-                var result = await SynchronizeCoreAsync(snapshot, ReadAsync, TrySaveAsync, isOwner);
+                var result = ServerMutationPreparation.ProgressWritesEnabled
+                    ? await ServerMutationPreparation.SynchronizeProgressAsync(playerId, snapshot, CloudBootstrap.EnvironmentName,
+                        () => AccountDeletionService.CanMutate && isOwner())
+                    : await SynchronizeCoreAsync(snapshot, ReadAsync, TrySaveAsync, isOwner);
+                EnsureOwner(isOwner);
                 ConnectivityService.ReportCloudResult(true, "progress");
                 return result;
             }

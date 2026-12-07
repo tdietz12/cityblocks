@@ -82,9 +82,39 @@ namespace CloudServices
             return signInTask;
         }
 
+        internal static async Task<bool> RestoreOriginalRequestSessionAsync(AccountDeletionCheckpoint checkpoint)
+        {
+            if (!AccountDeletionService.LiveEnabled || checkpoint == null || !checkpoint.IsValid ||
+                checkpoint.stage != AccountDeletionStage.ManualRequestSubmitting) return false;
+            if (!await PrepareServicesForLocalClosureAsync()) return false;
+            var auth = AuthenticationService.Instance;
+            if (auth.IsSignedIn) return auth.Profile == checkpoint.environment && auth.PlayerId == checkpoint.owner;
+            if (!AccountDeletionService.CanRestoreOriginalRequestSession(checkpoint, auth.Profile, auth.PlayerId, auth.SessionTokenExists)) return false;
+            // Authentication 3.7.4's existing-token branch uses SignInWithSessionTokenAsync; it does not fall back to creating an anonymous player.
+            await auth.SignInAnonymouslyAsync();
+            return auth.IsSignedIn && auth.Profile == checkpoint.environment && auth.PlayerId == checkpoint.owner;
+        }
+
+        internal static async Task<bool> PrepareServicesForLocalClosureAsync()
+        {
+            string environment = EnvironmentName;
+            AnalyticsSink.ApplyInitialConsent(); // The closure hold denies collection without changing the saved choice.
+            if (UnityServices.State == ServicesInitializationState.Uninitialized)
+            {
+                var options = new Unity.Services.Core.InitializationOptions().SetEnvironmentName(environment).SetProfile(environment);
+                await UnityServices.InitializeAsync(options);
+            }
+            else if (UnityServices.State == ServicesInitializationState.Initializing)
+                while (UnityServices.State == ServicesInitializationState.Initializing) await Task.Yield();
+            if (UnityServices.State != ServicesInitializationState.Initialized || AuthenticationService.Instance.Profile != environment) return false;
+            SubscribeAuthEvents();
+            AccountService.ObserveAuthentication();
+            return true; // Deliberately no EnsureSignedInAsync / anonymous/provider sign-in.
+        }
+
         private static async Task<bool> InitializeAndSignInAsync()
         {
-            int diagnosticAttempt = AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Bootstrap, AccountConnectionDiagnostics.Stage.InitializeServices);
+            int diagnosticAttempt= AccountConnectionDiagnostics.Begin(AccountConnectionDiagnostics.Lane.Bootstrap, AccountConnectionDiagnostics.Stage.InitializeServices);
             try
             {
                 AnalyticsSink.ApplyInitialConsent();

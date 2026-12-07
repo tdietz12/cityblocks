@@ -149,6 +149,7 @@ namespace CloudServices
         {
             get
             {
+                if (!CloudBootstrap.IsSignedIn && AccountDeletionService.HasManualRequestReceipt) return false;
                 EnsureNoAdsCacheLoaded();
                 bool applies = NoAdsApplies(noAdsCache, AccountService.PlayerId, CloudBootstrap.EnvironmentName);
                 if (NoAdsDiagnostics.Enabled)
@@ -260,7 +261,39 @@ namespace CloudServices
             RaiseChanged();
         }
 
-        private static string CurrentPlayerId => AccountService.PlayerId ?? (current != null ? current.playerId : null);
+        internal static bool ForgetAfterLocalClosure(string owner, string environment)
+        {
+            if (CloudBootstrap.IsSignedIn || environment != CloudBootstrap.EnvironmentName) return false;
+            revision++;
+            refreshTask = null; // Old results are rejected by revision/session checks; new guest refresh need not await them.
+            current = null; // No owner is active after sign-out; persisted foreign/unscoped caches are not erased.
+            cacheLoaded = true;
+            if (noAdsCache != null && noAdsCache.playerId == owner && noAdsCache.environment == environment)
+            {
+                noAdsCache = null;
+                noAdsEnvironment = null;
+            }
+            RaiseChanged();
+            return true;
+        }
+
+        private static string CurrentPlayerId
+        {
+            get
+            {
+                string signedIn = AccountService.PlayerId;
+                if (string.IsNullOrEmpty(signedIn) && AccountDeletionService.HasManualRequestReceipt) return null;
+                string owner = signedIn ?? (current != null ? current.playerId : null);
+                if (string.IsNullOrEmpty(signedIn) && AccountDeletionService.HasClosedReceiptHistory)
+                {
+                    if (Unity.Services.Core.UnityServices.State != Unity.Services.Core.ServicesInitializationState.Initialized) return null;
+                    var auth = Unity.Services.Authentication.AuthenticationService.Instance;
+                    if (auth.Profile != CloudBootstrap.EnvironmentName) return null;
+                    owner = auth.PlayerId; // Cached identity, not a sign-in request or a wallet-driven fallback owner.
+                }
+                return AccountDeletionService.WasOwnerLocallyClosed(owner, CloudBootstrap.EnvironmentName) ? null : owner;
+            }
+        }
 
         private static void EnsureCacheLoaded()
         {

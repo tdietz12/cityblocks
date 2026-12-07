@@ -17,6 +17,7 @@ namespace CloudServices
         private ProgressOwnerJournal journal;
         private long generation;
         private string owner;
+        private string localClosureOwner;
         private bool dirty;
         private bool downloadNeeded = true;
         private bool sending;
@@ -89,7 +90,7 @@ namespace CloudServices
 
         private void CheckpointOwner()
         {
-            if (journal == null || string.IsNullOrEmpty(owner)) return;
+            if (localClosureOwner != null || journal == null || string.IsNullOrEmpty(owner)) return;
             journal.Record(owner, CaptureLocal(), dirty || downloadNeeded);
             PersistJournal();
         }
@@ -98,6 +99,7 @@ namespace CloudServices
         {
             if (stopping || journal == null) return;
             generation++;
+            if (localClosureOwner != null) return; // Expected sign-out must not re-adopt or re-save the closing owner's progress.
             CheckpointOwner(); // Still attributed to the old owner even after SDK sign-out.
             if (!string.IsNullOrEmpty(playerId))
             {
@@ -224,6 +226,35 @@ namespace CloudServices
                     dueAt = generation != requestGeneration || AccountService.SessionRevision != sessionRevision ? 0f :
                         Time.realtimeSinceStartup + (success ? DebounceSeconds : RetrySeconds);
             }
+        }
+
+        internal static bool HoldForLocalClosure(string closingOwner)
+        {
+            if (instance == null) return true;
+            if (!string.IsNullOrEmpty(instance.owner) && instance.owner != closingOwner) return false;
+            instance.localClosureOwner = closingOwner;
+            instance.generation++; // Reject every previously started download/upload result.
+            return true;
+        }
+
+        internal static bool ResetAfterLocalClosure(string closingOwner)
+        {
+            if (instance == null) return true;
+            if (CloudBootstrap.IsSignedIn || instance.localClosureOwner != closingOwner) return false;
+            var cleared = instance.CaptureLocal();
+            var restored = ProgressOwnerJournal.Restore(
+                PlayerPrefs.GetString(JournalKeyPrefix + CloudBootstrap.EnvironmentName, ""),
+                PlayerPrefs.GetString(OwnerKeyPrefix + CloudBootstrap.EnvironmentName, ""), cleared);
+            if (!string.IsNullOrEmpty(restored.activeOwner)) return false;
+            instance.journal = restored;
+            instance.owner = null;
+            instance.snapshot = cleared;
+            instance.dirty = false;
+            instance.downloadNeeded = false;
+            instance.localClosureOwner = null;
+            instance.generation++;
+            LastSyncUtc = null;
+            return true;
         }
 
         private static void ApplyLevels(Gameplay.LevelProgressData levels, CloudProgressData cloud)

@@ -35,6 +35,7 @@ namespace CloudServices
             public string currency;
             public string trigger;
             public bool redemptionStarted;
+            public string serverOperationId;
             public bool validated;
             public bool confirmed;
             public bool analyticsRecorded;
@@ -184,6 +185,8 @@ namespace CloudServices
                 !NativeSessionMatches(entry.owner, session, entry.environment) || !storeSessionMatches() ||
                 EligibleNoAdsReconciliation(entry.owner, entry.environment) != entry || nativeToken != entry.accountToken ||
                 !RefreshedReceiptMatches(receipt, entry)) return false;
+            // Never route an uncertain server operation back through the legacy direct-grant path.
+            if (!string.IsNullOrEmpty(entry.serverOperationId) || ServerMutationPreparation.PurchaseWritesEnabled) return false;
             string key = entry.environment + ":" + entry.transaction;
             if (!InFlight.Add(key)) return false;
             try
@@ -478,6 +481,22 @@ namespace CloudServices
                 { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
                 if (ExactBundleDefinitionMismatch(entry, expected))
                 { RecordDiagnostic(entry, "configuration_mismatch"); return false; }
+                if (ServerMutationPreparation.PurchaseWritesEnabled)
+                {
+                    entry.serverOperationId = Guid.NewGuid().ToString("N");
+                    entry.redemptionStarted = true;
+                    RecordDiagnostic(entry, "server_redemption_submitted");
+                    var server = await ServerMutationPreparation.SubmitPurchaseAsync(entry, receipt);
+                    var proof = server?.Value;
+                    if (server?.Status != "applied" || proof == null || !proof.Verified ||
+                        proof.TransactionId != entry.transaction || proof.ProductId != entry.product ||
+                        !RewardsMatch(expected, proof.Rewards))
+                    { RecordDiagnostic(entry, "server_outcome_pending"); return false; }
+                    entry.rewards = proof.Rewards;
+                    entry.validated = true;
+                    RecordDiagnostic(entry, "server_validated");
+                    return NativeSessionMatches(entry.owner, session, entry.environment) && storeSessionMatches();
+                }
                 entry.redemptionStarted = true;
                 RecordDiagnostic(entry, "redemption_submitted"); // Saved BEFORE the request; never clear on error or retry blindly.
                 var result = await Unity.Services.Economy.EconomyService.Instance.Purchases.RedeemAppleAppStorePurchaseAsync(
