@@ -50,30 +50,17 @@ namespace CityBlocks.CloudCode
         /// All Economy writes use the service token (Access Control refuses player-token writes).
         /// </summary>
         [CloudCodeFunction("Bootstrap")]
-        public async Task<BootstrapResult> Bootstrap(IExecutionContext context, Dictionary<string, int>? legacyPowerUps = null)
+        public Task<BootstrapResult> Bootstrap(IExecutionContext context, Dictionary<string, int>? legacyPowerUps = null)
         {
-            if (!RetainedAccountLifecycle.LiveEnabled)
-                return await BootstrapJournalAsync(context, legacyPowerUps, true, "");
-            var lifecycle = new PrivateLifecycleStore(gameApiClient, context);
-            string operationId = Guid.NewGuid().ToString("N");
-            var result = await RetainedAccountLifecycle.BootstrapAsync(lifecycle, lifecycle.Owner, operationId,
-                initialized => BootstrapJournalAsync(context, legacyPowerUps, !initialized, operationId));
-            if (result.Status != "applied" || result.Value == null)
-                throw new InvalidOperationException("Bootstrap lifecycle is unavailable or pending; no automatic grant retry.");
-            return result.Value;
+            return BootstrapJournalAsync(context, legacyPowerUps, true, "");
         }
 
+        // Retained endpoint contract; the retired lifecycle migration was never enabled.
         [CloudCodeFunction("GetRetainedBootstrapStatus")]
-        public async Task<string> GetRetainedBootstrapStatus(IExecutionContext context)
+        public Task<string> GetRetainedBootstrapStatus(IExecutionContext context)
         {
             if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
-            if (!RetainedAccountLifecycle.LiveEnabled) return "unavailable";
-            var lifecycle = new PrivateLifecycleStore(gameApiClient, context);
-            var read = await lifecycle.ReadAsync();
-            if (!RetainedAccountLifecycle.Matches(read, lifecycle.Owner)) return "not_initialized";
-            if (read!.Record.State != AccountLifecycleState.Active) return "deletion_pending";
-            if (!string.IsNullOrEmpty(read.Record.BootstrapPendingOperationId)) return "pending";
-            return read.Record.BootstrapInitialized ? "initialized" : "not_initialized";
+            return Task.FromResult("unavailable");
         }
 
         private async Task<BootstrapResult> BootstrapJournalAsync(IExecutionContext context,

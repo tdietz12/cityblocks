@@ -58,54 +58,26 @@ public class MutationFenceTests
             return Task.FromResult(true);
         }
     }
-    private static DeletionIdentity Identity() => new() { ProjectId = "project", EnvironmentId = "development", PlayerId = "owner", OperationId = Operation };
-    private static ServerPurchaseRequest Purchase() => new() { OperationId = Operation, TransactionId = "transaction",
-        ProductId = "cityblocks.bundle.small", EconomyId = "RMP_SMALL", AccountToken = Deletion,
-        AppReceipt = "MAA=", LocalCost = 499, Currency = "USD" };
-    private sealed class Verifier : IServerPurchaseVerifier
+    public class ContextProxy : System.Reflection.DispatchProxy
     {
-        public bool Available { get; set; } = true;
-        public bool Verified = true, WrongOwner, WrongHash;
-        public int Calls;
-        public TaskCompletionSource<bool>? Wait;
-        public async Task<ServerPurchaseAuthorization?> VerifyBeforeGrantAsync(DeletionIdentity identity, ServerPurchaseRequest request)
+        public string PlayerId = "owner";
+        public string ProjectId = "project";
+        public string EnvironmentId = "development";
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => method!.Name switch
         {
-            Calls++;
-            if (Wait != null) await Wait.Task;
-            var bound = Copy(identity);
-            if (WrongOwner) bound.PlayerId = "other";
-            return new ServerPurchaseAuthorization { Identity = bound, VerifiedBeforeGrant = Verified,
-                PayloadHash = WrongHash ? new string('a', 64) : AccountMutationFence.Hash(JsonSerializer.Serialize(request)) };
-        }
-    }
-    private sealed class Redeemer : IServerPurchaseRedeemer
-    {
-        public int Grants;
-        public bool LoseResponse, WrongTransaction;
-        public ServerPurchaseRequest? Submitted;
-        public Task<ServerPurchaseProof> RedeemAsync(ServerPurchaseRequest request)
-        {
-            Submitted = Copy(request); Grants++;
-            if (LoseResponse) throw new IOException("grant outcome uncertain");
-            return Task.FromResult(new ServerPurchaseProof { Verified = true, ProductId = request.ProductId,
-                TransactionId = WrongTransaction ? "other" : request.TransactionId, VerifiedReceipt = "must-not-be-retained",
-                Rewards = new()
-                {
-                    new ServerPurchaseReward { id = "COINS", amount = 2500 },
-                    new ServerPurchaseReward { id = "PU_DELETE", amount = 3 },
-                    new ServerPurchaseReward { id = "PU_LOOKAHEAD", amount = 3 },
-                    new ServerPurchaseReward { id = "PU_LEVELUP", amount = 3 },
-                    new ServerPurchaseReward { id = "PU_EXTRATURNS", amount = 3 }
-                } });
-        }
+            "get_ProjectId" => ProjectId,
+            "get_EnvironmentId" => EnvironmentId,
+            "get_PlayerId" => PlayerId,
+            // Any unexpected dependency use fails rather than reaching a live service.
+            _ => throw new InvalidOperationException("Unexpected context access: " + method.Name)
+        };
     }
 
-    [Test] public void AllNewAndDeletionLiveGatesRemainClosed()
+    [Test] public void RemainingMigrationLiveGatesRemainClosed()
     {
         Assert.That(AccountMutationFence.LiveAcquisitionEnabled, Is.False);
         Assert.That(ProgressMutation.LiveEnabled, Is.False);
         Assert.That(PurchaseMutation.LiveEnabled, Is.False);
-        Assert.That(AccountDeletion.LiveEnabled, Is.False);
     }
     [Test] public void LegacyJournalDefaultsPreserveExistingFields()
     {
@@ -263,55 +235,85 @@ public class MutationFenceTests
         Assert.That(result.Status, Is.EqualTo("pending")); Assert.That(store.ProgressWrites, Is.EqualTo(3));
         Assert.That(store.Journal.HasPendingOperation, Is.True);
     }
-    [TestCase("unavailable")][TestCase("unverified")][TestCase("owner")][TestCase("payload")]
-    public async Task PreGrantAuthorizationFailureNeverReservesOrGrants(string reason)
+    [TestCase("")][TestCase("invalid")][TestCase(Operation)]
+    public async Task RetainedPurchaseEndpointsStayClosedWithoutAnyApiDependency(string operationId)
     {
-        var store = new Store(); var verifier = new Verifier { Available = reason != "unavailable", Verified = reason != "unverified",
-            WrongOwner = reason == "owner", WrongHash = reason == "payload" }; var redeemer = new Redeemer();
-        var result = await PurchaseMutation.RedeemAsync(store, verifier, redeemer, Identity(), Purchase());
-        Assert.That(result.Status, Is.EqualTo("verification_unavailable")); Assert.That(store.Writes + redeemer.Grants, Is.Zero);
+        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        var module = new PurchaseMutationModule(null!);
+        var status = await module.GetFencedApplePurchaseStatus(context, operationId, "transaction", "cityblocks.noads");
+        Assert.That(status.Status, Is.EqualTo("unavailable"));
+        Assert.That(status.Value, Is.Null); Assert.That(status.Replay, Is.False);
+        var request = new ServerPurchaseRequest { OperationId = operationId, ProductId = "cityblocks.noads" };
+        string before = JsonSerializer.Serialize(request);
+        var redemption = await module.RedeemFencedApplePurchase(context, request);
+        Assert.That(redemption.Status, Is.EqualTo("verification_unavailable"));
+        Assert.That(redemption.Value, Is.Null); Assert.That(redemption.Replay, Is.False);
+        Assert.That(JsonSerializer.Serialize(request), Is.EqualTo(before));
+        Assert.That((await module.RedeemFencedApplePurchase(context, null!)).Status, Is.EqualTo("verification_unavailable"));
     }
-    [Test] public async Task PurchaseReservationBlocksFenceUntilGrantOutcomeIsResolved()
+
+    [Test] public async Task RetainedBootstrapStatusRemainsUnavailableWithoutApiAccess()
     {
-        var store = new Store(); var redeemer = new Redeemer { LoseResponse = true };
-        await PurchaseMutation.RedeemAsync(store, new Verifier(), redeemer, Identity(), Purchase());
-        await PurchaseMutation.RedeemAsync(store, new Verifier(), redeemer, Identity(), Purchase());
-        Assert.That(redeemer.Grants, Is.EqualTo(1));
-        Assert.That(await AccountMutationFence.AcquireAsync(store, Deletion, true, true), Is.EqualTo("unresolved_operations"));
+        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        Assert.That(await new PlayerModule(null!, null!).GetRetainedBootstrapStatus(context), Is.EqualTo("unavailable"));
     }
-    [Test] public async Task VerifiedPurchaseReplayDoesNotGrantTwiceOrJournalRawReceipt()
+
+    [TestCase("")][TestCase(null)]
+    public void RetainedEndpointsRejectUnsignedContextsBeforeDependencies(string? playerId)
     {
-        var store = new Store(); var redeemer = new Redeemer(); var verifier = new Verifier();
-        var result = await PurchaseMutation.RedeemAsync(store, verifier, redeemer, Identity(), Purchase());
-        Assert.That(result.Status, Is.EqualTo("applied"));
-        await PurchaseMutation.RedeemAsync(store, verifier, redeemer, Identity(), Purchase());
-        Assert.That(redeemer.Grants, Is.EqualTo(1));
-        string journal = JsonSerializer.Serialize(store.Journal);
-        Assert.That(journal.Contains("must-not-be-retained"), Is.False); Assert.That(journal.Contains("MAA="), Is.False);
+        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        ((ContextProxy)(object)context).PlayerId = playerId!;
+        var module = new PurchaseMutationModule(null!);
+        Assert.Throws<InvalidOperationException>(() => module.GetFencedApplePurchaseStatus(context, Operation, "transaction", "cityblocks.noads"));
+        Assert.Throws<InvalidOperationException>(() => module.RedeemFencedApplePurchase(context, new ServerPurchaseRequest()));
+        Assert.Throws<InvalidOperationException>(() => new PlayerModule(null!, null!).GetRetainedBootstrapStatus(context));
     }
-    [Test] public async Task RequestAndIdentityAreFrozenBeforeVerifierAwait()
+
+    [Test] public void GameplayManualOwnerContractKeepsItsSerializedScopeAndComparisons()
     {
-        var store = new Store(); var wait = new TaskCompletionSource<bool>(); var verifier = new Verifier { Wait = wait };
-        var redeemer = new Redeemer(); var identity = Identity(); var request = Purchase();
-        var task = PurchaseMutation.RedeemAsync(store, verifier, redeemer, identity, request);
-        request.TransactionId = "changed"; identity.PlayerId = "changed"; wait.SetResult(true);
-        Assert.That((await task).Status, Is.EqualTo("applied")); Assert.That(redeemer.Submitted!.TransactionId, Is.EqualTo("transaction"));
+        var owner = new AccountOwner { ProjectId = "project", EnvironmentId = "development", PlayerId = "owner" };
+        Assert.That(owner.Valid, Is.True); Assert.That(owner.Matches(Copy(owner)), Is.True);
+        Assert.That(owner.Matches(null), Is.False);
+        Assert.That(typeof(AccountOwner).GetProperties().Select(p => p.Name),
+            Is.EquivalentTo(new[] { "ProjectId", "EnvironmentId", "PlayerId", "Valid" }));
+        foreach (string field in new[] { "ProjectId", "EnvironmentId", "PlayerId" })
+        {
+            var other = Copy(owner); typeof(AccountOwner).GetProperty(field)!.SetValue(other, "other");
+            Assert.That(owner.Matches(other), Is.False);
+            typeof(AccountOwner).GetProperty(field)!.SetValue(other, "");
+            Assert.That(other.Valid, Is.False); Assert.That(owner.Matches(other), Is.False);
+        }
     }
-    [Test] public async Task WrongPostGrantTransactionKeepsPendingRatherThanClaimingSuccess()
+
+    // Moved from the retired lifecycle suite: these protect active status-only recovery stores.
+    [Test] public void ActualReadOnlyStoresRejectEveryWriteAndGrantBeforeAnyApiCall()
     {
-        var store = new Store(); var redeemer = new Redeemer { WrongTransaction = true };
-        Assert.That((await PurchaseMutation.RedeemAsync(store, new Verifier(), redeemer, Identity(), Purchase())).Status, Is.EqualTo("pending"));
-        Assert.That(store.Journal.HasPendingOperation, Is.True);
+        var assembly = typeof(PlayerModule).Assembly;
+        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        var powerType = assembly.GetType("CityBlocks.CloudCode.PowerUpModule+Store", true)!;
+        var power = (ICoinContinueStore)Activator.CreateInstance(powerType, new object?[] { null, context, "", true })!;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await power.WriteAsync(new PowerUpJournal(), "lock"));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await power.DecrementAsync("PU_DELETE"));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await power.DecrementCoinsAsync(500));
+        var rewardType = assembly.GetType("CityBlocks.CloudCode.LevelRewardsModule+Store", true)!;
+        var rewards = (ILevelRewardStore)Activator.CreateInstance(rewardType, new object?[] { null, context, true })!;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await rewards.WriteAsync(new PowerUpJournal(), "lock"));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await rewards.IncrementAsync("COINS", 500));
     }
-    [TestCase("RMP_STARTER", "cityblocks.bundle.starter")][TestCase("legacy", "CityBlocks400Gems")]
-    public async Task StarterAndLegacyProductsRemainUnsupported(string economy, string product)
+
+    [Test] public async Task ManualMutationGuardRetainsEnvironmentGateAndFailsClosedForUnavailableProductionQueue()
     {
-        var request = Purchase(); request.EconomyId = economy; request.ProductId = product;
-        var store = new Store(); var redeemer = new Redeemer();
-        Assert.That((await PurchaseMutation.RedeemAsync(store, new Verifier(), redeemer, Identity(), request)).Status, Is.EqualTo("invalid"));
-        Assert.That(store.Writes + redeemer.Grants, Is.Zero);
+        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        var guard = typeof(PlayerModule).Assembly.GetType("CityBlocks.CloudCode.AccountLifecycleGuard", true)!
+            .GetMethod("EnsureMutationAllowedAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        await (Task)guard.Invoke(null, new object?[] { null, context, "" })!;
+        var proxy = (ContextProxy)(object)context;
+        proxy.ProjectId = "59df1639-a463-491f-8463-f5c8050ff1a0";
+        proxy.EnvironmentId = "1d180f4b-47aa-4b56-b5ce-92ac83466f57";
+        // Null API and unexpected ServiceToken access cannot make network calls; production must fail closed.
+        Assert.CatchAsync<Exception>(async () => await (Task)guard.Invoke(null, new object?[] { null, context, "" })!);
     }
-    [Test] public void ClientPreparationGatesAndLegacyDirectLanesArePreservedInCurrentSource()
+[Test] public void ClientPreparationGatesAndLegacyDirectLanesArePreservedInCurrentSource()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "Assets"))) dir = dir.Parent;
@@ -324,5 +326,16 @@ public class MutationFenceTests
         Assert.That(purchases, Does.Contain("!string.IsNullOrEmpty(entry.serverOperationId) || ServerMutationPreparation.PurchaseWritesEnabled"));
         string progress = File.ReadAllText(Path.Combine(dir.FullName, "Assets/Scripts/Services/CloudProgressService.cs"));
         Assert.That(progress, Does.Contain(": await SynchronizeCoreAsync(snapshot, ReadAsync, TrySaveAsync, isOwner)"));
+        string backend = Path.Combine(dir.FullName, "CityBlocksCCM/CityBlocks");
+        string bootstrap = File.ReadAllText(Path.Combine(backend, "PlayerModule.cs"));
+        Assert.That(bootstrap, Does.Contain("return BootstrapJournalAsync(context, legacyPowerUps, true, \"\");"));
+        Assert.That(bootstrap, Does.Contain("if (!allowInitialization) throw new InvalidOperationException"));
+        Assert.That(bootstrap, Does.Contain("if (!string.IsNullOrEmpty(read.Journal.DeletionOperationId))"));
+        Assert.That(bootstrap, Does.Contain("AccountMutationFence.ExecuteAsync(store"));
+        Assert.That(bootstrap, Does.Contain("CoinContinue.StatusAsync(new PowerUpModule.Store(gameApiClient, context, readOnly: true)"));
+        string guard = File.ReadAllText(Path.Combine(backend, "PrivateLifecycleStore.cs"));
+        Assert.That(guard, Does.Contain("return ManualDeletionRequests.EnsureNoRequestAsync(api, context);"));
+        Assert.That(guard, Does.Not.Contain("SetPrivateCustomItemAsync"));
+        Assert.That(guard, Does.Not.Contain("class PrivateLifecycleStore"));
     }
 }
