@@ -1,0 +1,311 @@
+{
+  "results": [
+    {
+      "name": "Coins",
+      "id": "COINS",
+      "type": "CURRENCY",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "initial": 0,
+      "max": 0
+    },
+    {
+      "name": "No Ads",
+      "id": "NO_ADS",
+      "type": "INVENTORY_ITEM",
+      "customData": {
+        "entitlement": "no_ads"
+      },
+      "created": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:19Z"
+      }
+    },
+    {
+      "name": "Delete (power-up)",
+      "id": "PU_DELETE",
+      "type": "CURRENCY",
+      "customData": {
+        "powerUp": "delete"
+      },
+      "created": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "initial": 0,
+      "max": 0
+    },
+    {
+      "name": "Extra Turns (power-up)",
+      "id": "PU_EXTRATURNS",
+      "type": "CURRENCY",
+      "customData": {
+        "powerUp": "extraTurns"
+      },
+      "created": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "initial": 0,
+      "max": 0
+    },
+    {
+      "name": "Level Up (power-up)",
+      "id": "PU_LEVELUP",
+      "type": "CURRENCY",
+      "customData": {
+        "powerUp": "levelUp"
+      },
+      "created": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:19Z"
+      },
+      "initial": 0,
+      "max": 0
+    },
+    {
+      "name": "Look Ahead (power-up)",
+      "id": "PU_LOOKAHEAD",
+      "type": "CURRENCY",
+      "customData": {
+        "powerUp": "lookAhead"
+      },
+      "created": {
+        "date": "2026-12-07T08:24:18Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:18Z"
+      },
+      "initial": 0,
+      "max": 0
+    },
+    {
+      "name": "Large Pack",
+      "id": "RMP_LARGE",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "COINS",
+          "amount": 16000
+        },
+        {
+          "resourceId": "PU_DELETE",
+          "amount": 12
+        },
+        {
+          "resourceId": "PU_LOOKAHEAD",
+          "amount": 12
+        },
+        {
+          "resourceId": "PU_LEVELUP",
+          "amount": 12
+        },
+        {
+          "resourceId": "PU_EXTRATURNS",
+          "amount": 12
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.bundle.large",
+        "googlePlayStore": null
+      }
+    },
+    {
+      "name": "Medium Pack",
+      "id": "RMP_MEDIUM",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "COINS",
+          "amount": 6000
+        },
+        {
+          "resourceId": "PU_DELETE",
+          "amount": 5
+        },
+        {
+          "resourceId": "PU_LOOKAHEAD",
+          "amount": 5
+        },
+        {
+          "resourceId": "PU_LEVELUP",
+          "amount": 5
+        },
+        {
+          "resourceId": "PU_EXTRATURNS",
+          "amount": 5
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.bundle.medium",
+        "googlePlayStore": null
+      }
+    },
+    {
+      "name": "Mega Pack",
+      "id": "RMP_MEGA",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "COINS",
+          "amount": 35000
+        },
+        {
+          "resourceId": "PU_DELETE",
+          "amount": 25
+        },
+        {
+          "resourceId": "PU_LOOKAHEAD",
+          "amount": 25
+        },
+        {
+          "resourceId": "PU_LEVELUP",
+          "amount": 25
+        },
+        {
+          "resourceId": "PU_EXTRATURNS",
+          "amount": 25
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.bundle.mega",
+        "googlePlayStore": null
+      }
+    },
+    {
+      "name": "Remove Ads",
+      "id": "RMP_NOADS",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "NO_ADS",
+          "amount": 1
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.noads",
+        "googlePlayStore": null
+      }
+    },
+    {
+      "name": "Small Pack",
+      "id": "RMP_SMALL",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "COINS",
+          "amount": 2500
+        },
+        {
+          "resourceId": "PU_DELETE",
+          "amount": 3
+        },
+        {
+          "resourceId": "PU_LOOKAHEAD",
+          "amount": 3
+        },
+        {
+          "resourceId": "PU_LEVELUP",
+          "amount": 3
+        },
+        {
+          "resourceId": "PU_EXTRATURNS",
+          "amount": 3
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.bundle.small",
+        "googlePlayStore": null
+      }
+    },
+    {
+      "name": "Starter Pack",
+      "id": "RMP_STARTER",
+      "type": "MONEY_PURCHASE",
+      "customData": {},
+      "created": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "modified": {
+        "date": "2026-12-07T08:24:23Z"
+      },
+      "rewards": [
+        {
+          "resourceId": "COINS",
+          "amount": 1000
+        },
+        {
+          "resourceId": "PU_DELETE",
+          "amount": 2
+        },
+        {
+          "resourceId": "PU_LOOKAHEAD",
+          "amount": 2
+        },
+        {
+          "resourceId": "PU_LEVELUP",
+          "amount": 2
+        },
+        {
+          "resourceId": "PU_EXTRATURNS",
+          "amount": 2
+        }
+      ],
+      "storeIdentifiers": {
+        "appleAppStore": "cityblocks.bundle.starter",
+        "googlePlayStore": null
+      }
+    }
+  ],
+  "total": 12,
+  "offset": 0,
+  "limit": 1000
+}

@@ -110,9 +110,30 @@ namespace CityBlocks.Tests
             Assert.That((await PowerUpUse.ExecuteAsync(store, "delete", id, Now)).Status, Is.EqualTo("applied"));
             Assert.That(store.Debits, Is.EqualTo(1));
         }
+        [TestCase("delete")]
+        [TestCase("levelUp")]
+        [TestCase("lookAhead")]
+        [TestCase("extraTurns")]
+        public async Task LastUseLostCommitResponse_ReplayAtZeroDoesNotDebitAgain(string type)
+        {
+            var store = new Store { Balance = 1, LoseCommitResponse = true };
+            string id = Id();
+            var uncertain = await PowerUpUse.ExecuteAsync(store, type, id, Now);
+            Assert.That(uncertain.Status, Is.EqualTo("pending"));
+            Assert.That(store.Balance, Is.Zero);
+            var resolved = await PowerUpUse.ExecuteAsync(store, type, id, Now);
+            Assert.That(resolved.Status, Is.EqualTo("applied"));
+            Assert.That(resolved.BalanceAfter, Is.Zero);
+            Assert.That(resolved.Replay, Is.True);
+            var duplicate = await PowerUpUse.ExecuteAsync(store, type, id, Now);
+            Assert.That(duplicate.Status, Is.EqualTo("applied"));
+            Assert.That(store.Debits, Is.EqualTo(1));
+            Assert.That(store.Balance, Is.Zero);
+        }
+
         [Test]
         public async Task WrongTypeForSameId_IsRejected()
-        {
+{
             var store = new Store(); string id = Id();
             await PowerUpUse.ExecuteAsync(store, "delete", id, Now);
             Assert.That((await PowerUpUse.ExecuteAsync(store, "levelUp", id, Now)).Status, Is.EqualTo("invalid"));

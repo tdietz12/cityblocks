@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace UI
 {
-    /// <summary>Data-only six-offer store preview. Checkout remains closed until validated purchase handling.</summary>
+    /// <summary>Store presentation and guarded Buy routing. Native provider and fulfillment gates control availability.</summary>
     public class StoreScreen : MonoBehaviour
     {
         [Header("Approved catalog, in display order")]
@@ -78,9 +78,9 @@ namespace UI
         private void RefreshPriceLabels()
         {
             var provider = UnityIapProvider.Instance;
-            for (int i = 1; i <= 5 && i < offers.Length; i++)
+            for (int i = 0; i < offers.Length; i++)
                 if (HasCard(i)) offerCards[i].SetLocalizedPrice(provider == null || offers[i] == null ? null : provider.LocalizedStorePrice(offers[i].productId));
-        }
+}
 
         private bool HasCard(int index)=> index < offerCards.Length && offerCards[index] != null;
 
@@ -105,14 +105,18 @@ namespace UI
                 if (offerButtons[i] != null && buyActions[i] != null) offerButtons[i].onClick.RemoveListener(buyActions[i]);
         }
 
-        private bool CanBuy(StoreOfferDefinition offer) => offer != null && offer.CheckoutEnabled &&
-            PowerUpStore.CanAccessStore && !string.IsNullOrWhiteSpace(offer.productId) &&
-            (!offer.noAdsOffer || !PowerUpStore.AdsRemoved);
+        private bool CanBuy(StoreOfferDefinition offer) => IsStoreOpen() && offer != null &&
+            UnityIapProvider.Instance != null && UnityIapProvider.Instance.CanPurchase(offer);
 
         private void RefreshButtons()
         {
+            bool noAdsOwned = PowerUpStore.AdsRemoved;
             for (int i = 0; i < offerButtons.Length; i++)
-                if (offerButtons[i] != null) offerButtons[i].interactable = !HasCard(i) && i < offers.Length && CanBuy(offers[i]);
+            {
+                bool canBuy = i < offers.Length && CanBuy(offers[i]);
+                if (HasCard(i)) offerCards[i].RefreshCheckout(noAdsOwned, canBuy);
+                else if (offerButtons[i] != null) offerButtons[i].interactable = canBuy;
+            }
         }
 
         private void RefreshCatalog()
@@ -127,9 +131,11 @@ namespace UI
                 if (HasCard(i))
                 {
                     if (!ownershipRead) { noAdsOwned = PowerUpStore.AdsRemoved; ownershipRead = true; }
-                    offerCards[i].Bind(offer, noAdsOwned, offer != null && !offer.noAdsOffer ? FormatOffer(offer) : null);
+                    int index = i;
+                    offerCards[i].Bind(offer, noAdsOwned, offer != null && !offer.noAdsOffer ? FormatOffer(offer) : null,
+                        () => BuyOffer(index));
                     continue;
-                }
+}
                 if (i < offerTitles.Length && offerTitles[i] != null) offerTitles[i].text = offer == null ? string.Empty : offer.displayName;
                 if (i < offerPrices.Length && offerPrices[i] != null) offerPrices[i].text = offer == null || offer.priceValue <= 0 ? string.Empty : "$" + offer.priceValue.ToString("0.00", CultureInfo.InvariantCulture);
             }

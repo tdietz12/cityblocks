@@ -10,10 +10,10 @@ namespace CloudServices
     /// Step 37 purchase boundary. Never grants locally. An uncertain server call is retained for reconciliation,
     /// not automatically redeemed again. Native receipt/identity/replay evidence is still a release gate.
     /// </summary>
-    internal static class ApplePurchaseRecovery
+    internal static partial class ApplePurchaseRecovery
     {
         private const string JournalKey = "cityblocks_iap_recovery_v1";
-        private const string BundleId = "com.Unity-Technologies.com.unity.template.CityBlocks";
+private const string BundleId = "com.Unity-Technologies.com.unity.template.CityBlocks";
         private const string ProjectId = "59df1639-a463-491f-8463-f5c8050ff1a0";
 
         [Serializable] internal sealed class Reward
@@ -36,8 +36,9 @@ namespace CloudServices
             public string trigger;
             public bool redemptionStarted;
             public string serverOperationId;
+            public string signedTransaction;
             public bool validated;
-            public bool confirmed;
+public bool confirmed;
             public bool analyticsRecorded;
             public bool restoreRecorded;
             public bool reconciliationAttempted;
@@ -103,8 +104,12 @@ namespace CloudServices
 
         internal static bool HasRetainedNoAdsHistory() => Load().entries.Any(e => e.product == "cityblocks.noads");
 
+        internal static bool HasUnfinishedOrder(string owner, string environment) =>
+            string.IsNullOrEmpty(owner) || string.IsNullOrEmpty(environment) ||
+            Load().entries.Any(e => e.owner == owner && e.environment == environment && !e.confirmed);
+
         private static bool SmallSandboxHistoryRequiresReview(IEnumerable<Entry> entries) => entries == null || entries.Any(e =>
-            e == null || ((e.product == "cityblocks.bundle.small" || e.economyId == "RMP_SMALL") &&
+e == null || ((e.product == "cityblocks.bundle.small" || e.economyId == "RMP_SMALL") &&
                 (e.product != "cityblocks.bundle.small" || e.economyId != "RMP_SMALL" || !e.validated || !e.confirmed)));
 
         internal static bool HasUnfinishedSmallSandboxOrder() => SmallSandboxHistoryRequiresReview(Load().entries);
@@ -404,9 +409,40 @@ namespace CloudServices
             catch { return false; }
         }
 
+        internal static bool ProductionNativeSessionMatches(string owner, long session, string environment)
+        {
+            if (Application.isEditor || Debug.isDebugBuild || Application.platform != RuntimePlatform.IPhonePlayer ||
+                Application.identifier != BundleId || Application.cloudProjectId != ProjectId || environment != "production" ||
+                !ConnectivityService.IsOnline || !SessionMatches(owner, session, environment)) return false;
+            try
+            {
+                var auth = Unity.Services.Authentication.AuthenticationService.Instance;
+                string payload = auth.AccessToken.Split('.')[1].Replace('-', '+').Replace('_', '/');
+                payload = payload.PadRight((payload.Length + 3) / 4 * 4, '=');
+                var claims = Newtonsoft.Json.Linq.JObject.Parse(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
+                var environments = (claims["aud"] as Newtonsoft.Json.Linq.JArray)?.Select(a => (string)a)
+                    .Where(a => a != null && a.StartsWith("envId:", StringComparison.Ordinal)).ToList();
+                return auth.IsAuthorized && auth.Profile == "production" && (string)claims["project_id"] == ProjectId &&
+                    environments != null && environments.Count == 1 && environments[0] == "envId:1d180f4b-47aa-4b56-b5ce-92ac83466f57";
+            }
+            catch { return false; }
+        }
+
+        internal static bool StoreServerAccountToken(string owner, long session, string environment, string token)
+        {
+            if (!ProductionNativeSessionMatches(owner, session, environment) || !Guid.TryParse(token, out var parsed)) return false;
+            var data = Load();
+            var account = data.accounts.SingleOrDefault(a => a.owner == owner && a.environment == environment);
+            string normalized = parsed.ToString();
+            if (account != null) return account.token == normalized; // Never overwrite an existing owner/token binding.
+            data.accounts.Add(new Account { owner = owner, environment = environment, token = normalized });
+            Save();
+            return true;
+        }
+
         internal static Entry Bind(string owner, string environment, string token, string transaction,
             string product, string economyId, int localCost, string currency, string trigger)
-        {
+{
 if (string.IsNullOrEmpty(transaction) || string.IsNullOrEmpty(token) ||
                 AccountToken(owner, environment, false) != token || localCost <= 0 || string.IsNullOrEmpty(currency)) return null;
             var data = Load();

@@ -15,6 +15,7 @@
 
     <ItemGroup>
         <EmbeddedResource Include="RewardConfiguration.json" LogicalName="CityBlocks.RewardConfiguration.json" />
+        <EmbeddedResource Include="AppleRootCA-G3.cer" LogicalName="CityBlocks.AppleRootCA-G3.cer" />
     </ItemGroup>
 
     <PropertyGroup>

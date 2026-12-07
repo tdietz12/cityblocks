@@ -1,0 +1,21 @@
+{
+  "name": "CityBlocksAccounts",
+  "language": "CS",
+  "dateCreated": "2026-12-07T01:14:18Z",
+  "dateModified": "2026-12-07T08:24:23Z",
+  "endpoints": {
+    "GetAccountDeletionRequest": {
+      "parameters": {
+        "operationId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.ManualDeletionResponse"
+    },
+    "RequestAccountDeletion": {
+      "parameters": {
+        "analyticsUserId": "System.String",
+        "operationId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.ManualDeletionResponse"
+    }
+  }
+}

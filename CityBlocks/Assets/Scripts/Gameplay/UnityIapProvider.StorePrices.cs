@@ -65,8 +65,20 @@ namespace Gameplay
             return true;
         }
 
-        public string LocalizedStorePrice(string productId) => StorePriceScopeReady() && productId != null &&
-            storePrices.TryGetValue(productId, out var price) ? price : null;
+        public string LocalizedStorePrice(string productId)
+        {
+            if (storePriceSelected)
+                return StorePriceScopeReady() && productId != null && storePrices.TryGetValue(productId, out var price) ? price : null;
+            if (productId == null || controller == null || !connected || !productsReady ||
+                !offersById.TryGetValue(productId, out var offer) || !CloudServices.ApplePurchaseRecovery.SupportedOffer(offer) ||
+                !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision)) return null;
+            var product = controller.GetProductById(productId);
+            return product?.definition != null && product.definition.storeSpecificId == offer.appleProductId &&
+                product.definition.type == (offer.nonConsumable ? UnityEngine.Purchasing.ProductType.NonConsumable : UnityEngine.Purchasing.ProductType.Consumable) &&
+                product.availableToPurchase && product.metadata != null && product.metadata.localizedPrice > 0 &&
+                !string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode) && !string.IsNullOrWhiteSpace(product.metadata.localizedPriceString)
+                ? product.metadata.localizedPriceString : null;
+        }
 
         /// <summary>One read-only price session per development launch. Never converts another native mode.</summary>
         public async Task FetchStorePricesAsync(IEnumerable<StoreOfferDefinition> offers)

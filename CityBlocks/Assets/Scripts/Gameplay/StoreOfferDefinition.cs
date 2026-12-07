@@ -16,9 +16,12 @@ namespace Gameplay
         public bool coinOnlyOffer;
         [Tooltip("Starter requires server-side once-per-account eligibility before checkout can be enabled.")]
         public bool starterOffer;
-        // Step 36 is data/presentation only. Step 37 must implement validated grants before removing this gate.
-        public bool CheckoutEnabled => false;
-        public string displayName;
+        // Only ordinary iOS production supports checkout here. Provider readiness additionally checks the deployed server and native store.
+        public bool CheckoutEnabled => CloudServices.ServerMutationPreparation.ProductionWritesEnabled &&
+            CloudServices.ApplePurchaseRecovery.ProductionNativeSessionMatches(CloudServices.AccountService.PlayerId,
+                CloudServices.AccountService.SessionRevision, CloudServices.CloudBootstrap.EnvironmentName) &&
+            CloudServices.ApplePurchaseRecovery.ProductionRewards(this) != null;
+public string displayName;
         [TextArea] public string description;
         [Min(0)] public int priceInPowerUpUses;
         public PowerUpInventory includedUses = new PowerUpInventory();

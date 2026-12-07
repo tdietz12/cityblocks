@@ -64,6 +64,29 @@ namespace Gameplay
 
         [Serializable] private class PendingUse { public string useId; public string type; public string context; }
 
+        /// <summary>A saved last-use request can still be resolved after the wallet refreshes to zero.</summary>
+        public static bool CanRequestUse(GameController.PowerUpType type)
+        {
+            if (!CanUse) return false;
+            return CanRequestUse(true, Uses(type),
+                PlayerPrefs.GetString("cityblocks_powerup_pending_" + CloudServices.AccountService.PlayerId, ""), type);
+        }
+
+        // Pure eligibility seam: never changes a saved request, balance, or account.
+        internal static bool CanRequestUse(bool canUse, int uses, string savedRequest, GameController.PowerUpType type)
+        {
+            if (!canUse) return false;
+            if (uses > 0) return true;
+            if (string.IsNullOrEmpty(savedRequest)) return false;
+            try
+            {
+                var pending = JsonUtility.FromJson<PendingUse>(savedRequest);
+                return pending != null && !string.IsNullOrEmpty(pending.useId) &&
+                    !string.IsNullOrEmpty(pending.context) && pending.type == type.ToString();
+            }
+            catch (Exception) { return false; }
+        }
+
         public static async System.Threading.Tasks.Task<bool> TryUseAsync(GameController.PowerUpType type, string contextId)
         {
             if (!CanUse) { Feedback = CloudServices.ConnectivityService.IsOnline ? "Inventory is syncing or a use is pending." : "Offline — connect to use power-ups."; return false; }

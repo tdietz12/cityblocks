@@ -23,7 +23,7 @@ namespace UI
         private void Refresh()
         {
             int uses = PowerUpStore.Uses(GameController.PowerUpType.delete);
-            if (button != null) button.interactable = PowerUpStore.CanUse && game != null && !game.IsPowerUpRequestPending && uses > 0;
+            if (button != null) button.interactable = game != null && game.CanRequestPowerUp(GameController.PowerUpType.delete) && !game.IsPowerUpRequestPending;
             if (label != null) label.text = "DELETE (" + uses + ")";
         }
 

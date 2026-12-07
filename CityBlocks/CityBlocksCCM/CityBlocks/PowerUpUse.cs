@@ -41,8 +41,9 @@ namespace CityBlocks.CloudCode
         // Existing welcome marker is the shared CAS anchor. Never erase pending receipts to acquire a fence.
         public string DeletionOperationId { get; set; } = "";
         public List<ServerMutationReceipt> ServerMutations { get; set; } = new List<ServerMutationReceipt>();
+        public string ApplePurchaseAccountToken { get; set; } = "";
 
-        public bool HasPendingOperation=> !string.IsNullOrEmpty(DeletionOperationId) ||
+        public bool HasPendingOperation=>!string.IsNullOrEmpty(DeletionOperationId) ||
             ServerMutations == null || ServerMutations.Any(r => r == null || r.Status != "applied") ||
             Receipts.Any(r => r.Status == "pending") ||
             LevelClaims.Any(r => r.Status == "pending") || DailyClaims.Any(r => r.Status == "pending") ||

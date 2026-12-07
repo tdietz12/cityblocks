@@ -55,6 +55,7 @@ namespace Gameplay
         private bool GeneralRestoreAvailable => !bundleSandboxSelected && !mediumSandboxSelected && !smallSandboxSelected && !storePriceSelected &&
             !validatedRestoreSelected && !reconciliationSelected && !retainedInspectionSelected && !nativePreflight && !sandboxNoAds &&
             controller != null && connected && productsReady && !restoreBusy && !fetchBusy && offersById.Values.Any(o => o != null && o.CheckoutEnabled) &&
+            (!productionCheckoutSelected || (!purchaseBusy && !ordinaryPaymentPending && processing.Count == 0 && confirming.Count == 0)) &&
             NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision);
 
         /// <summary>Settings ▸ Restore Purchases availability. False whenever another native mode owns this launch.</summary>

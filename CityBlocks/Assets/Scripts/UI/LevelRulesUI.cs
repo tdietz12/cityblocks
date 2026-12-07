@@ -510,7 +510,7 @@ namespace UI
             // Delete Power-up
             int deleteUses = PowerUpStore.Uses(GameController.PowerUpType.delete);
             string deleteText = deleteUses.ToString();
-            UpdateButtonState(deletePowerUpButton, deletePowerUpLabel, canUse && deleteUses > 0, deleteText);
+            UpdateButtonState(deletePowerUpButton, deletePowerUpLabel, canUse && game.CanRequestPowerUp(GameController.PowerUpType.delete), deleteText);
             if (_lastDeleteText != null && _lastDeleteText != deleteText)
             {
                 _deletePulseAge = 0f;
@@ -521,7 +521,7 @@ namespace UI
             // Level Up Power-up
             int levelUpUses = PowerUpStore.Uses(GameController.PowerUpType.levelUp);
             string levelUpText = levelUpUses.ToString();
-            UpdateButtonState(levelUpPowerUpButton, levelUpPowerUpLabel, canUse && levelUpUses > 0, levelUpText);
+            UpdateButtonState(levelUpPowerUpButton, levelUpPowerUpLabel, canUse && game.CanRequestPowerUp(GameController.PowerUpType.levelUp), levelUpText);
             if (_lastLevelUpText != null && _lastLevelUpText != levelUpText)
             {
                 _levelUpPulseAge = 0f;
@@ -531,7 +531,7 @@ namespace UI
 
             // Look Ahead Power-up
             int lookAheadUses = PowerUpStore.Uses(GameController.PowerUpType.lookAhead);
-            bool canUseLookAhead = canUse && lookAheadUses > 0 && game.LookAheadTurnsRemaining <= 0;
+            bool canUseLookAhead = canUse && game.CanRequestPowerUp(GameController.PowerUpType.lookAhead) && game.LookAheadTurnsRemaining <= 0;
             string lookAheadText = game.LookAheadTurnsRemaining > 0
                 ? game.LookAheadTurnsRemaining.ToString()
                 : lookAheadUses.ToString();

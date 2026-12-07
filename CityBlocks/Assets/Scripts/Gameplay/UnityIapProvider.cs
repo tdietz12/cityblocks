@@ -6,9 +6,9 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    /// <summary>Apple IAP bridge. Checkout stays closed; native validation/replay tests are still release gates.</summary>
+    /// <summary>Apple IAP bridge. Ordinary checkout requires exact production scope, StoreKit 2, native metadata and the signed-purchase backend.</summary>
     public sealed partial class UnityIapProvider : MonoBehaviour
-    {
+{
         private const string OffersResourcesPath = "StoreOffers";
         private static UnityIapProvider instance;
         private readonly Dictionary<string, StoreOfferDefinition> offersById = new Dictionary<string, StoreOfferDefinition>();
@@ -21,8 +21,9 @@ namespace Gameplay
         private bool fetchBusy;
         private bool restoreBusy;
         private bool purchaseBusy;
+        private bool ordinaryPaymentPending;
         private bool destroyed;
-        private long storeRevision;
+private long storeRevision;
         private string recoveryTrigger = "resume"; // Cold-start redelivery is part of session resume/recovery.
         private string refreshedReceipt;
         private bool receiptRefreshBusy;
@@ -436,8 +437,13 @@ namespace Gameplay
             PowerUpStore.PurchaseRequested += Purchase;
             CloudServices.ConnectivityService.PurchaseRecoveryRequested += CheckPendingPurchases;
             CloudServices.AccountService.SessionChanged += OnCloudSessionChanged;
+            if (!Application.isEditor && !Debug.isDebugBuild && Application.platform == RuntimePlatform.IPhonePlayer)
+            {
+                if (await CloudServices.CloudBootstrap.Ready && !destroyed) await TryInitializeProductionCheckoutAsync();
+                return;
+            }
             LoadCatalog();
-            if (offersById.Count == 0)
+if (offersById.Count == 0)
             {
                 Debug.Log("[IAP] Checkout is disabled. No native store connection or automatic redemption.");
                 return;
@@ -461,7 +467,10 @@ namespace Gameplay
             pendingCatalog = catalog;
         }
 
-        private bool NativeReady(string owner, long session, long revision) => !storePriceSelected && !destroyed && revision == storeRevision &&
+        private bool NativeReady(string owner, long session, long revision)
+        {
+            if (productionCheckoutSelected) return ProductionReady(owner, session, revision);
+            return !storePriceSelected && !destroyed && revision == storeRevision &&
             (!bundleSandboxSelected || (!bundleSandboxInvalidated && !mediumSandboxSelected && !smallSandboxSelected && !nativePreflight && !sandboxNoAds &&
                 PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
                 !string.IsNullOrEmpty(bundleSandboxOwner) && owner == bundleSandboxOwner && session == bundleSandboxSession && revision == bundleSandboxRevision)) &&
@@ -475,6 +484,7 @@ namespace Gameplay
                 PreflightContextAllowed(Application.isEditor, Application.platform, Debug.isDebugBuild, CloudServices.CloudBootstrap.EnvironmentName) &&
                 !string.IsNullOrEmpty(sandboxOwner) && owner == sandboxOwner && session == sandboxSession && revision == sandboxRevision)) &&
             CloudServices.ApplePurchaseRecovery.NativeSessionMatches(owner, session, CloudServices.CloudBootstrap.EnvironmentName);
+        }
 
         private async Task InitializeStore()
         {
@@ -595,8 +605,9 @@ controller.OnStoreConnected += OnStoreConnected;
             if (storePriceSelected){ InvalidateStorePrices(); return; }
             connected = false; productsReady = false; fetchBusy = false; restoreBusy = false; refreshedReceipt = null;
             receiptRefreshBusy = false; storeRevision++; confirming.Clear();
+            if (productionCheckoutSelected) { ProductionDisconnected(); Report("Store disconnected. Purchase records retained for same-account recovery."); return; }
             if (bundleSandboxSelected) { AbortBundleSandbox("store disconnected"); return; }
-            if (mediumSandboxSelected) { AbortMediumSandbox("store disconnected"); return; }
+if (mediumSandboxSelected) { AbortMediumSandbox("store disconnected"); return; }
             if (smallSandboxSelected) { AbortSmallSandbox("store disconnected"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("store disconnected"); return; }
             if (nativePreflight) preflightInvalidated = true;
@@ -617,7 +628,8 @@ controller.OnStoreConnected += OnStoreConnected;
         private void OnPurchasesFetchFailed(UnityEngine.Purchasing.PurchasesFetchFailureDescription failure)
         {
             fetchBusy = false;
-            if (bundleSandboxSelected) { AbortBundleSandbox("native order read-back failed"); return; }
+            if (productionCheckoutSelected && productionRestoreRequested) { productionRestoreOrders?.TrySetResult(null); return; }
+if (bundleSandboxSelected) { AbortBundleSandbox("native order read-back failed"); return; }
             if (mediumSandboxSelected) { AbortMediumSandbox("native order read-back failed"); return; }
             if (smallSandboxSelected){ AbortSmallSandbox("native order read-back failed"); return; }
             if (validatedRestoreSelected){ AbortValidatedRestore("native order read-back failed"); return; }
@@ -625,10 +637,37 @@ controller.OnStoreConnected += OnStoreConnected;
             Report("Purchase recovery fetch failed: " + failure.FailureReason);
         }
 
+        /// <summary>UI readiness only; native and fulfillment gates are checked again when Buy is clicked.</summary>
+        public bool CanPurchase(StoreOfferDefinition offer)
+        {
+            if (offer == null || !offer.CheckoutEnabled || !CloudServices.ApplePurchaseRecovery.SupportedOffer(offer) ||
+                bundleSandboxSelected || mediumSandboxSelected || smallSandboxSelected || validatedRestoreSelected ||
+                sandboxNoAds || reconciliationSelected || retainedInspectionSelected || nativePreflight || storePriceSelected ||
+                purchaseBusy || restoreBusy || receiptRefreshBusy || fetchBusy || processing.Count != 0 || confirming.Count != 0 ||
+                controller == null || !connected || !productsReady || !PowerUpStore.CanAccessStore ||
+                !offersById.TryGetValue(offer.productId, out var configured) || configured != offer ||
+                controller.AppleStoreExtendedService == null || !controller.AppleStoreExtendedService.canMakePayments ||
+                !NativeReady(CloudServices.AccountService.PlayerId, CloudServices.AccountService.SessionRevision, storeRevision) ||
+(offer.noAdsOffer && PowerUpStore.AdsRemoved)) return false;
+            // Payment/recovery state, not modal presentation, is the authority for another Buy tap.
+            if (ordinaryPaymentPending) return false;
+            try
+            {
+                if (CloudServices.ApplePurchaseRecovery.HasUnfinishedOrder(CloudServices.AccountService.PlayerId,
+                    CloudServices.CloudBootstrap.EnvironmentName)) return false;
+            }
+            catch (Exception) { return false; } // An unreadable journal is preserved and fails closed.
+            var product = controller.GetProductById(offer.productId);
+return product?.definition != null && product.definition.storeSpecificId == offer.appleProductId &&
+                product.definition.type == (offer.nonConsumable ? UnityEngine.Purchasing.ProductType.NonConsumable : UnityEngine.Purchasing.ProductType.Consumable) &&
+                product.availableToPurchase && product.metadata != null && product.metadata.localizedPrice > 0 &&
+                !string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode) && !string.IsNullOrWhiteSpace(product.metadata.localizedPriceString);
+        }
+
         public async void Purchase(string productId)
         {
             if (bundleSandboxSelected) { Report("Large/Mega permits only the separately acknowledged development BUY action. General checkout closed."); return; }
-            if (mediumSandboxSelected) { Report("Medium permits only the separately acknowledged development BUY action. General checkout closed."); return; }
+if (mediumSandboxSelected) { Report("Medium permits only the separately acknowledged development BUY action. General checkout closed."); return; }
             if (smallSandboxSelected){ Report("Small Sandbox permits only the separately acknowledged development BUY action. General checkout closed."); return; }
             if (validatedRestoreSelected){ Report("No purchase is permitted in same-install restore mode."); return; }
             if (sandboxNoAds || reconciliationSelected) { Report("General checkout remains closed. Use only the explicitly selected development action."); return; }
@@ -646,6 +685,7 @@ controller.OnStoreConnected += OnStoreConnected;
                 (!offer.CheckoutEnabled && !(sandboxAction && sandboxNoAds && SandboxOfferMatches(offer) && CanBuySandboxNoAds)) ||
                 (sandboxNoAds && !sandboxAction) ||
                 !CloudServices.ApplePurchaseRecovery.SupportedOffer(offer)) { Report("Checkout is not enabled or the store is not ready."); return; }
+            if (!sandboxAction && !CanPurchase(offer)) { Report("Store is busy, unavailable, or a purchase needs recovery. Nothing started."); return; }
             string owner = CloudServices.AccountService.PlayerId;
             long session = CloudServices.AccountService.SessionRevision;
             long revision = storeRevision;
@@ -663,23 +703,27 @@ controller.OnStoreConnected += OnStoreConnected;
                     if (CloudServices.PlayerWallet.AdsRemoved)
                     { Report("This cloud account already owns No Ads. Do not repurchase; restore/reinstall testing is a later step."); return; }
                 }
+                if (productionCheckoutSelected && (!await PrepareProductionBuyAsync(offer, owner, session, revision) || !NativeReady(owner, session, revision)))
+                { Report("Production purchase preparation unavailable. No Apple payment started."); return; }
                 var product = controller.GetProductById(productId);
                 if (product == null || !product.availableToPurchase || product.definition.storeSpecificId != offer.appleProductId ||
-                    product.metadata == null || product.metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode))
+product.metadata == null || product.metadata.localizedPrice <= 0 || string.IsNullOrWhiteSpace(product.metadata.isoCurrencyCode))
                 { Report("Native product metadata is unavailable; checkout blocked."); return; }
-                string token = CloudServices.ApplePurchaseRecovery.AccountToken(owner, CloudServices.CloudBootstrap.EnvironmentName, true);
-                if (controller.AppleStoreExtendedService == null) { Report("Apple store unavailable."); return; }
+                string token = CloudServices.ApplePurchaseRecovery.AccountToken(owner, CloudServices.CloudBootstrap.EnvironmentName, !productionCheckoutSelected);
+                if (controller.AppleStoreExtendedService == null || (productionCheckoutSelected && string.IsNullOrEmpty(token)))
+                { Report("Apple store or server-issued token unavailable."); return; }
                 controller.AppleStoreExtendedService.SetAppAccountToken(Guid.Parse(token));
-                refreshedReceipt = null; // A previously refreshed app receipt predates this new transaction.
+refreshedReceipt = null; // A previously refreshed app receipt predates this new transaction.
                 recoveryTrigger = "purchase";
                 if (sandboxAction)
                 {
                     sandboxPurchaseAttempted = true;
                     Report("Opening one No Ads Sandbox purchase. General checkout remains closed; do not repeat an uncertain order.");
                 }
+                if (!sandboxAction) ordinaryPaymentPending = true;
                 BeginPurchaseFeedback(productId, owner, session, revision);
                 controller.PurchaseProduct(product);
-            }
+}
             catch (Exception exception) { PublishPurchaseFeedback(PurchaseFeedbackState.Uncertain); Report("Checkout blocked: " + exception.GetType().Name + ". Journal retained."); }
             finally { purchaseBusy = false; }
         }
@@ -687,8 +731,12 @@ controller.OnStoreConnected += OnStoreConnected;
         /// <summary>No heartbeat. Called only after a successful connectivity/resume check or explicit restore.</summary>
         public void CheckPendingPurchases(string trigger)
         {
+            if (!productionCheckoutSelected && controller == null && !destroyed &&
+                CloudServices.ApplePurchaseRecovery.ProductionNativeSessionMatches(CloudServices.AccountService.PlayerId,
+                    CloudServices.AccountService.SessionRevision, "production"))
+            { _ = TryInitializeProductionCheckoutAsync(); return; }
             if (bundleSandboxSelected) return; // Initial Large/Mega read-back only; no automatic fetch/retry.
-            if (mediumSandboxSelected) return; // Initial Medium read-back only; no automatic fetch/retry.
+if (mediumSandboxSelected) return; // Initial Medium read-back only; no automatic fetch/retry.
             if (smallSandboxSelected) return; // Initial Small read-back only; no automatic fetch/retry.
             if (validatedRestoreSelected) return;
             if (reconciliationSelected || nativePreflight || controller == null || !connected || !productsReady || fetchBusy || restoreBusy || destroyed ||
@@ -702,8 +750,9 @@ controller.OnStoreConnected += OnStoreConnected;
         /// <summary>Native Apple restore, not a local No Ads grant. UI wiring is a later approved UI step.</summary>
         public void RestorePurchases()
         {
+            if (productionCheckoutSelected) { _ = RestoreProductionNoAdsAsync(); return; }
             if (bundleSandboxSelected) { Report("Large/Mega Sandbox cannot restore other orders."); return; }
-            if (mediumSandboxSelected) { Report("Medium Sandbox cannot restore Small, No Ads or unrelated orders."); return; }
+if (mediumSandboxSelected) { Report("Medium Sandbox cannot restore Small, No Ads or unrelated orders."); return; }
             if (smallSandboxSelected){ Report("Small Sandbox cannot restore No Ads or unrelated orders."); return; }
             if (validatedRestoreSelected){ Report("Same-install restore uses its one explicit attempt; no second restore."); return; }
             if (reconciliationSelected || nativePreflight || sandboxNoAds || controller == null || !connected || !productsReady || restoreBusy || fetchBusy ||
@@ -730,8 +779,9 @@ controller.OnStoreConnected += OnStoreConnected;
         /// <summary>Explicit recovery action; may show Apple's sign-in prompt. Never retries an uncertain redemption.</summary>
         public void RefreshAppleReceipt()
         {
+            if (productionCheckoutSelected) { CheckPendingPurchases("resume"); return; }
             if (bundleSandboxSelected) { Report("Large/Mega receipt refresh is managed only by first-redemption validation; no manual refresh/retry."); return; }
-            if (mediumSandboxSelected) { Report("Medium receipt refresh is managed only by first-redemption validation; no manual refresh/retry."); return; }
+if (mediumSandboxSelected) { Report("Medium receipt refresh is managed only by first-redemption validation; no manual refresh/retry."); return; }
             if (smallSandboxSelected){ Report("Small receipt refresh is managed only by existing first-redemption validation; no manual refresh/retry."); return; }
             if (validatedRestoreSelected){ Report("Same-install restore reuses validated proof; no receipt refresh or redemption."); return; }
             if (reconciliationSelected) { Report("Receipt refresh is managed by the selected reconciliation action only."); return; }
@@ -786,7 +836,8 @@ controller.OnStoreConnected += OnStoreConnected;
         private void OnPurchasesFetched(UnityEngine.Purchasing.Orders orders)
         {
             if (storePriceSelected) return;
-            if (bundleSandboxSelected) { BundleSandboxPurchasesFetched(orders); return; }
+            if (productionCheckoutSelected) { ProductionPurchasesFetched(orders); return; }
+if (bundleSandboxSelected) { BundleSandboxPurchasesFetched(orders); return; }
             if (mediumSandboxSelected) { MediumSandboxPurchasesFetched(orders); return; }
             if (smallSandboxSelected){ SmallSandboxPurchasesFetched(orders); return; }
             if (validatedRestoreSelected){ ValidatedRestorePurchasesFetched(orders); return; }
@@ -814,7 +865,8 @@ controller.OnStoreConnected += OnStoreConnected;
         private async Task ProcessOrderAsync(UnityEngine.Purchasing.Order order, string trigger)
         {
             if (storePriceSelected) return;
-            if (bundleSandboxSelected && (!BundleSandboxReady() || !BundleSandboxOrderMatches(order))) return;
+            if (productionCheckoutSelected) { await ProcessProductionOrderAsync(order, trigger); return; }
+if (bundleSandboxSelected && (!BundleSandboxReady() || !BundleSandboxOrderMatches(order))) return;
             if (mediumSandboxSelected && (!MediumSandboxReady() || !MediumSandboxOrderMatches(order))) return;
             if (smallSandboxSelected &&(!SmallSandboxReady() || !SmallSandboxOrderMatches(order))) return;
             if (validatedRestoreSelected) return;
@@ -916,7 +968,8 @@ controller.OnStoreConnected += OnStoreConnected;
         private void OnPurchaseConfirmed(UnityEngine.Purchasing.Order order)
         {
             if (storePriceSelected) return;
-            if (bundleSandboxSelected && order is UnityEngine.Purchasing.FailedOrder bundleFailed) { ProcessFailedPurchase(bundleFailed); return; }
+            if (productionCheckoutSelected) { ProductionConfirmation(order); return; }
+if (bundleSandboxSelected && order is UnityEngine.Purchasing.FailedOrder bundleFailed) { ProcessFailedPurchase(bundleFailed); return; }
             if (bundleSandboxSelected && (!BundleSandboxReady() || !BundleSandboxOrderMatches(order))) return;
             if (mediumSandboxSelected && order is UnityEngine.Purchasing.FailedOrder mediumFailed) { ProcessFailedPurchase(mediumFailed); return; }
             if (mediumSandboxSelected && (!MediumSandboxReady() || !MediumSandboxOrderMatches(order))) return;
@@ -950,8 +1003,9 @@ controller.OnStoreConnected += OnStoreConnected;
                 if (entry == null || !entry.validated) return;
                 entry.confirmed = true;
                 CloudServices.ApplePurchaseRecovery.Save();
+                ordinaryPaymentPending = false;
                 PublishConfirmedFeedback(entry);
-                Report(bundleSandboxSelected ? BundleSandboxLabel + " Sandbox CONFIRMED after exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
+Report(bundleSandboxSelected ? BundleSandboxLabel + " Sandbox CONFIRMED after exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
                     mediumSandboxSelected ?"Medium Sandbox CONFIRMEDafter exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
                     smallSandboxSelected ? "Small Sandbox CONFIRMED after exact server validation and fresh same-account wallet. General checkout stays closed; no rewards spent or level resumed." :
                     sandboxNoAds ? "Sandbox No Ads purchase CONFIRMED after server validation and fresh cloud entitlement. General checkout stays closed." :
@@ -991,9 +1045,10 @@ controller.OnStoreConnected += OnStoreConnected;
             if (validatedRestoreSelected){ AbortValidatedRestore("native order failed"); return; }
             if (nativePreflight) { Report("Purchase failure callback observed read-only; no purchase initiated or grant attempted."); return; }
             if (order == null) return;
+            ordinaryPaymentPending = false; // Retained unconfirmed entries independently keep ordinary checkout locked.
             confirming.Remove(order.Info?.TransactionID ?? "");
             foreach (var item in order.CartOrdered.Items()) LevelAnalytics.PurchaseFailed(item.Product.definition.id, order.FailureReason.ToString());
-            Report("Purchase failed: " + order.FailureReason + ". Uncertain journals retained.");
+Report("Purchase failed: " + order.FailureReason + ". Uncertain journals retained.");
         }
         private void OnPurchaseDeferred(UnityEngine.Purchasing.DeferredOrder order)
         {
@@ -1026,8 +1081,9 @@ controller.OnStoreConnected += OnStoreConnected;
             ClearPurchaseFeedback();
             if (storePriceSelected){ storeRevision++; InvalidateStorePrices(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); fetchBusy = false; restoreBusy = false;
+            if (productionCheckoutSelected) { InvalidateProduction("cloud account/session changed"); return; }
             if (bundleSandboxSelected) { AbortBundleSandbox("cloud account/session changed"); return; }
-            if (mediumSandboxSelected) { AbortMediumSandbox("cloud account/session changed"); return; }
+if (mediumSandboxSelected) { AbortMediumSandbox("cloud account/session changed"); return; }
             if (smallSandboxSelected) { AbortSmallSandbox("cloud account/session changed"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("cloud account/session changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation cloud account/session changed."); return; }
@@ -1064,8 +1120,9 @@ controller.OnStoreConnected += OnStoreConnected;
             ClearPurchaseFeedback();
             if (storePriceSelected){ StorePriceAccountChanged(); return; }
             storeRevision++; refreshedReceipt = null; receiptRefreshBusy = false; confirming.Clear(); productsReady = false; fetchBusy = false; restoreBusy = false;
+            if (productionCheckoutSelected) { InvalidateProduction("Apple account changed"); return; }
             if (bundleSandboxSelected) { AbortBundleSandbox("Apple account changed"); return; }
-            if (mediumSandboxSelected) { AbortMediumSandbox("Apple account changed"); return; }
+if (mediumSandboxSelected) { AbortMediumSandbox("Apple account changed"); return; }
             if (smallSandboxSelected) { AbortSmallSandbox("Apple account changed"); return; }
             if (validatedRestoreSelected) { AbortValidatedRestore("Apple account changed"); return; }
             if (reconciliationSelected) { AbortReconciliationPreparation("Reconciliation Apple account changed."); return; }

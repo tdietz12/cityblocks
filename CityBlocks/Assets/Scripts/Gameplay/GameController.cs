@@ -403,9 +403,11 @@ namespace Gameplay
         /// <summary>
         /// Attempts to enter power-up mode for the specified booster.
         /// </summary>
+        public bool CanRequestPowerUp(PowerUpType type) => PowerUpStore.CanRequestUse(type);
+
         private bool CloudPowerUpAvailable(PowerUpType type)
         {
-            if (PowerUpStore.CanUse) return true;
+            if (CanRequestPowerUp(type)) return true;
             if (!CloudServices.ConnectivityService.IsOnline)
                 LevelAnalytics.BoosterBlockedOffline(LevelAnalytics.BoosterId(type), LevelFlow.ActiveSession != null ? LevelFlow.ActiveSession.Definition.levelNumber : level, LevelFlow.ActiveSession == null);
             return false;
@@ -414,7 +416,7 @@ namespace Gameplay
         public bool TryBeginPowerUp(PowerUpType type)
         {
             if (!CloudPowerUpAvailable(type)) return false;
-            if (state != GameState.play || moveResolving || powerUpRequestPending || HasPendingComboCelebration || PowerUpStore.Uses(type) <= 0) return false;
+            if (state != GameState.play || moveResolving || powerUpRequestPending || HasPendingComboCelebration) return false;
 
             if (type == PowerUpType.lookAhead)
             {
@@ -435,7 +437,6 @@ namespace Gameplay
             if (state != GameState.play || moveResolving || HasPendingComboCelebration || lookAheadTurnsRemaining > 0) return false;
             if (levelDefinition != null && levelDefinition.moveLimit > 0 && LevelFlow.ActiveSession != null &&
                 LevelFlow.ActiveSession.MovesRemaining <= 0) return false;
-            if (PowerUpStore.Uses(PowerUpType.lookAhead) <= 0) return false;
             _ = ApplyLookAheadAsync();
             return true;
         }

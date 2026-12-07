@@ -1,0 +1,5 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  CityBlocks -> /Users/trevor/Documents/GitHub/cityblocks/CityBlocks/CityBlocksCCM/CityBlocks/bin/Release/net9.0/linux-x64/CityBlocks.dll
+  CityBlocks -> /Users/trevor/Documents/GitHub/cityblocks/CityBlocks/CityBlocksCCM/DeploymentEvidence/production-activation-20261207-154513/published/
+

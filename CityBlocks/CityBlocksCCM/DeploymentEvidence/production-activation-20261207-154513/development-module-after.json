@@ -1,0 +1,122 @@
+{
+  "name": "CityBlocks",
+  "language": "CS",
+  "dateCreated": "2026-11-23T22:38:41Z",
+  "dateModified": "2026-12-07T21:42:50Z",
+  "endpoints": {
+    "AwardLevelRewards": {
+      "parameters": {
+        "levelNumber": "System.Int32"
+      },
+      "returnType": "CityBlocks.CloudCode.LevelRewardResult"
+    },
+    "Bootstrap": {
+      "parameters": {
+        "legacyPowerUps": "System.Collections.Generic.Dictionary`2[System.String,System.Int32]"
+      },
+      "returnType": "CityBlocks.CloudCode.BootstrapResult"
+    },
+    "BuyContinue": {
+      "parameters": {
+        "attemptId": "System.String",
+        "continueIndex": "System.Int32"
+      },
+      "returnType": "CityBlocks.CloudCode.CoinContinueResult"
+    },
+    "ClaimDailyReward": {
+      "parameters": {},
+      "returnType": "CityBlocks.CloudCode.DailyRewardResult"
+    },
+    "GetAccountDeletionRequest": {
+      "parameters": {
+        "operationId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.ManualDeletionResponse"
+    },
+    "GetContinueStatus": {
+      "parameters": {
+        "attemptId": "System.String",
+        "continueIndex": "System.Int32"
+      },
+      "returnType": "CityBlocks.CloudCode.CoinContinueResult"
+    },
+    "GetDailyRewardStatus": {
+      "parameters": {},
+      "returnType": "CityBlocks.CloudCode.DailyRewardResult"
+    },
+    "GetFencedApplePurchaseStatus": {
+      "parameters": {
+        "operationId": "System.String",
+        "productId": "System.String",
+        "transactionId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.ServerMutationResult`1[CityBlocks.CloudCode.ServerPurchaseProof]"
+    },
+    "GetFencedProgressStatus": {
+      "parameters": {
+        "operationId": "System.String",
+        "progress": "CityBlocks.CloudCode.ServerProgressData"
+      },
+      "returnType": "CityBlocks.CloudCode.ServerMutationResult`1[CityBlocks.CloudCode.ServerProgressData]"
+    },
+    "GetRetainedBootstrapStatus": {
+      "parameters": {},
+      "returnType": "System.String"
+    },
+    "GetRewardCatalogStatus": {
+      "parameters": {},
+      "returnType": "CityBlocks.CloudCode.RewardCatalogStatus"
+    },
+    "GetServerTime": {
+      "parameters": {},
+      "returnType": "System.String"
+    },
+    "GetStarterEligibility": {
+      "parameters": {},
+      "returnType": "CityBlocks.CloudCode.StarterClaimResult"
+    },
+    "MigrateDailyRewardState": {
+      "parameters": {
+        "lastClaimUtcDate": "System.String",
+        "streakDay": "System.Int32"
+      },
+      "returnType": "CityBlocks.CloudCode.DailyRewardResult"
+    },
+    "RedeemFencedApplePurchase": {
+      "parameters": {
+        "request": "CityBlocks.CloudCode.ServerPurchaseRequest"
+      },
+      "returnType": "CityBlocks.CloudCode.ServerMutationResult`1[CityBlocks.CloudCode.ServerPurchaseProof]"
+    },
+    "RedeemStarterPurchase": {
+      "parameters": {
+        "localCost": "System.Int32",
+        "localCurrency": "System.String",
+        "receipt": "System.String",
+        "transactionId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.StarterClaimResult"
+    },
+    "RequestAccountDeletion": {
+      "parameters": {
+        "analyticsUserId": "System.String",
+        "operationId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.ManualDeletionResponse"
+    },
+    "SynchronizeProgress": {
+      "parameters": {
+        "operationId": "System.String",
+        "progress": "CityBlocks.CloudCode.ServerProgressData"
+      },
+      "returnType": "CityBlocks.CloudCode.ServerMutationResult`1[CityBlocks.CloudCode.ServerProgressData]"
+    },
+    "UsePowerUp": {
+      "parameters": {
+        "powerUp": "System.String",
+        "useId": "System.String"
+      },
+      "returnType": "CityBlocks.CloudCode.PowerUpUseResult"
+    }
+  }
+}

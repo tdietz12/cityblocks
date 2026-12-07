@@ -1,0 +1,22 @@
+{
+  "statements": [
+    {
+      "Action": [
+        "Write"
+      ],
+      "Effect": "Deny",
+      "Principal": "Player",
+      "Resource": "urn:ugs:economy:/**/currencies**",
+      "Sid": "DenyPlayerCurrencyWrites"
+    },
+    {
+      "Action": [
+        "Write"
+      ],
+      "Effect": "Deny",
+      "Principal": "Player",
+      "Resource": "urn:ugs:economy:/**/inventory**",
+      "Sid": "DenyPlayerInventoryWrites"
+    }
+  ]
+}

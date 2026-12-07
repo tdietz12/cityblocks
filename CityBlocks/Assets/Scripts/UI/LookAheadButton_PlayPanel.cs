@@ -24,7 +24,7 @@ namespace UI
         {
             int uses = PowerUpStore.Uses(GameController.PowerUpType.lookAhead);
             bool inEffect = game != null && game.LookAheadTurnsRemaining > 0;
-            if (button != null) button.interactable = PowerUpStore.CanUse && game != null && !game.IsPowerUpRequestPending && uses > 0 && !inEffect;
+            if (button != null) button.interactable = game != null && game.CanRequestPowerUp(GameController.PowerUpType.lookAhead) && !game.IsPowerUpRequestPending && !inEffect;
             if (label != null)
             {
                 label.text = inEffect
