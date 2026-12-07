@@ -348,6 +348,16 @@ All events include `player_level_max`, `session_number`, `is_online`, `account_k
 
 # Implementation Steps
 
+## Approved continuation order — supersedes older continuation/test instructions
+- Read `Assets/Plans/cityblocks-current-handoff.md` first. Its minimum manual-deletion policy supersedes the historical Step-45 automation/capability gates below.
+- **Batch 1 — Local deletion-only cleanup (approved to start):** remove abandoned automated-deletion coordinator/cleanup prototypes, their obsolete tests, and isolated deletion-development tooling/project/reference. Preserve the production manual request/status module and linked source, owner-scoped local closure/sign-out, explicit Start fresh, receipt/recovery evidence, consent preferences, and saved checkpoint numeric compatibility. Retain the manual operator procedure and focused manual-flow tests. No deployed module, account, queue or other cloud resource removal.
+- **Batch 2 — Restoration/account-recovery gap review:** inspect the existing lanes and completed evidence; identify only genuinely unfinished release-relevant work and propose a meaningful implementation batch for separate approval. Preserve native purchase/restore lanes and store shapes/styles. No automatic account switching, reinstall, purchases or repeated tests.
+- **Batch 3 — Close Steps 42/43:** preserve +5 moves at 500 / 1000 / 1500 coins (third onward), server-confirmed debit, same-board continuation, and wallet-only IAP grants. The completed live 500-coin check is not repeated. Decide with the user whether remaining fail-screen/offline/relaunch cases warrant a scoped checkpoint; no automatic spending or stalled Play Mode retries.
+- **Batch 4 — Close Step 46:** existing consent code/UI is implemented. Retain an accessible opt-out; review existing evidence and, only if still needed and approved, perform one ordinary iOS consent checkpoint. No new consent/backend platform.
+- **Then Step 52 — Full-app dead-code cleanup:** separately approved, reference-aware cleanup after the functional gaps above are closed or explicitly deferred. Remove unused code/tooling without changing core behavior, purchase history or scene references; one consolidated verification and review stop.
+- Step 44 Rescue IAP remains cancelled; legacy coin-pack rework is deferred. Steps 47–51 UI export remain held until redefined and are not prerequisites silently blocking Step 52. UI/UX and first-50-level design follow restoration/recovery/deletion priorities as separate work.
+- Each batch is meaningful implementation work followed by one consolidated verification and a review stop. Approval of this order is not standing approval for later implementation, production changes, cloud deletion/revocation, purchases/spending, account switching, reinstall, package/settings changes or builds. Never repeat completed tests without a relevant change; no new deletion test platforms/simulator setup.
+
 ## How we'll work through these
 - Every step is **small and self-contained** and ends at a **🔍 Review checkpoint**. I execute **one step per request**, then stop and report: files changed, how to verify, and any open questions. You review and leave feedback, we adjust the plan if needed, and then you tell me to run the next step.
 - **🧑 You** marks manual work I can't do from the Editor (Unity Dashboard, App Store Connect, device/TestFlight testing, building Apple plugin tarballs). For those I give you exact click-by-click instructions.
@@ -701,8 +711,19 @@ All events include `player_level_max`, `session_number`, `is_online`, `account_k
 
 ## Milestone J — Compliance
 
-#### Step 45 — Delete Account · M · 🟡 guarded client preparation implemented; live deletion CLOSED
-- **Approach:** In-app staged deletion with explicit confirmation, owner/session/environment-bound checkpoints, verified server cleanup, Authentication deletion, then owner-scoped local reset. No new background-job platform, service-account credentials in the client, or unrelated backend expansion.
+#### Step 45 — Delete Account · M · minimum manual flow ACTIVATED / release export completed
+- **Current approach:** Settings submits an in-app request to production `CityBlocksAccounts`. Only after server receipt, clear the requesting owner's local progress and sign out. UI says **Deletion requested**, not Account deleted. Developer manually removes the backend account AND associated game data within 3 days; follow `CityBlocksCCM/ManualAccountDeletionOperations.md`. Fresh guest creation requires explicit Start fresh.
+- **Current implementation:** production/release client enabled; Editor/development disabled. `Assets/CloudCode/CityBlocksAccounts.ccmr` references `CityBlocksAccountsCCM/CityBlocksAccounts.sln`, linking `CityBlocksCCM/CityBlocks/ManualDeletionRequests.cs`. Gameplay/purchase `CityBlocks` was NOT redeployed. Preserve request references, purchase/recovery evidence, consent preferences, and other owners/environments.
+- **Completed release output:** ordinary iOS release Xcode export succeeded, 0 errors / 21 existing warnings: `Builds/CityBlocks-Minimal-Account-Deletion-20261207-012356`. NOT signed, archived or submitted. Build/activation approval is consumed, not standing permission for more builds/deployments or destructive operations.
+- **Open limitations:** actual SDK local sign-out/fresh-start remains unverified; additional deletion test setup was declined. Operator monitoring/fulfilment is necessary; Apple acceptance is not guaranteed. No automatic erasure/revocation job or additional deletion infrastructure is in scope.
+- **Next:** approved local deletion-only cleanup described in the continuation order above, followed by one local verification and review stop. Do not repeat completed cloud/device tests or unchanged stalled Play Mode retries.
+- **Local cleanup implementation:** removed unused client automated proof/transport/coordinator, `AccountDeletionCleanup.cs` and old preparation tests; removed one-off deletion-development/production-activation Editor tooling and its asmdef, development `.ccmr`, solution/project/source/publish-profile files. Retained the historical development deployment report and generated artifacts; deployed development module/accounts/queue are unchanged. Manual request/closure/UI tests and production account module/source are retained. Legacy checkpoint enum numbers are explicitly frozen at 0–14.
+- **Backend dependency exception:** `CityBlocksCCM/CityBlocks/AccountDeletion.cs` is referenced by retained account lifecycle/purchase prototypes and their tests. It and the connected backend tests were NOT removed; removing that dependency cluster belongs to separately reviewed Step 52, not this focused client/tooling cleanup. No backend source, gameplay/purchase deployment or provider state changed.
+- **Cleanup verification:** completed one local post-cleanup pass: Unity compilation successful; no remaining Assets source references to removed automated types/tooling; all 15 checkpoint enum values unchanged; retained production/manual source and operator evidence present; removed files absent; MainMenu/Settings missing scripts = 0. Existing affected fixtures passed: 39 manual request/client/UI + 77 local-closure/client/UI + 14 deletion UI = **130 checks**. Temporary files/fixture scenes only; MainMenu clean, outside Play Mode, console errors = 0. No live SDK/device deletion, cloud calls, account changes, purchases/spends, deployments or builds. Review stop; restoration/recovery gap review is the next batch.
+
+##### Historical Step-45 preparation — superseded, not current requirements
+The following preparation record is historical only. Its closed-live status, automated finalization/capability gates, test-platform work and continuation prompts are superseded by the current manual policy and compact handoff. Do not execute them as outstanding work.
+- **Historical approach:** In-app staged deletion with explicit confirmation, owner/session/environment-bound checkpoints, verified server cleanup, Authentication deletion, then owner-scoped local reset. No new background-job platform, service-account credentials in the client, or unrelated backend expansion.
 - **First reviewable batch:** Complete guarded client preparation: Settings entry and confirmation, deletion coordinator and dependency interfaces, persistence/restart handling, mutation-blocking integration, owner-scoped reset design and fixture tests, and installed-API capability audit. Live deletion remains CLOSED during this batch. No deployment, player deletion, balance reset, provider unlink/revocation, account switching, reinstall, or iOS build is approved by this plan review.
 - **Release checkpoint:** Successful end-to-end deletion must remove the account and applicable associated data; a subsequent explicit start must not re-upload deleted saves. Guarded preparation alone does not satisfy App Review.
 - **⚠ Must ship before** App Store submission including account features. Final service cleanup and Apple-provider obligations remain release gates, not optional work.
@@ -785,10 +806,11 @@ Interrupted / uncertain live outcome (future enabled batch):
 - Before live success: verify service data removal, Authentication disappearance, provider behavior, interrupted deletion and subsequent clean startup without old-owner re-upload. Keep purchases/restore semantics accurate: deleting CityBlocks data does not delete Apple transaction history or imply a refund.
 - Production enablement and App Store submission remain separate gates. The initial UI/coordinator batch is preparation, not a claim of complete account deletion or compliance.
 
-#### Step 46 — Analytics consent toggle · S
-- **Files:** `AnalyticsSink.cs`, `AccountSettingsPanel.cs`.
-- **Note (found in Step 10):** iOS player builds define `ENABLE_UNITY_CONSENT`, where `StartDataCollection()` is obsolete and **throws if anything has set `EndUserConsent`** (nothing does today, so it works). Switch `AnalyticsSink` to `EndUserConsent.SetConsentState` (AnalyticsIntent only, preserving AdsIntent) under `#if ENABLE_UNITY_CONSENT`, keeping `StartDataCollection` for the Editor.
-- **🔍 Checkpoint:** Turning it off stops data collection; the setting persists across launches.
+#### Step 46 — Analytics consent toggle · S · code/UI implemented; verification closure pending
+- **Files:** `AnalyticsSink.cs`, `AccountSettingsPanel.cs`, `AccountSettingsPanel.prefab`; existing `AnalyticsConsentTests.cs` checks.
+- **Implemented:** Analytics ON by default; saved OFF preference persists. Settings control is wired in prefab/MainMenu. OFF rejects custom/standard events and clears the application buffer. `ENABLE_UNITY_CONSENT` uses `EndUserConsent.SetConsentState` for AnalyticsIntent only, preserving AdsIntent; Editor retains the SDK Start/Stop collection path. CloudBootstrap applies consent before SDK initialization. Keep an accessible way to withdraw consent; default ON is not an explicit player opt-in.
+- **Remaining:** review existing verification evidence without repeating completed tests. If still needed, separately approve one ordinary iOS OFF → relaunch → remains OFF/collection stopped → re-enable checkpoint. Existing idle-Editor checks do not prove initialized iOS SDK behavior. No new consent UI/system or test platform unless a concrete defect requires a scoped fix.
+- **🔍 Checkpoint:** Turning it off stops SDK data collection; the setting persists across launches. Report code/static verification separately from device verification.
 - **Depends on:** 11, 17
 
 ---
@@ -824,15 +846,16 @@ Interrupted / uncertain live outcome (future enabled batch):
 
 ## Milestone L — Cleanup & launch
 
-#### Step 52 — Remove dead code · S
-- **Files:** ~~`StoreProviderBridge.cs`~~ (already deleted in Step 11), leftoverlocal grant code in `PowerUpStore.cs`, deprecated `softCurrency/hardCurrency`, the spike script.
-- **🔍 Checkpoint:** Compiles; all tests pass; nothing in the scenes is missing a reference.
-- **Depends on:** 37–44
+#### Step 52 — Remove dead code · S · after approved functional-gap closure
+- **Scope:** Full-app reference-aware dead-code cleanup, separately approved after restoration/recovery, Steps 42/43 and Step 46 are closed or explicitly deferred. The earlier deletion-only cleanup is a focused batch, not permission for a broad refactor.
+- **Candidate files:** ~~`StoreProviderBridge.cs`~~ (already deleted in Step 11), genuinely unused local grant code in `PowerUpStore.cs`, deprecated `softCurrency/hardCurrency`, unused spike/tooling scripts. Inspect current references first; preserve native development/Sandbox purchase/restore lanes, all ten offers and their styling, purchase/recovery records and saved-data compatibility. Do not remove active fallback behavior just because it looks old.
+- **🔍 Checkpoint:** Compiles; affected checks pass in one consolidated verification; no missing scene/prefab references. No production/device mutations or new build included.
+- **Depends on:** relevant functional work from 37–43, minimum manual Step 45, and Step 46 closure; cancelled Step 44 and held Steps 47–51 do not silently block this step.
 
-#### Step 53 — Production deploy & release checklist · S (🧑 + me)
-- **Do:** Deploy the `.ccmr`, `.rc`, `.ac` and Economy files to `production`; switch the build environment; run the full device checklist below on TestFlight.
-- **🔍 Checkpoint:** Every item under Verification & Testing passes.
-- **Depends on:** all
+#### Step 53 — Production release checklist · S (🧑 + me) · separate approval
+- **Do:** Review already-deployed resources and the existing release export first. Only deploy genuinely required changes with fresh approval; never blanket-redeploy gameplay/purchase resources. Signing/archive/submission of the existing export, additional builds, production changes and device tests require their own scoped approval.
+- **🔍 Checkpoint:** Applicable release checks are passed or honestly recorded as unverified/deferred under the compact handoff and current minimum scope. Historical automatic-deletion/UI-export checks below are not current requirements; do not repeat completed checks.
+- **Depends on:** approved release-critical work, not held/cancelled features.
 
 ## Design notes referenced by the steps
 - **Sign-in order (Steps 15–17):** cached session token → `SignInAnonymouslyAsync()` restores it silently (works for any linked account) · otherwise Game Center: `GKLocalPlayer.Authenticate()` → `FetchItems()` → `SignInWithAppleGameCenterAsync(signature, teamPlayerId, publicKeyUrl, salt, timestamp)` · otherwise the fallback panel: `SignInWithAppleAsync(idToken)` or `SignInAnonymouslyAsync()`. On a new device, signing in with the same Game Center/Apple ID returns the same `PlayerId`, so the cloud snapshot restores everything.
@@ -875,7 +898,7 @@ Interrupted / uncertain live outcome (future enabled batch):
 5. No-ads: buy, reinstall, Restore Purchases → ads stay off; offline after owning → ads still off.
 6. Fail a level with enough coins → explicit server-confirmed +5 moves on same board; insufficient coins → Store. Costs remain provisional until reviewed. Purchasing an IAP only credits its rewards; never auto-spends coins or resumes the run. Legacy coin-only packs remain deferred.
 7. Airplane mode: levels & Endless playable; power-up buttons locked with toast; continue/store show offline banner; win offline → coins appear after reconnect (queued result).
-8. Delete Account → data wiped, next launch is a brand-new player. Mandatory before account-feature App Store submission.
+8. Delete Account → server acknowledges request; only the requesting owner's local progress is cleared and the user signs out; UI says Deletion requested. Developer fulfils account AND associated game-data removal manually within 3 days. Next launch must not silently create a new account or re-upload the closed owner's saves; Start fresh is explicit. Actual SDK local closure remains unverified, and no new destructive device test is authorized by this checklist.
 9. UGS Analytics Event Browser shows all events from checks 1–8 with correct params. Crash reporting is out of scope; no forced crash/symbol-upload gate.
 10. Retention funnel check (after Step 11, again at launch): in the Data Explorer, build `session_start → level_select → level_start → level_complete` and `level_fail → continue_offered → continue_purchased` funnels and confirm numbers are plausible for a 1-day TestFlight group; level 1–10 win rate and restart rate can be charted per level from `attempt_id`.
 11. Wallet refresh: change a player's coin balance in the Dashboard → the game shows it after backgrounding and resuming; airplane mode during a purchase → grant arrives once after reconnect.
@@ -898,7 +921,7 @@ Interrupted / uncertain live outcome (future enabled batch):
 
 ## Risks / open items to confirm during implementation
 - **StoreKit 2 receipt ↔ Economy Apple redemption compatibility** (Step 35 spike; Cloud Code JWS fallback ready).
-- **UGS Analytics consent API:** Editor uses `StartDataCollection()`; iOS builds define `ENABLE_UNITY_CONSENT` (obsolete warning, works while no SDK sets `EndUserConsent`). Migrate in Step 46.
+- **UGS Analytics consent API:** Step 46 migration is implemented: Editor uses SDK Start/StopDataCollection; iOS `ENABLE_UNITY_CONSENT` uses EndUserConsent AnalyticsIntent while preserving AdsIntent. Remaining device verification is scoped separately; do not redo the migration.
 - Exact Economy/Analytics package versions compatible with Unity 6000.4.5f1.
 - Apple plugin build (Apple's unityplugins require building tarballs on macOS with Xcode).
 - UGS Analytics consent requirements per region (GDPR/PIPL) — consent prompt behavior to be confirmed with legal.
