@@ -43,6 +43,24 @@ namespace Editor
                 return;
             }
             DrawPrefabInspector();
+            EditorGUILayout.Space(12);
+            EditorGUILayout.HelpBox("Sets local player progress to this level and starts a fresh run. Cloud progression sync stays paused in local test mode. Power-ups, sign-in, login streak and endless saves are preserved.", MessageType.Info);
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating))
+            {
+                if (GUILayout.Button("Test This Level", GUILayout.Height(36)))
+                {
+                    serializedObject.ApplyModifiedProperties();
+                    try
+                    {
+                        EditorTools.SaveDataEditorMenu.TestLevel(levelDef);
+                    }
+                    catch (Exception exception)
+                    {
+                        EditorUtility.DisplayDialog("Cannot Test Level", exception.Message, "OK");
+                    }
+                    GUIUtility.ExitGUI();
+                }
+            }
         }
 
         private void DrawGridMatrix()

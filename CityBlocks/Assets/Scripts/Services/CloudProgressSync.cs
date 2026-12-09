@@ -28,6 +28,28 @@ namespace CloudServices
         public static string LastSyncUtc { get; private set; }
         public static bool HasPendingChanges => instance != null && instance.dirty;
 
+#if UNITY_EDITOR
+        private const string EditorLocalTestKey = "CityBlocks.Debug.LocalProgressTest";
+        public static bool EditorLocalTestActive => UnityEditor.SessionState.GetBool(EditorLocalTestKey, false);
+
+        /// <summary>Keep local test progression separate from cloud saves and owner checkpoints.</summary>
+        public static void BeginEditorLocalTest()
+        {
+            UnityEditor.SessionState.SetBool(EditorLocalTestKey, true);
+            if (instance == null) return;
+            instance.generation++; // Discard any result already in flight before the reset.
+            instance.stopping = true;
+            LastSyncUtc = null;
+        }
+
+        public static void EndEditorLocalTest()
+        {
+            if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Stop Play Mode before restoring cloud progression sync.");
+            UnityEditor.SessionState.EraseBool(EditorLocalTestKey);
+        }
+#endif
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { instance = null; LastSyncUtc = null; }
 
@@ -42,6 +64,14 @@ namespace CloudServices
 
         private void Awake()
         {
+#if UNITY_EDITOR
+            if (EditorLocalTestActive)
+            {
+                stopping = true;
+                Debug.Log("[CloudProgress] Local player test active. Cloud progression and owner checkpoints are untouched.");
+                return;
+            }
+#endif
             files = new Data_Persistence.FileHandler(Application.persistentDataPath, "SaveGameData", "ProgressionData");
             snapshot = CaptureLocal();
             try

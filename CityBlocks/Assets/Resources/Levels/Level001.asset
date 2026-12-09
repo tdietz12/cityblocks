@@ -34,7 +34,8 @@ MonoBehaviour:
     - {fileID: 3468878906791932018, guid: 87fbd168c5c504a259f04cb1c9b75199, type: 3}
   - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
       type: 3}
-    tutorialSteps: []
+    tutorialSteps:
+    - {fileID: 3468878906791932018, guid: 3d4965a7e22c04c8cb488ca14ae9e590, type: 3}
   - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
       type: 3}
     tutorialSteps: []

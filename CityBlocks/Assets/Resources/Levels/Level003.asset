@@ -68,7 +68,7 @@ MonoBehaviour:
   objectives:
   - type: 0
     target: 4
-    towerPrefab: {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af,
+    towerPrefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
       type: 3}
     useRemovalTarget: 0
   tutorialSteps: []

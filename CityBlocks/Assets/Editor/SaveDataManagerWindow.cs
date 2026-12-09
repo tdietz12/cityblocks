@@ -24,6 +24,26 @@ namespace EditorTools
             SaveDataManagerWindow.ShowWindow();
         }
 
+        private static void PrepareLocalPlayerReset()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode && !Application.isPlaying)
+                throw new InvalidOperationException("Wait for the Play Mode transition to finish before resetting the player.");
+            if (Application.isPlaying && LevelFlow.ActiveSession != null &&
+                (LevelFlow.ActiveSession.ContinueBusy || LevelFlow.ActiveSession.HasPendingCoinContinue))
+                throw new InvalidOperationException("Finish the pending continue before resetting the player.");
+
+            CloudServices.CloudProgressSync.BeginEditorLocalTest();
+            // Exit first: ExitToMenu saves the held session object. Doing this after the reset
+            // would write the old progression straight back over the newly selected level.
+            if (Application.isPlaying)
+            {
+                if (DataPersistenceController.instance != null) DataPersistenceController.instance.NewGame();
+                if (LevelFlow.ActiveSession != null ||
+                    UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "EndlessMode")
+                    LevelFlow.GoToMenu();
+            }
+        }
+
         [MenuItem(DeleteAllMenuPath, false, 20)]
         public static void DeleteAllSaveFilesAndReset()
         {
@@ -41,6 +61,7 @@ namespace EditorTools
 
             if (!confirmed) return;
 
+            PrepareLocalPlayerReset();
             string persistentPath = Application.persistentDataPath;
             string[] filesToDelete =
             {
@@ -72,22 +93,8 @@ namespace EditorTools
             PlayerPrefs.DeleteAll();
             PlayerPrefs.Save();
 
-            // Reset active in-memory controller if running in Play Mode
-            if (Application.isPlaying)
-            {
-                if (DataPersistenceController.instance != null)
-                {
-                    DataPersistenceController.instance.NewGame();
-                }
-
-                if (LevelFlow.ActiveSession != null)
-                {
-                    LevelFlow.ActiveSession.Progress.activeRun = null;
-                    LevelFlow.GoToMenu();
-                }
-
-                RefreshActiveUI();
-            }
+            // The old runtime session was retired before deleting the saves.
+            RefreshActiveUI();
 
             Debug.Log($"[SaveDataEditorMenu] Save data reset successfully. ({deletedCount} files deleted, PlayerPrefs cleared). The game is back to new player state.");
             EditorUtility.DisplayDialog(
@@ -116,6 +123,7 @@ namespace EditorTools
 
             targetLevel = Mathf.Clamp(targetLevel, minLevel, maxLevel);
 
+            PrepareLocalPlayerReset();
             LevelProgressData existing = LevelProgressStore.Load();
             LevelProgressData data = new LevelProgressData();
             data.highestUnlockedLevel = targetLevel;
@@ -151,7 +159,8 @@ namespace EditorTools
                 }
             }
 
-            LevelProgressStore.Save(data);
+            if (!LevelProgressStore.TrySave(data))
+                throw new IOException("Could not save the selected player level. Check the Console for the file error.");
 
             string persistentPath = Application.persistentDataPath;
 
@@ -192,25 +201,8 @@ namespace EditorTools
                 PlayerPrefs.Save();
             }
 
-            // Sync active runtime state if playing
-            if (Application.isPlaying)
-            {
-                if (DataPersistenceController.instance != null)
-                {
-                    DataPersistenceController.instance.NewGame();
-                }
-
-                if (LevelFlow.ActiveSession != null)
-                {
-                    if (LevelFlow.ActiveSession.Progress != null)
-                    {
-                        LevelFlow.ActiveSession.Progress.activeRun = null;
-                    }
-                    LevelFlow.GoToMenu();
-                }
-
-                RefreshActiveUI();
-            }
+            // The old runtime session was retired before replacing the save.
+            RefreshActiveUI();
 
             Debug.Log($"[SaveDataEditorMenu] Player set to Level {targetLevel}. (Highest unlocked: {data.highestUnlockedLevel}, Completed count: {data.completedLevels.Count}, Tutorial complete: {data.levelTutorialComplete})");
 
@@ -236,6 +228,39 @@ namespace EditorTools
 
         private const string MainMenuScenePath = "Assets/Scenes/MainMenu.unity";
         private const string ForceDailyModalOnPlayKey = "CityBlocks.Debug.ForceDailyModalOnPlay";
+        private const string TestLevelOnPlayKey = "CityBlocks.Debug.TestLevelOnPlay";
+
+        public static void TestLevel(LevelDefinition definition)
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Stop Play Mode and wait for compilation before testing a level.");
+            if (definition == null)
+                throw new InvalidOperationException("Select a level definition.");
+            if (!definition.IsValid(out string validationError))
+                throw new InvalidOperationException(validationError);
+            if (LevelCatalog.Get(definition.levelNumber) != definition)
+                throw new InvalidOperationException("This definition is not the playable catalog entry for Level " + definition.levelNumber + ". Check its Resources/Levels location and duplicate level numbers.");
+            foreach (string requiredScene in new[] { MainMenuScenePath, "Assets/Scenes/EndlessMode.unity" })
+            {
+                bool enabled = false;
+                foreach (var scene in EditorBuildSettings.scenes)
+                    if (scene.enabled && scene.path == requiredScene) enabled = true;
+                if (!enabled) throw new InvalidOperationException("Required scene is not enabled in the scene list: " + requiredScene);
+            }
+            if (!UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            AssetDatabase.SaveAssetIfDirty(definition);
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().path != MainMenuScenePath)
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(MainMenuScenePath);
+            ResetPlayerToLevel(definition.levelNumber,
+                markPreviousCompleted: definition.levelNumber > 1,
+                completeTutorial: definition.levelNumber > 1,
+                clearEndlessSave: false);
+            SessionState.EraseBool(ForceDailyModalOnPlayKey);
+            SessionState.SetInt(TestLevelOnPlayKey, definition.levelNumber);
+            // This callback survives either Play Mode reload setting via SessionState.
+            EditorApplication.EnterPlaymode();
+        }
 
         /// <summary>
         /// Prepares a daily reward test. Makes today's reward claimable (next streak day if already claimed today).
@@ -286,15 +311,35 @@ namespace EditorTools
         [InitializeOnLoadMethod]
         private static void RegisterPlayModeHook()
         {
-            EditorApplication.playModeStateChanged += state =>
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.EnteredEditMode)
             {
-                if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(ForceDailyModalOnPlayKey, false)) return;
-                SessionState.EraseBool(ForceDailyModalOnPlayKey);
-                // Wait a frame so the scene's Start() has run; if it already opened the modal (reward claimed), nothing more to do.
-                EditorApplication.delayCall += () =>
+                SessionState.EraseInt(TestLevelOnPlayKey);
+                return;
+            }
+            if (state != PlayModeStateChange.EnteredPlayMode) return;
+            int testLevel = SessionState.GetInt(TestLevelOnPlayKey, 0);
+            SessionState.EraseInt(TestLevelOnPlayKey);
+            bool forceDaily = SessionState.GetBool(ForceDailyModalOnPlayKey, false);
+            if (forceDaily) SessionState.EraseBool(ForceDailyModalOnPlayKey);
+            // Read the selected local state again after Start, including when scene/domain reload is off.
+            EditorApplication.delayCall += () =>
+            {
+                if (!Application.isPlaying) return;
+                if (testLevel > 0)
                 {
-                    if (Application.isPlaying && DailyLoginStreakService.CanClaim) ForceOpenDailyModal();
-                };
+                    // A new Level 1 player may already have auto-entered the tutorial in Start().
+                    if (!LevelFlow.IsLevelMode && !LevelFlow.StartLevel(testLevel))
+                        Debug.LogError("[SaveDataEditorMenu] Could not start test Level " + testLevel + ".");
+                    return;
+                }
+                RefreshActiveUI();
+                if (forceDaily && DailyLoginStreakService.CanClaim) ForceOpenDailyModal();
             };
         }
 
@@ -453,6 +498,7 @@ public static void RefreshActiveUI()
                     Repaint();
                 });
                 if (this == null) return;
+                CloudServices.CloudProgressSync.EndEditorLocalTest();
                 targetLevel = 1;
                 completeTutorial = false;
                 markPreviousCompleted = false;
@@ -496,6 +542,23 @@ public static void RefreshActiveUI()
 
             // Current Player State Box
             DrawCurrentStateBox();
+            if (CloudServices.CloudProgressSync.EditorLocalTestActive)
+            {
+                EditorGUILayout.HelpBox("Local player test active. Your selected level is kept across Play sessions, including with Reload Domain off. Cloud progression sync is paused; cloud saves, balances and reward history are not reset. Account and wallet services still work.", MessageType.Info);
+                using (new EditorGUI.DisabledScope(settingPlayerLevel || EditorApplication.isPlayingOrWillChangePlaymode))
+                {
+                    if (GUILayout.Button("Resume Cloud Progress on Next Play"))
+                    {
+                        CloudServices.CloudProgressSync.EndEditorLocalTest();
+                        statusMessage = "Cloud progression sync restored. On next Play, saved account progress may replace this local test level.";
+                        statusMessageType = MessageType.Warning;
+                    }
+                }
+            }
+            else
+            {
+                EditorGUILayout.HelpBox("Normal cloud progression sync. Setting a local test level pauses progression sync so older account progress cannot restore over it.", MessageType.None);
+            }
 
             EditorGUILayout.Space(10);
 

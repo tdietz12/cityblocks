@@ -42,15 +42,15 @@ MonoBehaviour:
       type: 3}
     tutorialSteps: []
   _weightedQueue:
-  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
-      type: 3}
-    weight: 3
   - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
       type: 3}
-    weight: 2
+    weight: 3
   - prefab: {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c,
       type: 3}
-    weight: 2
+    weight: 3
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 1
   levelNumber: 2
   difficulty: 0
   columns: 3
@@ -61,11 +61,11 @@ MonoBehaviour:
   obstacles: []
   queue: []
   randomMaximumLevel: 3
-  moveLimit: 5
+  moveLimit: 15
   objectives:
   - type: 0
     target: 3
-    towerPrefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
+    towerPrefab: {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216,
       type: 3}
     useRemovalTarget: 0
   tutorialSteps: []
