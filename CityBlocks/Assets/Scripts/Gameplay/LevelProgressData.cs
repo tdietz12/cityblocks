@@ -30,6 +30,34 @@ namespace Gameplay
         public List<Vector3> board = new List<Vector3>();
         public bool obstacleStateInitialized;
         public List<ObstacleSaveData> obstacles = new List<ObstacleSaveData>();
+        public int pieceSaveVersion;
+        public List<QueuePieceSaveData> queuePieces = new List<QueuePieceSaveData>();
+        public List<TowerPieceSaveData> towerPieces = new List<TowerPieceSaveData>();
+        public int breakablesRemoved;
+        public int fallingUnbreakablesRemoved;
+        public int requiredBreakables;
+        public int requiredFallingUnbreakables;
+        public int tutorialEntryIndex = -1;
+        public int tutorialStepIndex;
+        public bool tutorialEntryDismissed;
+        public bool tutorialGuidanceCompleted;
+        public List<string> removedRequiredPieceIds = new List<string>();
+    }
+
+    [Serializable]
+    public class QueuePieceSaveData
+    {
+        public string prefabId;
+        public int orderedEntryIndex = -1;
+    }
+
+    [Serializable]
+    public class TowerPieceSaveData
+    {
+        public string prefabId;
+        public int towerLevel;
+        public int column;
+        public int row;
     }
 
     [Serializable]
@@ -39,6 +67,8 @@ namespace Gameplay
         public int column;
         public int row;
         public int durability;
+        public string prefabId;
+        public string requiredPieceId;
     }
 
     [Serializable]

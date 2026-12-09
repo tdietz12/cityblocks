@@ -12,49 +12,60 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
   m_Name: Level001
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
+  _formatVersion: 1
+  _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
+  _prefabGrid:
+  - cells:
+    - {fileID: 0}
+    - {fileID: 4392721627471443193, guid: 927e2ceee6fa0b24e8020c743e78a52a, type: 3}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  _orderedQueue:
+  - prefab: {fileID: 4392721627471443193, guid: 927e2ceee6fa0b24e8020c743e78a52a,
+      type: 3}
+    tutorialSteps:
+    - {fileID: 3468878906791932018, guid: 87fbd168c5c504a259f04cb1c9b75199, type: 3}
+  - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
+      type: 3}
+    tutorialSteps: []
+  - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
+      type: 3}
+    tutorialSteps: []
+  _weightedQueue:
+  - prefab: {fileID: 4392721627471443193, guid: 927e2ceee6fa0b24e8020c743e78a52a,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
+      type: 3}
+    weight: 1
   levelNumber: 1
   difficulty: 0
   columns: 3
   rows: 3
-  grid:
-  - cells:
-    - 
-    - 1
-    - 
-  - cells:
-    - 
-    - 
-    - 
-  - cells:
-    - 
-    - 
-    - 
+  grid: []
   unavailableCells: []
-  startingBlocks:
-  - column: 1
-    row: 0
-    towerLevel: 1
+  startingBlocks: []
   obstacles: []
-  queue:
-  - type: 0
-    exactLevel: 1
-    minimumLevel: 0
-    maximumLevel: 0
-  - type: 0
-    exactLevel: 2
-    minimumLevel: 0
-    maximumLevel: 0
-  - type: 0
-    exactLevel: 2
-    minimumLevel: 0
-    maximumLevel: 0
+  queue: []
   randomMaximumLevel: 3
   moveLimit: 5
   objectives:
   - type: 0
     target: 3
-  tutorialSteps:
-  - {fileID: 3468878906791932018, guid: 87fbd168c5c504a259f04cb1c9b75199, type: 3}
+    towerPrefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
+      type: 3}
+    useRemovalTarget: 0
+  tutorialSteps: []
   showAdAfterWin: 0
   firstWinRewards:
     coins: 20

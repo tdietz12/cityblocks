@@ -6,7 +6,7 @@ namespace Gameplay
 {
     public enum LevelDifficulty { Normal, Hard, VeryHard }
     public enum QueueEntryType { Exact, RandomAny, RandomRange }
-    public enum LevelObjectiveType { ReachTowerLevel, ReachScore }
+    public enum LevelObjectiveType { ReachTowerLevel, ReachScore, RemoveAllBreakables, RemoveAllFallingUnbreakables }
     public enum BoardObstacleType { Breakable, FixedUnbreakable, FallingUnbreakable }
 
     [Serializable]
@@ -40,6 +40,8 @@ namespace Gameplay
     {
         public LevelObjectiveType type;
         [Min(1)] public int target = 1;
+        [HideInInspector] public GameObject towerPrefab;
+        [HideInInspector] public bool useRemovalTarget;
     }
 
     [Serializable]
@@ -66,24 +68,23 @@ namespace Gameplay
         }
     }
 
-    [CreateAssetMenu(fileName = "Level", menuName = "City Blocks/Level Definition")]
-    public class LevelDefinition : ScriptableObject, ISerializationCallbackReceiver
+    public partial class LevelDefinition : ScriptableObject, ISerializationCallbackReceiver
     {
         [Min(1)] public int levelNumber = 1;
         public LevelDifficulty difficulty;
         [Range(3, 7)] public int columns = 4;
         [Range(3, 7)] public int rows = 6;
-        public List<LevelGridRow> grid = new List<LevelGridRow>();
-        // Listed cells are holes: they do not accept blocks, and falling blocks pass through them.
-        public List<Vector2Int> unavailableCells = new List<Vector2Int>();
-        public List<StartingBlock> startingBlocks = new List<StartingBlock>();
-        public List<LevelObstacle> obstacles = new List<LevelObstacle>();
-        public List<QueueEntry> queue = new List<QueueEntry>();
-        [Min(1)] public int randomMaximumLevel = 6;
+        [HideInInspector] public List<LevelGridRow> grid = new List<LevelGridRow>();
+        // Legacy migration/save compatibility only; the canonical prefab board has no unavailable cells.
+        [HideInInspector] public List<Vector2Int> unavailableCells = new List<Vector2Int>();
+        [HideInInspector] public List<StartingBlock> startingBlocks = new List<StartingBlock>();
+        [HideInInspector] public List<LevelObstacle> obstacles = new List<LevelObstacle>();
+        [HideInInspector] public List<QueueEntry> queue = new List<QueueEntry>();
+        [HideInInspector, Min(1)] public int randomMaximumLevel = 6;
         [Min(0)] public int moveLimit;
         public List<LevelObjective> objectives = new List<LevelObjective>();
-        public List<GameObject> tutorialSteps = new List<GameObject>();
-        public bool showAdAfterWin;
+        [HideInInspector] public List<GameObject> tutorialSteps = new List<GameObject>();
+        public bool showAdAfterWin = true;
 
         [Header("First Win Rewards")]
         [Tooltip("Granted once per player for the first win of this level; replays do not grant these rewards. Export and deploy reward configuration after editing.")]
@@ -91,6 +92,11 @@ namespace Gameplay
 
         public void ResizeGrid(int newCols, int newRows)
         {
+            if (_formatVersion != 0)
+            {
+                ResizePrefabGrid(newCols, newRows);
+                return;
+            }
             newCols = Mathf.Clamp(newCols, 3, 7);
             newRows = Mathf.Clamp(newRows, 3, 7);
 
@@ -130,6 +136,7 @@ namespace Gameplay
 
         public void SyncFromGrid()
         {
+            if (_formatVersion != 0) return;
             ResizeGrid(columns, rows);
 
             if (startingBlocks == null) startingBlocks = new List<StartingBlock>();
@@ -215,6 +222,7 @@ namespace Gameplay
 
         public void SyncToGrid()
         {
+            if (_formatVersion != 0) return;
             ResizeGrid(columns, rows);
 
             for (int r = 0; r < rows; r++)
@@ -284,6 +292,7 @@ namespace Gameplay
 
         public void OnBeforeSerialize()
         {
+            if (_formatVersion != 0) { SynchronizeFirstWinCoins(); return; }
             if (HasPopulatedGrid())
             {
                 SyncFromGrid();
@@ -296,6 +305,7 @@ namespace Gameplay
 
         private void OnValidate()
         {
+            if (_formatVersion != 0) { SynchronizeFirstWinCoins(); return; }
             columns = Mathf.Clamp(columns, 3, 7);
             rows = Mathf.Clamp(rows, 3, 7);
 
@@ -318,14 +328,17 @@ namespace Gameplay
         public bool IsAvailable(int column, int row)
         {
             return column >= 0 && column < columns && row >= 0 && row < rows &&
-                   !unavailableCells.Contains(new Vector2Int(column, row));
+                   (_formatVersion != 0 || (unavailableCells != null && !unavailableCells.Contains(new Vector2Int(column, row))));
         }
 
         public bool IsValid(out string error)
         {
-            if (HasPopulatedGrid())
+            if (_formatVersion != 0) return IsPrefabDefinitionValid(out error);
+            if (startingBlocks == null || obstacles == null || unavailableCells == null || queue == null ||
+                !Enum.IsDefined(typeof(LevelDifficulty), difficulty))
             {
-                SyncFromGrid();
+                error = "Legacy level collections or difficulty are invalid.";
+                return false;
             }
 
             if (levelNumber < 1 || columns < 3 || columns > 7 || rows < 3 || rows > 7)
@@ -397,6 +410,11 @@ namespace Gameplay
             }
             foreach (LevelObjective objective in objectives)
             {
+                if (objective == null || (objective.type != LevelObjectiveType.ReachTowerLevel && objective.type != LevelObjectiveType.ReachScore))
+                {
+                    error = "Prefab/removal objectives require the migrated level format; this asset is still legacy.";
+                    return false;
+                }
                 if (objective.target < 1)
                 {
                     error = "An objective target must be positive.";

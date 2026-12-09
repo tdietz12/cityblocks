@@ -29,9 +29,19 @@ namespace UI
         private readonly List<float> _rowPulseAges = new List<float>();
         private bool showProgress;
         private bool _hasBaseline;
+        private LevelDefinition _definition;
+        private LevelSession _session;
 
         public void Bind(LevelDefinition definition, bool displayProgress, Sprite towerIcon, Sprite scoreIcon)
         {
+            BindWithRemovalObjectives(definition, displayProgress, towerIcon, scoreIcon, null, null, null);
+        }
+
+        public void BindWithRemovalObjectives(LevelDefinition definition, bool displayProgress, Sprite towerIcon, Sprite scoreIcon,
+            Sprite breakableIcon, Sprite fallingIcon, LevelSession session)
+        {
+            _definition = definition;
+            _session = session;
             objectives.Clear();
             _lastValues.Clear();
             _rowPulseAges.Clear();
@@ -42,7 +52,7 @@ namespace UI
                 foreach (LevelObjective objective in definition.objectives)
                 {
                     if (objective == null) continue;
-                    if (objective.type != LevelObjectiveType.ReachTowerLevel && objective.type != LevelObjectiveType.ReachScore)
+                    if (!Enum.IsDefined(typeof(LevelObjectiveType), objective.type))
                     {
                         Debug.LogWarning("Unsupported objective type: " + objective.type, this);
                         continue;
@@ -82,7 +92,13 @@ namespace UI
                 if (!active) continue;
                 if (row.icon != null)
                 {
-                    row.icon.sprite = objectives[i].type == LevelObjectiveType.ReachTowerLevel ? towerIcon : scoreIcon;
+                    switch (objectives[i].type)
+                    {
+                        case LevelObjectiveType.ReachTowerLevel: row.icon.sprite = towerIcon; break;
+                        case LevelObjectiveType.ReachScore: row.icon.sprite = scoreIcon; break;
+                        case LevelObjectiveType.RemoveAllBreakables: row.icon.sprite = breakableIcon; break;
+                        case LevelObjectiveType.RemoveAllFallingUnbreakables: row.icon.sprite = fallingIcon; break;
+                    }
                     row.icon.preserveAspect = true;
                     row.icon.raycastTarget = false;
                 }
@@ -101,10 +117,17 @@ namespace UI
             {
                 if (rows[i].label == null) continue;
                 LevelObjective objective = objectives[i];
-                int current = objective.type == LevelObjectiveType.ReachTowerLevel ? highestTowerLevel : score;
-                rows[i].label.text = showProgress
-                    ? current.ToString() + " / " + objective.target.ToString()
-                    : objective.target.ToString();
+                bool removal = objective.type == LevelObjectiveType.RemoveAllBreakables || objective.type == LevelObjectiveType.RemoveAllFallingUnbreakables;
+                int current = removal ? (_session != null ? _session.ObjectiveCurrent(objective) : 0) :
+                    objective.type == LevelObjectiveType.ReachTowerLevel ? highestTowerLevel : score;
+                int target = ObjectiveDisplayTarget(objective);
+                if (removal)
+                {
+                    string name = objective.type == LevelObjectiveType.RemoveAllBreakables ? "Breakables" : "Falling";
+                    rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
+                        objective.useRemovalTarget ? "Remove " + target + " " + name.ToLowerInvariant() : "Remove all " + name.ToLowerInvariant();
+                }
+                else rows[i].label.text = showProgress ? current + " / " + target : target.ToString();
 
                 while (_lastValues.Count <= i) _lastValues.Add(-1);
                 while (_rowPulseAges.Count <= i) _rowPulseAges.Add(-1f);
@@ -117,6 +140,15 @@ namespace UI
                 _lastValues[i] = current;
             }
             _hasBaseline = true;
+        }
+
+        private int ObjectiveDisplayTarget(LevelObjective objective)
+        {
+            if (_session != null) return _session.ObjectiveTarget(objective);
+            if (objective.type == LevelObjectiveType.ReachTowerLevel && _definition != null && _definition.UsesPrefabDefinition)
+                return objective.towerPrefab.GetComponent<BoardPieceDefinition>().TowerLevel;
+            if (objective.type == LevelObjectiveType.ReachTowerLevel || objective.type == LevelObjectiveType.ReachScore || objective.useRemovalTarget) return objective.target;
+            return _definition == null ? 0 : _definition.RequiredRemovalCount(objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable);
         }
 
         private void Update()

@@ -10,89 +10,177 @@
 
 # Game Mechanics
 ## Core Gameplay Loop
-Players drop towers into grid columns. Matching adjacent towers merge into higher-level buildings. Level definitions configure starting obstacles (Breakable, Fixed Unbreakable, Falling Unbreakable), initial towers, holes, move limits, queues, and objectives. This rework transforms level authoring from manually managing detached index lists (`startingBlocks`, `obstacles`) into directly painting and editing a visual 2D grid in the Unity Inspector.
+Players place the next queued board piece in a column, merge numbered towers, clear breakables, and meet every configured objective before the move limit or board-full failure. Levels author prefab references rather than strings, tower numbers, and random-range queue entries. Breakables and falling unbreakables can be supplied by the queue. Fixed unbreakables are starting-board pieces only. Falling unbreakables move toward logical row 0 and exit the board at that edge.
 
 ## Controls and Input Methods
-- **Unity Editor Level Authoring**:
-  - Setting board dimensions (`columns` and `rows`) immediately generates a 2D grid of editable text fields matching that exact size.
-  - Designers type into each cell:
-    - A number (e.g. `1`, `2`, `3`...) to spawn a starting tower with that level.
-    - `"Fixed Breakable"` (or `"Breakable"`, with optional durability e.g. `"Fixed Breakable 2"`) to place a breakable obstacle.
-    - `"Fixed Unbreakable"` to place an immovable steel obstacle.
-    - `"Falling Unbreakable"` to place a gravity-affected steel obstacle.
-    - Empty or whitespace to indicate a clear, playable cell.
-    - `"Hole"` or `"X"` to mark an unavailable hole cell.
-  - The custom editor also provides quick dropdown/preset actions and color coding per cell type to speed up iteration.
-- **In-Game Play**: Tap column to drop the active tower from the queue into the lowest available row. Unchanged.
+- Runtime remains tap-to-place using the existing Legacy Input Manager. No input-backend or package changes.
+- Editor board cells accept prefab drag-and-drop/object picking. Each cell contains either a prefab reference or null (empty). There is no Hole state or separate cell-state selector. All cells within the rectangular board are playable unless occupied by a piece.
+- Row 0 (logical bottom, farthest from the player) appears at the TOP of the Inspector grid. The highest row (entry side, nearest the player) appears at the BOTTOM. Columns remain left to right. Change display ordering only: do not reverse serialized coordinates or physically mirror existing levels.
+- The ordered queue is a list of `(prefab, tutorial-step list)` pairs. Duplicate prefabs are valid because order and repeated drops matter. Every entry is exact; remove editable type, exactLevel, minimumLevel, maximumLevel, and randomMaximumLevel fields after migration.
+- After generating all ordered entries, replenish from a prefab-to-weight map. Each draw is independent: weights 1/1 are equal; 1/2 yields probabilities 1/3 and 2/3. Support finite nonnegative numeric weights, zero as excluded, unique prefab keys, and at least one positive weight. Invalid distributions produce an actionable validation error, not an infinite reroll or a silent unrelated tower.
+- Fixed unbreakables are forbidden in both the ordered list and weighted table, including zero-weight entries. An attempted assignment must produce a clear developer error identifying the level, entry/key, and prefab. Validate in the Inspector, asset/build checks, and runtime queue construction; reject invalid configuration rather than silently skipping, substituting, or spawning that piece.
+- Tutorial steps belong to the particular ordered entry, not all occurrences of its prefab. Show them when that entry reaches the FRONT, never during preview generation. Buttons advance its steps without consuming the piece. A valid placement closes that entry's tutorial and allows the next entry's guidance to appear. Preserve `advanceOnGameMove=false`: its required button must be completed before placement advances that instruction. Invalid taps do not advance anything. Random-tail entries have no tutorial steps.
+- Fixed breakables become durable prefabs requiring 1, 2, or 3 distinct adjacent merge events. Use existing orthogonal adjacency and once-per-obstacle-per-merge deduplication; chain merges count separately. Level-up power-ups alone no longer damage breakables, per user selection.
+- Fixed unbreakables never merge or move. They can be assigned to starting-board cells only. Queued breakables move to their placement cell first, then become fixed; they cannot merge into a full column.
+- Falling unbreakables do not merge or take damage. They move if unsupported and exit when they reach logical bottom row 0, including when initially placed there. Their departure must free the cell and settle towers above, and exit animation must participate in move-settled checks. No hole pass-through behavior is part of the new level format.
+- Objectives: retain Reach Score; Reach Tower uses a numbered prefab reference with the existing highest-achieved-level semantics (`highest >= referenced prefab's level`). Add Remove All Breakables and Remove All Falling Unbreakables. All listed objectives must be satisfied, with checks after the board settles.
+- Both removal objectives have an optional positive integer target. With a target, complete when the number of matching obstacles removed during this attempt is at least that target. Other matching obstacles may remain on the board or in the queue, as explicitly selected by the user. Count destroyed breakables, not damage hits; count falling unbreakables only when they exit the board, not each movement.
+- Without a target, remove every matching obstacle from the starting board and the complete ordered queue. Future ordered entries count toward the required total even before placement, preventing early wins. Count each starting piece and ordered occurrence once; preview generation does not count as placement or removal. Completion requires the required removals and zero matching obstacles remaining on the board or in unconsumed ordered entries.
+- A no-target removal objective is invalid if the weighted table has a positive weight for that obstacle type, because random replenishment has no finite total. Show a developer error requiring a target or removal of that positive-weight source. Zero-weight sources do not create this conflict. For explicit targets, validate attainability from starting/ordered counts or a positive-weight random source. A valid random source makes the count possible, not guaranteed within the move limit.
+- First-win coins are determined by difficulty: Normal 20, Hard 50, Very Hard 100. Show coins read-only. Preserve other existing reward types and first-win-only claim behavior.
+- `showAdAfterWin` defaults true on new assets and is set true on ALL 100 existing levels, as explicitly selected. Keep no-ads entitlements and existing ad-navigation safeguards intact.
+
+## Decisions and Scope
+- User selected **existing art prefabs** over 30 new complete playable tower prefabs. Add lightweight identity metadata to existing `Assets/Resources/1.prefab` through `30.prefab`, preserving their names, GUIDs, art, and the shared Tower gameplay wrapper. This minimizes duplication; the tradeoff is that art prefabs still need the existing wrapper for runtime movement/badges.
+- Existing obstacle prefabs receive equivalent identity/default-behavior metadata. Board fields accept numbered towers, breakables, fixed unbreakables, and falling unbreakables; queue fields reject fixed unbreakables.
+- User removed the Hole cell state. Keep only prefab references/null in the new grid. Audit old hole/unavailable-cell data before migration; if any exist, stop and request an explicit conversion decision instead of silently making them playable or replacing them with steel. Legacy data stays isolated until that decision, not exposed as a new Hole authoring feature.
+- User selected **target count only** for both removal objectives: a configured target does not require an empty board. No-target objectives cover the finite starting-board plus ordered-queue population; positive-weight random sources require a target.
+- Unity's built-in serialization does not expose an ordinary dictionary as an editable asset field. Store validated unique prefab/weight pairs as serialized entries, draw them as a dictionary-like table, and build the lookup/sampling data at runtime. Do not add a third-party serialization dependency.
+- Refine this existing plan; the previous string-grid implementation is superseded, not a second parallel authoring system.
+- No account, purchase, store layout, first-50-level redesign, UI export, package source, project settings, bundle-ID, or backend-infrastructure expansion. Reward configuration export is in scope; live deployment/device builds require separate approval.
+- Execute meaningful full-step batches, compile and run one consolidated verification pass per batch, then stop for review. Never concurrently edit the same file.
 
 # UI
-- **Custom LevelDefinition Inspector**:
-  - **General Settings**: Level Number, Difficulty.
-  - **Grid Dimensions**: Column count (3–7) and Row count (3–7). Modifying either value immediately resizes the visual grid while preserving overlapping cell values.
-  - **2D Board Layout Matrix**:
-    - Displayed in intuitive orientation: Column 0 on left, Row 0 at bottom (matching board physics floor), Top Row at top.
-    - Clear column headers (`Col 0`, `Col 1`, ...) and row labels (`Row [N] (Top)`, ..., `Row 0 (Bottom)`).
-    - Each cell rendered with distinct background tint (e.g., green/blue for towers, orange for breakable, slate for fixed unbreakable, magenta for falling unbreakable, dark gray for holes).
-    - Text field for direct string input plus a right-click / small picker popup for fast assignment.
-  - **Level Rules & Objectives**: Queue entries, random maximum level, move limit, objectives, tutorial steps, and ad trigger toggle.
-  - **Status & Validation Box**: Real-time validation reporting board status or any errors.
+## LevelDefinition Inspector (existing IMGUI custom editor)
+```text
+Level Number       [1]
+Difficulty         [Normal v]
+First-win Coins    [20] (disabled; difficulty-derived)
+Other Rewards      [existing fields, unchanged]
+Show Ad After Win  [x]
+Columns [3]   Rows [3]
+
+                    Col 0          Col 1          Col 2
+Far / Bottom r0     [None]          [1.prefab]     [None]
+             r1     [Breakable2]    [None]         [None]
+Near / Entry r2     [None]          [None]         [FixedSteel]
+
+Ordered Queue (fixed unbreakables forbidden)
+  0  Prefab [1.prefab]   Tutorial Steps [step prefab list]
+  1  Prefab [2.prefab]   Tutorial Steps []
+Weighted Random Queue (fixed unbreakables forbidden)
+     Prefab             Weight       Chance (read-only)
+     [1.prefab]         [1]          33.3%
+     [2.prefab]         [2]          66.7%
+Objectives
+  Reach Tower                    [3.prefab]
+  Reach Score                    [numeric target]
+  Remove All Breakables          Use Target [x]  Target [4]
+  Remove All Falling Unbreakables Use Target [ ]  Required Total [2] (read-only)
+Moves [5]    Validation / migration status
+```
+- Preserve the project's IMGUI Inspector instead of replacing its framework. Use serialized editing, Undo/Redo, object pickers restricted to prefab assets, color cues, tooltips, clear near/far labels, and horizontal scrolling/appropriate widths for 7-column layouts.
+- Each cell is one prefab object field. Assigning null clears the cell. Do not add an Empty/Prefab/Hole selector, hole preset, or unavailable-cell editor.
+- Ordered entries are reorderable and expandable; weighted rows prevent duplicate keys and display normalized chances. Both queue controls show an error for fixed-unbreakable assignments, even at weight zero. Removal objectives show a Use Target toggle and positive integer target only when enabled; otherwise show the computed starting-plus-ordered total read-only. Explain that explicit targets count removals even if other matching pieces remain, and that no-target objectives cannot use a positive-weight random source of that type.
+- Reuse existing runtime objective-card rows and pulse feedback. Add breakable and falling-unbreakable icons/labels. With a target, display `Breakables removed: 2 / 4` or `Falling unbreakables removed: 1 / 3`. Without a target, show removal progress against the finite required total, including future ordered entries. Show matching start-card instructions and pulse when removal progress increases. Reach Tower still displays the prefab's resolved tower level.
+- Tower level-number badge: shrink the ENTIRE badge panel/text group to 75% linear size (about 25% smaller), not just the font. Move it modestly screen-down in the existing rotated world-space Canvas; start with about 0.05 local UI units below its current position and visually tune for the camera. Preserve colors, font asset, tower art, and queue scaling. The exact downward offset is a visual-review value, not an unverified world-Y assumption.
+- Keep the existing Canvas-based badge in this targeted change. A switch to mesh text would require a broader panel/component migration and is out of scope; no font atlas or localization changes are needed.
 
 # Key Asset & Context
-- `Assets/Scripts/Gameplay/LevelDefinition.cs`:
-  - Add `[Serializable] public class LevelGridRow { public string[] cells; }`.
-  - Add `public List<LevelGridRow> grid = new List<LevelGridRow>();`.
-  - Implement bidirectional sync:
-    - `SyncFromGrid()` parses the cell strings into `startingBlocks`, `obstacles`, and `unavailableCells`.
-    - `SyncToGrid()` populates `grid` from existing `startingBlocks`, `obstacles`, and `unavailableCells` if `grid` is empty.
-    - `ResizeGrid(int newCols, int newRows)` dynamically reallocates rows and cells while preserving existing cell values.
-  - Implement `OnValidate()` and `ISerializationCallbackReceiver` to ensure `startingBlocks`, `obstacles`, and `grid` remain synchronized across asset reloads and builds.
-- `Assets/Editor/LevelDefinitionEditor.cs`:
-  - Custom editor extending `UnityEditor.Editor` with `[CustomEditor(typeof(LevelDefinition))]`.
-  - Draws interactive 2D grid matrix with column/row headers and text fields.
-  - Handles size changes, color highlights, and helper context menus.
-- `Assets/Editor/LevelGridMigration.cs`:
-  - Utility menu item (`Tools/City Blocks/Sync Grids for All Levels`) to migrate all 100 existing level assets from legacy lists to the new 2D grid layout.
+## Verified Current State
+- Unity 6000.4.5f1; iOS; URP-HighFidelity; Legacy Input Manager. MainMenu is currently open. Runtime UI uses uGUI; the level Inspector uses `OnInspectorGUI`.
+- Exactly 100 LevelDefinition assets in `Assets/Resources/Levels/`. Existing ordered queue data contains 10 entries, all Exact: no RandomAny/RandomRange entries currently need probabilistic conversion.
+- Only Level001 currently has a tutorial-step reference (one prefab). Its initial queue is levels 1, 2, 2. Migrate that tutorial to the first ordered entry.
+- Numbered Resources prefabs 1–30 are art-only root Transforms. `TowerController.DisplayTowerForCurrentLevel(int)` instantiates them beneath `Assets/Prefabs/Tower.prefab`; TowerController is on that wrapper, not on numbered art assets.
+- Existing obstacles: `Assets/Prefabs/Obstacles/BreakableCell.prefab`, `FixedUnbreakableCell.prefab`, `FallingUnbreakableCell.prefab`. `BoardObstacle` currently receives type/durability from level data, not from prefab defaults.
+- `GridController.WorldPosition(column,row)` maps to `z = totalRows - 2 - row + offset.z`. Existing Inspector iterates rows descending, which is opposite the requested screen perception. Existing falling obstacles stop at row 0 instead of exiting.
+- `DamageAdjacentBreakables(...)` already deduplicates damage per level-up cell set and supports runtime durability. `ApplyLevelUpPowerUp(...)` also calls damage today; remove that call for the selected merge-only rule.
+- Queue creation, preview, placement, full-board detection, and queue saves in GameController assume `GetComponent<TowerController>()` and integers. Obstacle prefabs cannot simply be dropped into the current queue without refactoring these call sites.
+- `LevelRunData` stores queue slots as integers and board towers as Vector3(level) values; obstacles store type/position/durability, not prefab identity. New prefab identity must survive resume; Unity object references are not a portable JSON save format.
+- `LevelTutorialController` and the fallback in `LevelRulesUI` both consume the old global tutorial list. Both paths must be updated, not only the Inspector.
+- `LevelSession.ObjectivesMet()`/`FindFailedObjective()` currently use a two-way tower-or-score branch. `ObjectiveCardUI` currently rejects other enum values; both must become explicit objective switches.
+- `RewardConfigurationExport` writes `CityBlocksCCM/CityBlocks/RewardConfiguration.json`. Claims enqueue by level number in `LevelSession.Complete()`; editing the Inspector alone does not update a deployed reward configuration.
+- Tower badge hierarchy: `Tower/Canvas/Panel`, with ColorPanel and LevelNumberText. Panel is 0.44 x 0.44; Canvas is world-space rotated 60 degrees around X. Changing this shared prefab affects campaign and Endless.
+- AssetDatabase dependency/dependent inspection was used because a dedicated dependency tool is unavailable in this session. LevelDefinition script has 100 asset dependents; Tower prefab is referenced by `Assets/Scenes/EndlessMode.unity` (shared gameplay scene), recovery scene, and lighting data. Recovery/generated lighting assets must not be edited.
+
+## Planned Files / Assets
+- Modify `Assets/Scripts/Gameplay/LevelDefinition.cs`: new prefab grid/queue/weight/objective schema, format version, pure validation, computed first-win coin policy, true ad default; retain legacy serialized data only during migration.
+- New `Assets/Scripts/Gameplay/BoardPieceDefinition.cs`: lightweight prefab metadata: stable save ID, piece kind, tower level for numbered art, and default breakable durability. Fixed/falling behavior derived explicitly from kind.
+- New `Assets/Scripts/Gameplay/BoardPieceCatalog.cs` and `Assets/Resources/BoardPieceCatalog.asset`: minimal build-available stable-ID-to-prefab resolver for saves and prefab lookup for numbered merge levels. IDs remain stable when assets move/rename; no runtime AssetDatabase calls. Detect duplicate/missing IDs. Retain existing high-level tower behavior beyond available art rather than inventing merge caps.
+- New `Assets/Scripts/Gameplay/QueuePiecePresentation.cs` (or equivalently narrowly scoped shared queue component): common queue slot animation/presentation for art-wrapper towers and obstacle previews, with entry provenance. Avoid adding TowerController to obstacles.
+- Modify `Assets/Editor/LevelDefinitionEditor.cs` and `Assets/Editor/LevelGridMigration.cs`.
+- Modify `Assets/Scripts/Gameplay/GameController.cs`, `QueueController.cs`, `GridController.cs`, `TowerController.cs`, `BoardObstacle.cs`, `LevelSession.cs`, `LevelProgressData.cs` for prefab spawning, heterogeneous queue placement, gravity/objectives, and backward-compatible saves.
+- Modify `Assets/Scripts/UI/LevelTutorialController.cs`, `LevelRulesUI.cs`, `ObjectiveCardUI.cs`; retain `TutorialStep.cs` unless a minimal lifecycle fix proves necessary.
+- Modify existing numbered Resources prefabs 1–30 and existing obstacle prefabs; create `Assets/Prefabs/Obstacles/BreakableCell2.prefab` and `BreakableCell3.prefab` as variants of the 1-hit breakable. Give defaults 1/2/3 and visible remaining-durability pips. Retain any legacy 4-hit level data if discovered instead of silently clamping it to 3; create a compatibility variant only if the migration audit requires it.
+- Modify `Assets/Prefabs/Tower.prefab` badge geometry. Modify `Assets/Scenes/EndlessMode.unity` only if needed for new serialized queue/catalog or removal-objective icon wiring; preserve its other components/layout. Add distinct breakable and falling-unbreakable objective icons using existing obstacle art or small project-style placeholder assets, not a general UI redesign.
+- Modify all `Assets/Resources/Levels/Level001.asset` through `Level100.asset` via reviewed migration. Do not add new removal objectives to existing levels automatically.
+- Modify `Assets/Editor/RewardConfigurationExport.cs` to export difficulty-derived coins while preserving other rewards; regenerate `CityBlocksCCM/CityBlocks/RewardConfiguration.json` through the existing exporter. Do not deploy it automatically.
+- Add `Assets/Editor/Tests/LevelDefinitionPrefabTests.cs` and `LevelPrefabGameplayTests.cs` using the project's editor-hosted test harness pattern (no new NUnit/assembly-definition/package dependency). Update affected existing objective/motion tests where necessary without weakening assertions.
+- Store breakable-removal and falling-unbreakable-exit counts, finite required totals, and ordered-entry provenance in the active-run save. Add corresponding queries/events to GridController and LevelSession; no removal progress is stored on the shared level asset.
 
 # Implementation Steps
-- **Step 1: Update LevelDefinition Data Structure & Serialization**
-  - **Description**: Add `LevelGridRow`, `grid` field, resizing logic, and string parsing/sync logic to `Assets/Scripts/Gameplay/LevelDefinition.cs`. Ensure backward compatibility by populating `startingBlocks`, `obstacles`, and `unavailableCells` from `grid` and vice-versa.
-  - **Assigned role**: developer
-  - **Dependencies**: None
-  - **Parallelizable**: No
+## Step 1 — Prefab identity, authoring schema, and migration preparation
+**Dependencies:** None; complete dependency/consumer audit before edits.
+1. Capture a read-only semantic baseline for all 100 levels: coordinates, legacy holes/unavailable cells, initial tower levels, obstacle types/durability, queue order, random maximums, objectives, tutorial references, difficulty, rewards, ad flags. Record asset GUIDs and confirm clean recoverable version-control diffs before destructive migration. Any legacy holes are a migration review blocker, not silently converted cells.
+2. Add BoardPieceDefinition metadata/catalog to existing art/obstacle prefabs and create 2-/3-hit variants. Preserve original GUIDs/art and make catalog IDs explicit and unique. Define board eligibility and queue eligibility separately; fixed unbreakables are board-only.
+3. Introduce versioned grid rows containing prefab references/null only, exact ordered entries with tutorial lists, unique weighted entries, and prefab tower targets. Both removal objective types have an explicit Use Target flag and a positive integer target when enabled. Keep old strings/int fields temporarily hidden for conversion; do not change a serialized string-array field directly to an object-array field and risk losing old data.
+4. Make the prefab grid canonical after its format version is migrated. Replace automatic bidirectional resync that can resurrect deleted content; an intentionally empty migrated grid stays empty. Build runtime initial piece data from the canonical grid. Keep Unity object inspection/AssetDatabase operations out of serialization callbacks, which may run off the main thread.
+5. Implement pure validation for prefab metadata/kind, dimensions, missing references, queue weights/eligibility, objective targets/source totals, and reward policy. Reject fixed unbreakables anywhere in either queue source, including zero-weight keys. Reject no-target removal objectives with a matching positive-weight random source. Check explicit target availability and show actionable errors without altering data. Establish compatibility adapters so the project remains compilable while runtime consumers move to the new schema.
+6. Prepare a dry-run, version-aware migration in LevelGridMigration. Resolve all strings and numeric levels deterministically; invalid/unmapped content or legacy holes stop the migration before writes. No existing levels are persisted in the new schema until the runtime path is ready.
+**Verification/review stop:** Compile; run schema/catalog/weight/queue-eligibility/objective/legacy-read tests and dry-run all levels; report mappings and any unresolved data.
 
-- **Step 2: Create Custom Inspector for LevelDefinition**
-  - **Description**: Create `Assets/Editor/LevelDefinitionEditor.cs`. Implement GUI layout for `columns` and `rows` that automatically resizes the grid. Render the 2D grid with row/column headers, text fields, color tints, quick preset options, and remaining level fields (queue, move limit, objectives, tutorial steps).
-  - **Assigned role**: developer
-  - **Dependencies**: Step 1
-  - **Parallelizable**: No
+## Step 2 — Prefab board/queue runtime and durable save/resume
+**Dependencies:** Step 1.
+1. Use actual selected art prefab references when creating campaign tower wrappers; resolve metadata levels for scoring/merging. Continue using the existing level progression/art lookup after merges and existing integer-based Endless spawning. Do not instantiate a second art child over the explicitly supplied art.
+2. Refactor queue creation/advancement/preview/look-ahead to accept a piece token containing prefab identity and ordered-entry provenance. Reuse the existing animation/layout timing via a shared presentation path for towers, breakables, and falling unbreakables. Audit every TowerController queue assumption, including cached saves and `growOnQueueEntry`. Fixed unbreakables are never valid preview pieces.
+3. Generate ordered entries first and then weighted independent random draws. Maintain a next-generation cursor distinct from active-front entry identity because 2–3 previews are generated ahead. Preserve already-generated random previews on resume; do not reroll or skip ordered entries during load/look-ahead. Validate all queue sources before construction; throw a clear runtime configuration error if a fixed-unbreakable prefab bypasses editor validation.
+4. Add placement paths for breakables and falling unbreakables: valid empty-top columns accept them, they move to the landing cell and are registered in the obstacle grid; breakables then stay fixed. Fixed unbreakables remain starting-board-only. Full columns allow only the existing valid numbered-tower top merge, never obstacle merges. Invalid moves consume neither queue entries nor moves. Keep obstacle drops out of score/highest-level/merge events.
+5. Refactor board-full detection and queue readiness so allowed obstacle entries behave safely in ordinary and look-ahead slots. Preserve total-move analytics and existing no-ads/power-up mechanics.
+6. Add versioned stable-ID queue and initial-piece/obstacle save records with remaining durability and entry/tutorial state. Save per-attempt breakables removed, falling unbreakables exited, finite objective source totals, and piece/entry provenance. Resolve IDs through BoardPieceCatalog in builds. Upgrade legacy positive queue levels and Vector3 board records without resetting unlocks, completions, wallet, purchases, attempt IDs, or continue state; preserve first/next/third slots and queueIndex semantics. Restore removal counts without recounting loaded board pieces or counting previews. Do not invent historical removal progress for old saves; existing levels receive no new removal objectives automatically.
+7. Keep legacy numeric tower saves supported for Endless and older campaign runs. Handle unknown IDs explicitly with a safe diagnostic/recovery policy for the affected run, never silently convert an obstacle to level 1 or erase account progress.
+**Verification/review stop:** Compile; consolidated isolated tests for mixed allowed queues, fixed-unbreakable rejection, weighting, placement legality, look-ahead, and old/new save round trips including removal progress. No device purchases or live service writes.
 
-- **Step 3: Create Migration & Batch Sync Utility**
-  - **Description**: Create `Assets/Editor/LevelGridMigration.cs` with menu items to sync all existing 100 level assets in `Assets/Resources/Levels/` to the new grid format and verify asset validity.
-  - **Assigned role**: developer
-  - **Dependencies**: Step 1, Step 2
-  - **Parallelizable**: No
+## Step 3 — Obstacle rules, objectives, and entry-bound tutorials
+**Dependencies:** Step 2.
+1. Initialize breakable type/durability from the selected prefab; apply damage once per adjacent merge event, never on an ordinary drop or level-up power-up alone. Preserve existing damage deduplication and supported legacy durability. Increment breakables-removed progress exactly once when the obstacle is destroyed, not on each damage hit.
+2. Implement falling-unbreakable exit at row 0, including initial unsupported obstacles and queued pieces. Run gravity when a fresh board is initialized and whenever support changes. Continue resolving until both towers and obstacles settle; include departing animations in pending-movement state and prevent stale occupancy/saves or duplicate destruction. Increment falling-unbreakables-removed progress once after a completed board exit, not on movement between cells or scene teardown. Fixed unbreakables never move. New-format boards have no holes.
+3. Add remaining-obstacle queries and per-attempt removal progress for each type. Replace two-way objective branches in LevelSession with explicit handling for ReachTower, ReachScore, RemoveAllBreakables, and RemoveAllFallingUnbreakables; include clear failure identifiers. With Use Target enabled, complete at removedCount >= target even if matching pieces remain. Without a target, require removal of the complete finite starting-board-plus-ordered population, zero remaining matching board pieces, and no unconsumed matching ordered occurrences. Preserve provenance so unrelated random removals cannot replace an unremoved required occurrence. Preview generation must not reduce required counts. Evaluate after settlement, including initial exits, without adding surprise auto-win on load.
+4. Update ObjectiveCardUI and LevelRulesUI start/HUD bindings with prefab-resolved tower targets and both removal objective labels, icons, and removed/required progress. Preserve objective-card sizing and pulses; pulse on increased removal counts. Explain target-count-only behavior in the Inspector/start card.
+5. Replace global tutorial iteration in LevelTutorialController and LevelRulesUI fallback with active-entry tutorial lists. Start only when the relevant piece becomes active; button completion does not consume that piece or skip to a different entry. Preserve required-button instructions, and do not force play state over win/loss/power-up states.
+6. Persist current tutorial substep/dismissal for active-run resume; repeated prefabs at different list indices retain independent instruction state. Complete tutorial tracking only when relevant scripted guidance is exhausted, not after the first empty entry. Clean up event subscriptions on exits/retry.
+**Verification/review stop:** Compile; one integration pass covering 1-/2-/3-hit rules, chain merges, row-0 exit/gravity cascades, both removal objectives in target/no-target modes, queued future occurrences, saved progress, and tutorial front-entry lifecycle/resume.
 
-- **Step 4: Execute Batch Sync on Existing Levels and Validate**
-  - **Description**: Run the batch migration on all existing levels to populate their `grid` rows, ensuring no existing level data is lost or altered.
-  - **Assigned role**: developer
-  - **Dependencies**: Step 3
-  - **Parallelizable**: No
+## Step 4 — Inspector, reward/ad policy, badge adjustment, and all-level migration
+**Dependencies:** Steps 1–3.
+1. Replace grid text fields with prefab object fields/null, drawing rows ascending; no Hole state or cell-state selector. Implement reorderable exact queue/tutorial lists, dictionary-like weighted table with computed chances, fixed-unbreakable queue errors, and type-specific objective controls including Use Target and finite required totals. Preserve overlapping coordinates on resize and correct Undo/Redo for every operation.
+2. Display difficulty-derived first-win coins disabled, synchronize the compatibility reward value to 20/50/100, and export from the same authoritative policy. Leave non-coin rewards editable/unchanged. Set true default and migrate every existing ad flag to true without changing no-ads suppression.
+3. Shrink Tower/Canvas/Panel with text and backing together to 0.75 baseline scale, lower it modestly, and verify actual camera screen direction. Do not apply the same reduction twice through font size and parent scale. Check 1-, 2-, and 3-digit labels in grid/front queue/half-size previews.
+4. Run dry-run migration and compare the baseline. Map tower strings to numbered prefabs, breakable durability to variants, steel strings to exact obstacle prefabs, and numeric tower objectives to numbered prefabs. No Hole mapping is supplied: if old holes/unavailable cells exist, stop for user review before changing those levels. Convert each level's old random maximum to equal-weight numbered prefab entries 1..maximum to preserve random pacing. Migrate Level001's global tutorial to its first exact entry. If any unexpected old random-range scripted entry or forbidden fixed-unbreakable queue entry appears, stop for review rather than choosing a replacement.
+5. Apply the migration across all 100 assets only after every mapping passes. Preserve board world coordinates, move limits, ordered tower sequence, difficulty, score targets, and non-coin rewards. Do not add removal objectives automatically. Intentional differences: prefab authoring with no Hole state, row display, fixed-unbreakable queue restriction, all ad flags true, coin policy, entry tutorials, merge-only damage, and falling-unbreakable exit. Any legacy-hole conversion requires its own explicit decision.
+6. Save/reload and repeat migration to prove idempotence. Retire obsolete editable fields and old sync actions once conversions are verified; retain only isolated hidden legacy migration/save readers where necessary. Version checks prevent empty grids or queues from being repopulated from old fields.
+7. Regenerate the existing reward JSON and verify 100 level entries with 20/50/100 difficulty coins and unchanged daily/non-coin rewards. Report that backend effect is pending separately approved deployment; do not grant rewards locally as a workaround.
+**Verification/review stop:** Compile; consolidated full-catalog migration/Inspector/reward diff pass, queue rejection and removal-objective authoring checks, and screenshots for board orientation and badge placement. User reviews asset diffs and visual result.
 
-- **Step 5: Run Automated Verification & Regression Testing**
-  - **Description**: Run `LevelCatalog.Load()` verification across all 100 levels via test script and verify that game loading, obstacle initialization, and starting blocks operate identically.
-  - **Assigned role**: developer
-  - **Dependencies**: Step 4
-  - **Parallelizable**: No
+## Step 5 — Final regression and release handoff
+**Dependencies:** Step 4.
+1. Run the focused schema and gameplay harnesses plus affected existing TowerAnimationFeedbackTests, UIMotionConsistencyTests, MergeMultiplierTests, ComboCelebrationTests, LevelAnalyticsTests, NoAdsInterstitialTests, and progress/save tests. Reuse the existing isolated harness architecture; restore the previously open scene afterwards.
+2. Manually play representative migrated levels (Level001 tutorial, a hard/very-hard level, existing obstacle levels) and isolated fixtures for queue obstacles, weighted distribution, removal objectives, and falling exits. Do not redesign published level content merely to demonstrate new mechanics.
+3. Review final changes for unintended scene, recovery, lighting, store, package, bundle-ID, or persistence resets; confirm all 100 levels validate and serialized references survive reload.
+4. Prepare a release handoff listing reward export/deployment status, compatibility notes, known visual tuning values, and optional iPhone verification. Do not build/deploy/reinstall or make sandbox purchases without a separate approval gate.
+**Verification/review stop:** Report pass/fail results, remaining deployment/device checks, and final visual screenshots; stop for user review.
 
 # Verification & Testing
-- **Editor Grid Resizing Test**:
-  - Open a `LevelDefinition` in the Inspector. Change columns from 3 to 5 and rows from 4 to 6; verify the 2D matrix resizes immediately to 5x6.
-  - Enter tower numbers (`1`, `2`, `3`), `"Fixed Breakable"`, `"Fixed Unbreakable"`, and `"Falling Unbreakable"`. Verify that `startingBlocks` and `obstacles` populate with matching coordinates and types.
-- **String Parsing Tests**:
-  - Test case-insensitivity and whitespace tolerance: `"fixed breakable"`, `"Fixed Breakable"`, `"  Falling Unbreakable  "`, `"Fixed Unbreakable"`.
-  - Test number parsing: `"1"`, `"4"`, `"6"`.
-  - Test empty cells: `""` or whitespace.
-- **Catalog Load Test**:
-  - Execute a test script to invoke `LevelCatalog.Levels` across all 100 levels in `Assets/Resources/Levels/` to ensure all levels pass `IsValid()` without errors.
-- **Gameplay Regression Test**:
-  - Enter Play Mode on a level with starting towers and obstacles (e.g. Level 1 or Level 28); verify towers and obstacles spawn at the exact expected board positions.
+## Authoring / Migration
+- Drag numbered and obstacle prefab assets into board cells; reject scene objects/unidentified art/unsupported prefabs. Null clears a cell and persists after save, reload, Undo/Redo, and migration reruns. Verify that no Hole selector, preset, or new-format unavailable-cell field exists.
+- Test 3x3 through 7x7, resizing both axes, overlapping-cell preservation, and a deliberately asymmetric board to prove row 0 displays at top while runtime positions remain identical. All in-bounds new-format cells are playable when empty.
+- Compare all 100 migrated levels against the semantic baseline: exact initial positions/type/durability, queue order, move limits, score targets, difficulty, tutorials, and GUIDs. Detect old holes/unavailable cells and block migration until the user decides their conversion; do not silently make them empty or fixed steel. Verify positive equal weights cover precisely each old 1..randomMaximumLevel set. Every ad flag is true and each coin value matches difficulty. No new removal objective is automatically added to existing levels.
+- IsValid must not mutate assets. Missing/invalid prefabs, duplicate weight keys, negative/NaN/infinite weights, all-zero/empty maps, invalid objectives, and unresolved catalog IDs produce clear diagnostics. ReachTower rejects obstacles. Both removal types accept a positive target only when Use Target is enabled, and compute finite starting-plus-ordered totals otherwise. Reject no-target objectives with matching positive-weight random sources and unreachable explicit targets with no sufficient finite/random source.
+- Fixed unbreakables are valid on the starting board but invalid in either queue source, even at weight zero. Test attempted assignment, serialized invalid data, build validation, and runtime construction bypass. Errors must name the level and offending prefab/entry. Never silently skip, replace, or instantiate the forbidden piece.
+
+## Queue / Persistence / Tutorials
+- Ordered A/B/A entries appear in order with distinct tutorial provenance. An empty ordered list immediately draws the weighted tail. Preview/look-ahead generation cannot show tutorials early or skip sequence entries.
+- Inject deterministic random samples to test weight boundaries for 1:1 and 1:2; a fixed-seed large sample approximates 50/50 and 33/67 within a stated tolerance. Zero-weight pieces never appear.
+- Mix numbered towers, 1-/2-/3-hit breakables, and falling unbreakables in ordered and weighted queues; verify preview scale/animation, legal placement, full-column rejection, queue advance, move count, and zero obstacle merge score. Keep fixed steel in starting-board fixtures only, plus explicit forbidden-queue error cases.
+- Old integer-only saves upgrade without rerolling saved slots or resetting progression. New saves round-trip exact prefab identity, queue cursor, remaining durability, both removal counters, finite source totals/provenance, active tutorial substep, attempt/continue IDs, and look-ahead state. Test suspend/resume and retry after placing/removing an obstacle; progress survives resume and resets only for a new attempt. Loading or teardown must not increment counts.
+- Tutorial button advancement stays on the same queue entry; placement advances only its permitted move-completion instruction. Repeated prefab entries are independent; dismissed guidance does not restart on resume; loss/win/power-up panels cannot be overridden by tutorial Update.
+
+## Obstacles / Objectives / Visuals
+- An adjacent merge reduces durability exactly once for each affected obstacle; diagonals, ordinary placements, and level-up power-ups do not damage it. Separate chain merge events can each count. Destroy at zero and settle support dependents. A 3-hit breakable produces one removal, not three.
+- Starting-board fixed unbreakables never move. Falling obstacles exit row 0 from initial state, queued placement, support removal, and stacked obstacles. Mixed tower/obstacle gravity must settle in correct order, free logical occupancy, and keep saving/input/win checks blocked until departure completes. Each completed exit produces one removal, with no duplicate increments from animation/destruction or scene teardown.
+- ReachTower references resolve to expected numeric thresholds; ReachScore stays numeric. Both removal objectives with targets complete at removedCount >= target even if matching pieces remain on the board or in future queue entries. Test a target reached by starting, ordered, and weighted pieces; count removals rather than hits/movements.
+- Both removal objectives without targets wait for every matching starting-board and ordered-queue occurrence to be removed. Test an empty current board with a future matching ordered entry, repeated prefabs, generated previews, zero initial pieces but later scripted pieces, and no matching pieces anywhere. Matching positive-weight random sources require a target; zero-weight sources do not. Unrelated removals cannot substitute for an unremoved required occurrence.
+- Test mixed AND objectives, both removal types together, last-move win before failure, restored partially damaged boards, saved removal progress, and initially empty removal-only levels using existing move-resolution timing rather than auto-winning on load.
+- Start card and HUD support all four objective types without unsupported-type warnings; both removal objectives show removed/required progress and pulse when progress increases, without changing score semantics.
+- Badge is about 75% previous width/height, visibly lower in the actual game camera, readable for 1/10/100 in the board and smaller queue slots, and does not cover more tower art or distort existing colors.
+- Reward JSON contains difficulty-derived coins and unchanged daily/non-coin rewards. First-win-only/replay behavior and no-ads suppression remain intact; exported values are not claimed to be live until deployment is approved and verified.
+- Finish each full implementation batch with one consolidated verification pass and review stop. Final iPhone tests/builds, live Cloud Code deployment, destructive resets, and purchase tests remain separate explicit approvals.

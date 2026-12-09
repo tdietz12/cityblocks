@@ -171,6 +171,9 @@ namespace CityBlocks.EditorTests
                 recorded++;
             };
 
+            FieldInfo suppression = typeof(LevelAnalytics).GetField("SuppressServiceSubmissionForEditorTests", BindingFlags.Static | BindingFlags.NonPublic);
+            bool previousSuppression = (bool)suppression.GetValue(null);
+            suppression.SetValue(null, true);
             LevelAnalytics.EventRecorded += hook;
             try
             {
@@ -263,7 +266,7 @@ namespace CityBlocks.EditorTests
             finally
             {
                 LevelAnalytics.EventRecorded -= hook;
-                ClearSinkBuffer();
+                suppression.SetValue(null, previousSuppression);
             }
         }
 

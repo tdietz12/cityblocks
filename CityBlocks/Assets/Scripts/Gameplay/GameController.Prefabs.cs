@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gameplay
+{
+    public partial class GameController
+    {
+        private List<QueuePieceSaveData> _savedQueuePieces;
+        public bool UsesPrefabQueue => levelDefinition != null && levelDefinition.UsesPrefabDefinition;
+        public int ActiveOrderedEntryIndex => UsesPrefabQueue && queue != null && queue.towerQueue.Count > 0 ? queue.towerQueue[0].GetComponent<QueuePiecePresentation>().Record.orderedEntryIndex : -1;
+
+        public void ConfigurePrefabRun(LevelDefinition definition, LevelRunData run)
+        {
+            if (definition == null || !definition.UsesPrefabDefinition)
+                throw new InvalidOperationException("A prefab level definition is required.");
+            if (!definition.IsValid(out string error)) throw new InvalidOperationException(error);
+            if (run == null) throw new InvalidOperationException("Missing saved run. Saved progress has not been reset.");
+            PrefabRunPersistence.UpgradeLegacyRun(definition, run);
+            if (run.pieceSaveVersion != PrefabRunPersistence.CurrentVersion || run.queuePieces == null || run.towerPieces == null || run.obstacles == null)
+                throw new InvalidOperationException("Saved prefab run is incomplete or unsupported. Saved progress has not been reset.");
+            if ((run.queuePieces.Count > 0 && run.queuePieces.Count < 2) || (run.queuePieces.Count == 0 && run.queueIndex > 0))
+                throw new InvalidOperationException("Saved prefab queue is incomplete. Saved progress has not been reset.");
+            var records = new List<QueuePieceSaveData>();
+            foreach (QueuePieceSaveData record in run.queuePieces)
+            {
+                PrefabRunPersistence.ResolveQueuePiece(definition, record);
+                records.Add(new QueuePieceSaveData { prefabId = record.prefabId, orderedEntryIndex = record.orderedEntryIndex });
+            }
+            ConfigureLevel(definition, run.queueIndex, run.thirdInQueue, run.lookAheadTurnsRemaining, run.lookAheadUsed);
+            _savedQueuePieces = records;
+            hasActiveRun = true;
+        }
+
+        public List<QueuePieceSaveData> CaptureQueuePieces()
+        {
+            var records = new List<QueuePieceSaveData>();
+            if (!UsesPrefabQueue || queue == null) return records;
+            foreach (GameObject piece in queue.towerQueue)
+            {
+                QueuePieceSaveData record = piece.GetComponent<QueuePiecePresentation>().Record;
+                records.Add(new QueuePieceSaveData { prefabId = record.prefabId, orderedEntryIndex = record.orderedEntryIndex });
+            }
+            _savedQueuePieces = new List<QueuePieceSaveData>(records);
+            return records;
+        }
+
+        private int QueueTowerLevelAt(int index)
+        {
+            return queue == null ? 0 : queue.TowerLevelAt(index);
+        }
+
+        private void AddNextQueuePiece()
+        {
+            if (!UsesPrefabQueue) { AddTowerToQueue(GetNextQueueLevel()); return; }
+            if (!levelDefinition.ValidatePrefabQueue(out string error)) throw new InvalidOperationException(error);
+            int index = queueIndex;
+            GameObject prefab = index < levelDefinition.OrderedQueue.Count ? levelDefinition.OrderedQueue[index].prefab :
+                levelDefinition.SelectWeightedPrefab(Math.Min(UnityEngine.Random.value, 0.999999999d));
+            var record = new QueuePieceSaveData { prefabId = prefab.GetComponent<BoardPieceDefinition>().SaveId, orderedEntryIndex = index < levelDefinition.OrderedQueue.Count ? index : -1 };
+            AddPrefabToQueue(record);
+            queueIndex++;
+        }
+
+        private void AddPrefabToQueue(QueuePieceSaveData record)
+        {
+            GameObject prefab = PrefabRunPersistence.ResolveQueuePiece(levelDefinition, record);
+            BoardPieceDefinition piece = prefab.GetComponent<BoardPieceDefinition>();
+            Vector3 position = queue.transform.position + Vector3.left * 5f;
+            GameObject instance;
+            float duration = tower.GetComponent<TowerController>().QueueAdvanceDuration;
+            if (piece.Kind == BoardPieceKind.Tower)
+            {
+                instance = Instantiate(tower, position, Quaternion.identity);
+                TowerController controller = instance.GetComponent<TowerController>();
+                controller.state = TowerController.TowerState.queue;
+                controller.queue = queue;
+                controller.grid = grid;
+                controller.sharedQueuePresentation = true;
+                controller.onTowerLevelUpEvent += IncrementLevel;
+                controller.InitializePrefabArt(prefab);
+                duration = controller.QueueAdvanceDuration;
+            }
+            else
+            {
+                instance = Instantiate(prefab, position, Quaternion.identity);
+                BoardObstacle obstacle = instance.GetComponent<BoardObstacle>();
+                obstacle.Initialize(PrefabRunPersistence.ObstacleType(piece.Kind), 0, 0, piece.Durability, position);
+                obstacle.SetSaveIdentity(record.prefabId, record.orderedEntryIndex >= 0 ? "queue:" + record.orderedEntryIndex : null);
+                obstacle.enabled = false;
+            }
+            QueuePiecePresentation presentation = instance.AddComponent<QueuePiecePresentation>();
+            presentation.Initialize(queue, record, duration);
+            queue.RegisterPiece(instance, instance.GetComponent<TowerController>());
+            queue.towerQueue.Add(instance);
+        }
+
+        private void RebuildPrefabQueue()
+        {
+            // Resolve all saved entries before deleting any current preview.
+            if (_savedQueuePieces != null) foreach (QueuePieceSaveData record in _savedQueuePieces)
+                PrefabRunPersistence.ResolveQueuePiece(levelDefinition, record);
+            foreach (GameObject piece in queue.towerQueue) if (piece != null) Destroy(piece);
+            queue.towerQueue.Clear();
+            queue.ClearPieceCache();
+            if (_savedQueuePieces != null) foreach (QueuePieceSaveData record in _savedQueuePieces) AddPrefabToQueue(record);
+            while (queue.towerQueue.Count < 3) AddNextQueuePiece();
+            _savedQueuePieces = CaptureQueuePieces();
+            queue.visibleCount = lookAheadTurnsRemaining > 0 ? 3 : 2;
+        }
+
+        private void PlayObstacle(int column, GameObject incoming)
+        {
+            QueuePiecePresentation presentation = incoming.GetComponent<QueuePiecePresentation>();
+            BoardObstacle obstacle = incoming.GetComponent<BoardObstacle>();
+            if (presentation == null || obstacle == null) throw new InvalidOperationException("Invalid obstacle queue presentation.");
+            grid.PlaceQueuedObstacle(obstacle, column, presentation.Record);
+            BeginComboTurn(true);
+            TotalMoves++;
+            moveResolving = true;
+            hasActiveRun = true;
+            queue.towerQueue.Remove(incoming);
+            queue.ForgetPiece(incoming);
+            presentation.LeaveQueue();
+            FinishPiecePlacement(column);
+        }
+
+        private void FinishPiecePlacement(int column)
+        {
+            AddNextQueuePiece();
+            if (LevelFlow.ActiveSession != null) LevelFlow.ActiveSession.RecordMove();
+            if (lookAheadTurnsRemaining > 0 && --lookAheadTurnsRemaining == 0) queue.visibleCount = 2;
+            int lastVisibleIndex = Mathf.Min(queue.visibleCount, queue.towerQueue.Count) - 1;
+            if (lastVisibleIndex >= 0 && queue.towerQueue[lastVisibleIndex] != null)
+            {
+                GameObject last = queue.towerQueue[lastVisibleIndex];
+                QueuePiecePresentation presentation = last.GetComponent<QueuePiecePresentation>();
+                if (presentation != null) presentation.GrowOnEntry();
+                else last.GetComponent<TowerController>().growOnQueueEntry = true;
+            }
+            onTowerPlaced?.Invoke(column);
+            StartCoroutine(SaveLevelAfterMove());
+        }
+    }
+}

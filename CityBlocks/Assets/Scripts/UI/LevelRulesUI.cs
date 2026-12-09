@@ -29,6 +29,8 @@ namespace UI
         [SerializeField] private ObjectiveCardUI startObjectivesCard;
         [SerializeField] private Sprite towerObjectiveIcon;
         [SerializeField] private Sprite scoreObjectiveIcon;
+        [SerializeField] private Sprite breakableObjectiveIcon;
+        [SerializeField] private Sprite fallingUnbreakableObjectiveIcon;
 
         [Header("Play HUD")]
         [SerializeField] private GameObject playPanel;
@@ -137,11 +139,24 @@ namespace UI
             _scoreFeedback.onDisplayedScoreChanged += Refresh;
         }
 
-        private void OnEnable() { if (game != null) BindScorePresentation(); }
+        private GridController _obstacleProgressGrid;
+
+        private void BindObstaclePresentation()
+        {
+            if (_obstacleProgressGrid != null) _obstacleProgressGrid.onObstacleProgressChanged -= Refresh;
+            _obstacleProgressGrid = game != null ? game.grid : null;
+            if (_obstacleProgressGrid != null) _obstacleProgressGrid.onObstacleProgressChanged += Refresh;
+        }
+
+        private void OnEnable()
+        {
+            if (game != null) { BindScorePresentation(); BindObstaclePresentation(); }
+        }
         private void OnDisable()
         {
             _deferredResult = 0;
             if (_scoreFeedback != null) _scoreFeedback.onDisplayedScoreChanged -= Refresh;
+            if (_obstacleProgressGrid != null) _obstacleProgressGrid.onObstacleProgressChanged -= Refresh;
         }
 
         private void Update()
@@ -231,6 +246,7 @@ namespace UI
             session = levelSession;
             game = gameController;
             BindScorePresentation();
+            BindObstaclePresentation();
             if (_scoreFeedback != null) _scoreFeedback.ClearAndSynchronize();
             BindObjectiveCards(session != null ? session.Definition : null);
 
@@ -439,8 +455,8 @@ namespace UI
 
         private void BindObjectiveCards(LevelDefinition definition)
         {
-            if (scoreObjectivesCard != null) scoreObjectivesCard.Bind(definition, true, towerObjectiveIcon, scoreObjectiveIcon);
-            if (startObjectivesCard != null) startObjectivesCard.Bind(definition, false, towerObjectiveIcon, scoreObjectiveIcon);
+            if (scoreObjectivesCard != null) scoreObjectivesCard.BindWithRemovalObjectives(definition, true, towerObjectiveIcon, scoreObjectiveIcon, breakableObjectiveIcon, fallingUnbreakableObjectiveIcon, session);
+            if (startObjectivesCard != null) startObjectivesCard.BindWithRemovalObjectives(definition, false, towerObjectiveIcon, scoreObjectiveIcon, breakableObjectiveIcon, fallingUnbreakableObjectiveIcon, session);
         }
 
         /// <summary>
@@ -688,7 +704,7 @@ namespace UI
                 return;
             }
 
-            if (session == null) return;
+            if (session == null || session.Definition.UsesPrefabDefinition) return;
             tutorialStep++;
 
             if (tutorialStep < session.Definition.tutorialSteps.Count)
@@ -709,6 +725,11 @@ namespace UI
             Refresh();
         }
 
+        public void SetTutorialContentVisible(bool visible)
+        {
+            SetPanelActive(tutorialPanel, visible);
+        }
+
         public void SetPlayPanelVisible(bool visible)
         {
             SetPanelActive(playPanel, visible);
@@ -717,21 +738,22 @@ namespace UI
         public void OnTutorialCompleted()
         {
             SetPanelActive(tutorialPanel, false);
-            if (game != null)
-            {
+            if (game != null && game.state == GameController.GameState.start)
                 game.state = GameController.GameState.play;
-            }
-            SetPanelActive(playPanel, true);
+            SetPanelActive(playPanel, game != null && game.state == GameController.GameState.play);
             Refresh();
         }
 
         private bool ShouldShowTutorial()
         {
-            return session != null &&
-                   session.Definition != null &&
-                   session.Definition.tutorialSteps != null &&
-                   session.Definition.tutorialSteps.Count > 0 &&
-                   session.Definition.tutorialSteps.Exists(step => step != null);
+            if (session == null || session.Definition == null) return false;
+            if (session.Definition.UsesPrefabDefinition)
+            {
+                foreach (PrefabQueueEntry entry in session.Definition.OrderedQueue)
+                    if (entry.tutorialSteps != null && entry.tutorialSteps.Count > 0) return true;
+                return false;
+            }
+            return session.Definition.tutorialSteps != null && session.Definition.tutorialSteps.Exists(step => step != null);
         }
 
         private void ShowTutorialStep()
@@ -741,6 +763,11 @@ namespace UI
             if (tutorialController == null)
             {
                 tutorialController = GetComponentInChildren<LevelTutorialController>(true);
+                if (tutorialController == null && session.Definition.UsesPrefabDefinition)
+                {
+                    tutorialController = gameObject.AddComponent<LevelTutorialController>();
+                    tutorialController.SetStepContainer(tutorialPanel != null ? tutorialPanel.transform : transform);
+                }
             }
 
             if (tutorialPanel != null)

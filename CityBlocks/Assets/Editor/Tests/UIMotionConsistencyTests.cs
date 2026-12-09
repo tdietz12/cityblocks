@@ -186,14 +186,14 @@ namespace CityBlocks.EditorTests
                     Check(Mathf.Abs(cardImg.color.r - 0.059f) < 0.02f && Mathf.Abs(cardImg.color.g - 0.082f) < 0.02f,
                         "StoreOfferPanel/Card must use dark slate card color matching other menus");
 
-                    // All 3 store buttons (ClaimButton, ReminderButton, DailyRewardOpenButton) must be inside Card and use RoundedRect
-                    Transform claimBtnTf = storeCardTf.Find("ClaimButton");
-                    Transform reminderBtnTf = storeCardTf.Find("ReminderButton");
+                    // The current store uses offer rows and coin tiles, not the retired Claim/Reminder buttons.
+                    Transform offerContent = storeCardTf.Find("OfferScrollView/Viewport/Content");
                     Transform closeBtnTf = storeCardTf.Find("DailyRewardOpenButton");
-                    Check(claimBtnTf != null && reminderBtnTf != null && closeBtnTf != null,
-                        "ClaimButton, ReminderButton, and DailyRewardOpenButton (Close) must all be parented inside StoreOfferPanel/Card");
+                    Button[] storeButtons = storeCardTf.GetComponentsInChildren<Button>(true);
+                    Check(offerContent != null && closeBtnTf != null && storeButtons.Length >= 11,
+                        "Current offer rows, coin tiles and Close button must remain inside StoreOfferPanel/Card");
 
-                    foreach (Transform btnTf in new[] { claimBtnTf, reminderBtnTf, closeBtnTf })
+                    foreach (Transform btnTf in Array.ConvertAll(storeButtons, button => button.transform))
                     {
                         var img = btnTf.GetComponent<Image>();
                         Check(img != null && img.sprite != null && img.sprite.name == "RoundedRect" && img.type == Image.Type.Sliced,

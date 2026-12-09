@@ -8645,6 +8645,10 @@ MonoBehaviour:
   startObjectivesCard: {fileID: 1751676284398569809}
   towerObjectiveIcon: {fileID: 21300000, guid: af165544247fb41ceb3855062bc10dd9, type: 3}
   scoreObjectiveIcon: {fileID: 21300000, guid: 2b065b853c0eb4c359cfcbe044a0d0b5, type: 3}
+  breakableObjectiveIcon: {fileID: 21300000, guid: c4cfdde5cda054727b5b7d9c5b9ce78f,
+    type: 3}
+  fallingUnbreakableObjectiveIcon: {fileID: 21300000, guid: 1196807aab3d54091985e45b7690cfb2,
+    type: 3}
   playPanel: {fileID: 30673106087606448}
   pauseButton: {fileID: 5767748619817397189}
   deletePowerUpButton: {fileID: 7267981569900604135}

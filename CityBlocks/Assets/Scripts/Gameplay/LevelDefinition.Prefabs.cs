@@ -1,0 +1,294 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gameplay
+{
+    [Serializable]
+    public sealed class PrefabGridRow
+    {
+        public GameObject[] cells = new GameObject[0];
+        public PrefabGridRow() { }
+        public PrefabGridRow(int columns) { cells = new GameObject[columns]; }
+    }
+
+    [Serializable]
+    public sealed class PrefabQueueEntry
+    {
+        public GameObject prefab;
+        public List<GameObject> tutorialSteps = new List<GameObject>();
+    }
+
+    [Serializable]
+    public sealed class WeightedPrefabEntry
+    {
+        public GameObject prefab;
+        [Min(0f)] public float weight = 1f;
+    }
+
+    public partial class LevelDefinition
+    {
+        public const int CurrentPrefabFormatVersion = 1;
+        [SerializeField, HideInInspector] private int _formatVersion;
+        [SerializeField, HideInInspector] private BoardPieceCatalog _pieceCatalog;
+        [SerializeField, HideInInspector] private List<PrefabGridRow> _prefabGrid = new List<PrefabGridRow>();
+        [SerializeField, HideInInspector] private List<PrefabQueueEntry> _orderedQueue = new List<PrefabQueueEntry>();
+        [SerializeField, HideInInspector] private List<WeightedPrefabEntry> _weightedQueue = new List<WeightedPrefabEntry>();
+
+        public int FormatVersion => _formatVersion;
+        public bool UsesPrefabDefinition => _formatVersion == CurrentPrefabFormatVersion;
+        public BoardPieceCatalog PieceCatalog => _pieceCatalog;
+        public IReadOnlyList<PrefabGridRow> PrefabGrid => _prefabGrid;
+        public IReadOnlyList<PrefabQueueEntry> OrderedQueue => _orderedQueue;
+        public IReadOnlyList<WeightedPrefabEntry> WeightedQueue => _weightedQueue;
+        public int FirstWinCoins => difficulty == LevelDifficulty.VeryHard ? 100 : difficulty == LevelDifficulty.Hard ? 50 : 20;
+
+        public void SynchronizeFirstWinCoins()
+        {
+            if (firstWinRewards == null) firstWinRewards = new RewardAmounts();
+            firstWinRewards.coins = FirstWinCoins;
+        }
+
+        public RewardAmounts ExportFirstWinRewards()
+        {
+            return new RewardAmounts { coins = FirstWinCoins, deleteUses = firstWinRewards.deleteUses,
+                levelUpUses = firstWinRewards.levelUpUses, lookAheadUses = firstWinRewards.lookAheadUses,
+                extraTurnsUses = firstWinRewards.extraTurnsUses };
+        }
+
+        // Explicit main-thread authoring/migration operation. Never called by serialization callbacks.
+        public void ConfigurePrefabData(BoardPieceCatalog catalog, List<PrefabGridRow> board,
+            List<PrefabQueueEntry> ordered, List<WeightedPrefabEntry> weighted, List<LevelObjective> newObjectives)
+        {
+            _pieceCatalog = catalog;
+            _prefabGrid = board;
+            _orderedQueue = ordered;
+            _weightedQueue = weighted;
+            objectives = newObjectives;
+            _formatVersion = CurrentPrefabFormatVersion;
+        }
+
+        public void ResizePrefabGrid(int newColumns, int newRows)
+        {
+            newColumns = Mathf.Clamp(newColumns, 3, 7);
+            newRows = Mathf.Clamp(newRows, 3, 7);
+            if (_prefabGrid == null) _prefabGrid = new List<PrefabGridRow>();
+            while (_prefabGrid.Count < newRows) _prefabGrid.Add(new PrefabGridRow(newColumns));
+            while (_prefabGrid.Count > newRows) _prefabGrid.RemoveAt(_prefabGrid.Count - 1);
+            for (int row = 0; row < newRows; row++)
+            {
+                if (_prefabGrid[row] == null) _prefabGrid[row] = new PrefabGridRow(newColumns);
+                GameObject[] old = _prefabGrid[row].cells;
+                if (old != null && old.Length == newColumns) continue;
+                var resized = new GameObject[newColumns];
+                if (old != null) Array.Copy(old, resized, Math.Min(old.Length, newColumns));
+                _prefabGrid[row].cells = resized;
+            }
+            columns = newColumns;
+            rows = newRows;
+        }
+
+        public GameObject StartingPrefabAt(int column, int row)
+        {
+            return UsesPrefabDefinition && row >= 0 && row < rows && column >= 0 && column < columns &&
+                _prefabGrid != null && row < _prefabGrid.Count && _prefabGrid[row] != null &&
+                _prefabGrid[row].cells != null && column < _prefabGrid[row].cells.Length ? _prefabGrid[row].cells[column] : null;
+        }
+
+        public int RequiredRemovalCount(BoardPieceKind kind)
+        {
+            int count = 0;
+            if (_prefabGrid != null) foreach (PrefabGridRow row in _prefabGrid)
+                if (row != null && row.cells != null) foreach (GameObject prefab in row.cells)
+                    if (BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) && piece.Kind == kind) count++;
+            if (_orderedQueue != null) foreach (PrefabQueueEntry entry in _orderedQueue)
+                if (entry != null && BoardPieceDefinition.TryGet(entry.prefab, out BoardPieceDefinition piece, out _) && piece.Kind == kind) count++;
+            return count;
+        }
+
+        public bool HasRandomSource(BoardPieceKind kind)
+        {
+            if (_weightedQueue != null) foreach (WeightedPrefabEntry entry in _weightedQueue)
+                if (entry != null && entry.weight > 0f && BoardPieceDefinition.TryGet(entry.prefab, out BoardPieceDefinition piece, out _) && piece.Kind == kind) return true;
+            return false;
+        }
+
+        public bool ValidatePrefabQueue(out string error)
+        {
+            if (_orderedQueue == null || _weightedQueue == null)
+            {
+                error = "Level " + levelNumber + ": queue collections are missing.";
+                return false;
+            }
+            for (int index = 0; index < _orderedQueue.Count; index++)
+            {
+                PrefabQueueEntry entry = _orderedQueue[index];
+                if (!ValidatePiece(entry == null ? null : entry.prefab, "ordered queue entry " + index, true, out error)) return false;
+                if (entry.tutorialSteps == null)
+                {
+                    error = "Level " + levelNumber + ": tutorial list is missing at ordered entry " + index;
+                    return false;
+                }
+                for (int step = 0; step < entry.tutorialSteps.Count; step++)
+                    if (entry.tutorialSteps[step] == null)
+                    {
+                        error = "Level " + levelNumber + ": missing tutorial prefab at entry " + index + ", step " + step;
+                        return false;
+                    }
+            }
+            var keys = new HashSet<GameObject>();
+            double total = 0d;
+            for (int index = 0; index < _weightedQueue.Count; index++)
+            {
+                WeightedPrefabEntry entry = _weightedQueue[index];
+                if (!ValidatePiece(entry == null ? null : entry.prefab, "weighted queue entry " + index, true, out error)) return false;
+                if (!keys.Add(entry.prefab) || float.IsNaN(entry.weight) || float.IsInfinity(entry.weight) || entry.weight < 0f)
+                {
+                    error = "Level " + levelNumber + ": duplicate key or invalid weight at weighted queue entry " + index + " ('" + entry.prefab.name + "').";
+                    return false;
+                }
+                total += entry.weight;
+            }
+            if (total <= 0d)
+            {
+                error = "Level " + levelNumber + ": weighted queue needs at least one positive weight.";
+                return false;
+            }
+            error = null;
+            return true;
+        }
+
+        public GameObject SelectWeightedPrefab(double sample)
+        {
+            if (!ValidatePrefabQueue(out string error)) throw new InvalidOperationException(error);
+            if (double.IsNaN(sample) || double.IsInfinity(sample) || sample < 0d || sample >= 1d)
+                throw new ArgumentOutOfRangeException(nameof(sample), "Selection sample must be in [0, 1).");
+            double total = 0d;
+            foreach (WeightedPrefabEntry entry in _weightedQueue) total += entry.weight;
+            double threshold = sample * total;
+            GameObject lastPositive = null;
+            foreach (WeightedPrefabEntry entry in _weightedQueue)
+            {
+                if (entry.weight <= 0f) continue;
+                lastPositive = entry.prefab;
+                if (threshold < entry.weight) return entry.prefab;
+                threshold -= entry.weight;
+            }
+            return lastPositive;
+        }
+
+        private bool ValidatePiece(GameObject prefab, string location, bool queued, out string error)
+        {
+            string prefix = "Level " + levelNumber + ", " + location + ": ";
+            if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out error))
+            {
+                error = prefix + error;
+                return false;
+            }
+            if (queued && !piece.CanEnterQueue)
+            {
+                error = prefix + "fixed unbreakable prefab '" + prefab.name + "' cannot enter the queue.";
+                return false;
+            }
+            if (_pieceCatalog == null || !_pieceCatalog.Contains(prefab))
+            {
+                error = prefix + "prefab '" + prefab.name + "' is not registered in the piece catalog.";
+                return false;
+            }
+            if (piece.Kind != BoardPieceKind.Tower && prefab.GetComponent<BoardObstacle>() == null)
+            {
+                error = prefix + "obstacle prefab '" + prefab.name + "' has no root BoardObstacle.";
+                return false;
+            }
+            error = null;
+            return true;
+        }
+
+        public bool IsPrefabDefinitionValid(out string error)
+        {
+            if (!UsesPrefabDefinition)
+            {
+                error = "Level " + levelNumber + ": unsupported prefab format " + _formatVersion;
+                return false;
+            }
+            if (levelNumber < 1 || columns < 3 || columns > 7 || rows < 3 || rows > 7 || moveLimit < 0 || !Enum.IsDefined(typeof(LevelDifficulty), difficulty))
+            {
+                error = "Level number, difficulty, dimensions, or move limit is invalid.";
+                return false;
+            }
+            if (_pieceCatalog == null)
+            {
+                error = "Level " + levelNumber + ": missing piece catalog.";
+                return false;
+            }
+            if (!_pieceCatalog.IsValid(out error)) return false;
+            if (_prefabGrid == null || _prefabGrid.Count != rows)
+            {
+                error = "Level " + levelNumber + ": prefab grid row count does not match dimensions.";
+                return false;
+            }
+            for (int row = 0; row < rows; row++)
+            {
+                if (_prefabGrid[row] == null || _prefabGrid[row].cells == null || _prefabGrid[row].cells.Length != columns)
+                {
+                    error = "Level " + levelNumber + ": prefab grid width is invalid at row " + row;
+                    return false;
+                }
+                for (int column = 0; column < columns; column++)
+                    if (_prefabGrid[row].cells[column] != null && !ValidatePiece(_prefabGrid[row].cells[column], "cell (" + column + ", " + row + ")", false, out error)) return false;
+            }
+            if (!ValidatePrefabQueue(out error)) return false;
+            if (objectives == null || objectives.Count == 0)
+            {
+                error = "Level " + levelNumber + ": at least one objective is required.";
+                return false;
+            }
+            foreach (LevelObjective objective in objectives)
+            {
+                if (objective == null || !Enum.IsDefined(typeof(LevelObjectiveType), objective.type))
+                {
+                    error = "Level " + levelNumber + ": missing or unsupported objective.";
+                    return false;
+                }
+                if (objective.type == LevelObjectiveType.ReachTowerLevel)
+                {
+                    if (!ValidatePiece(objective.towerPrefab, "Reach Tower objective", false, out error)) return false;
+                    if (objective.towerPrefab.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.Tower)
+                    {
+                        error = "Level " + levelNumber + ": Reach Tower requires a numbered tower prefab, not an obstacle.";
+                        return false;
+                    }
+                }
+                else if (objective.type == LevelObjectiveType.ReachScore)
+                {
+                    if (objective.target < 1)
+                    {
+                        error = "Level " + levelNumber + ": score target must be positive.";
+                        return false;
+                    }
+                }
+                else
+                {
+                    BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
+                    if (objective.useRemovalTarget && (objective.target < 1 || (!HasRandomSource(kind) && objective.target > RequiredRemovalCount(kind))))
+                    {
+                        error = "Level " + levelNumber + ": " + objective.type + " target must be positive and available from starting/ordered pieces or a positive-weight random source.";
+                        return false;
+                    }
+                    if (!objective.useRemovalTarget && HasRandomSource(kind))
+                    {
+                        error = "Level " + levelNumber + ": " + objective.type + " requires a target because its weighted random source has no finite total.";
+                        return false;
+                    }
+                }
+            }
+            if (firstWinRewards == null || !firstWinRewards.IsValid)
+            {
+                error = "Level " + levelNumber + ": first-win rewards are missing or negative.";
+                return false;
+            }
+            error = null;
+            return true;
+        }
+    }
+}

@@ -9,7 +9,7 @@ namespace UI
     /// Prefabs can contain whatever UI elements are needed (instruction banners, pointing arrows, text, etc.).
     /// The player can advance by clicking any continue button found on the prefab OR by placing a tower / making a move in the game.
     /// </summary>
-    public class LevelTutorialController : MonoBehaviour
+    public partial class LevelTutorialController : MonoBehaviour
     {
         [Header("Container")]
         [SerializeField] private Transform stepContainer;
@@ -37,6 +37,12 @@ namespace UI
         /// </summary>
         public void StartTutorial(LevelSession levelSession, GameController gameController)
         {
+            if (_queueMonitoring) StopQueueTutorial();
+            if (levelSession != null && levelSession.Definition != null && levelSession.Definition.UsesPrefabDefinition)
+            {
+                StartQueueTutorial(levelSession, gameController);
+                return;
+            }
             session = levelSession;
             game = gameController;
 
@@ -70,6 +76,7 @@ namespace UI
 
         public void ShowStep(int index)
         {
+            if (_queueMonitoring) { ShowQueueStep(index); return; }
             currentStepIndex = index;
 
             // Destroy previous step instance
@@ -139,6 +146,7 @@ namespace UI
 
         public void AdvanceStep()
         {
+            if (_queueMonitoring) { AdvanceQueueStep(); return; }
             currentStepIndex++;
             if (session != null && session.Definition.tutorialSteps != null &&
                 currentStepIndex < session.Definition.tutorialSteps.Count)
@@ -153,6 +161,7 @@ namespace UI
 
         public void CompleteTutorial()
         {
+            if (_queueMonitoring) { DismissQueueEntry(); return; }
             if (isTutorialActive && session != null && session.Definition != null)
             {
                 int stepsTotal = session.Definition.tutorialSteps != null ? session.Definition.tutorialSteps.Count : 0;
@@ -172,7 +181,7 @@ namespace UI
             {
                 game.PlacementFilter = null;
                 game.onTowerPlaced -= HandleTowerPlaced;
-                game.state = GameController.GameState.play;
+                if (game.state == GameController.GameState.start) game.state = GameController.GameState.play;
             }
 
             if (session != null)
@@ -200,17 +209,18 @@ namespace UI
 
         private void Update()
         {
-            if (isTutorialActive && game != null && game.state != GameController.GameState.play)
-            {
-                game.state = GameController.GameState.play;
-            }
+            if (_queueMonitoring) { UpdateQueueTutorialVisibility(); return; }
+            if (currentStepInstance != null && game != null)
+                currentStepInstance.SetActive(game.state == GameController.GameState.play);
         }
 
         private void OnDestroy()
         {
+            bool wasQueueTutorial = _queueMonitoring;
+            StopQueueTutorial();
             if (game != null)
             {
-                game.PlacementFilter = null;
+                if (!wasQueueTutorial) game.PlacementFilter = null;
                 game.onTowerPlaced -= HandleTowerPlaced;
             }
         }

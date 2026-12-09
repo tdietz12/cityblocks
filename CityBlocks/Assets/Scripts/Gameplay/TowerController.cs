@@ -23,6 +23,9 @@ namespace Gameplay
         internal bool drop;
         internal bool merge;
         internal GameObject currentTowerPrefab;
+        internal bool sharedQueuePresentation;
+        public string CurrentPrefabId { get; private set; }
+        public float QueueAdvanceDuration => _queueAdvanceDuration;
         public GameObject levelUpEffectPrefab;
         public GameObject fallingTowerPrefab;
 
@@ -67,6 +70,25 @@ namespace Gameplay
             new Color32(127, 45, 96, 255)
         };
 
+        private float _badgeMaximumFontSize;
+
+        public void FitLevelNumberToBox()
+        {
+            if (levelText == null) return;
+            if (_badgeMaximumFontSize <= 0f) _badgeMaximumFontSize = levelText.fontSize;
+            levelText.enableAutoSizing = false;
+            levelText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
+            levelText.fontSize = _badgeMaximumFontSize;
+            Vector2 preferred = levelText.GetPreferredValues(levelText.text, float.PositiveInfinity, float.PositiveInfinity);
+            Rect box = levelText.rectTransform.rect;
+            Vector4 margin = levelText.margin;
+            float width = (box.width - margin.x - margin.z) * 0.95f;
+            float height = (box.height - margin.y - margin.w) * 0.95f;
+            if (width <= 0f || height <= 0f || preferred.x <= 0f || preferred.y <= 0f) return;
+            float fit = Mathf.Min(1f, Mathf.Min(width / preferred.x, height / preferred.y));
+            levelText.fontSize = _badgeMaximumFontSize * fit;
+        }
+
         private void Awake()
         {
             RefreshLevelBadge(level);
@@ -78,6 +100,7 @@ namespace Gameplay
             {
                 levelText.text = towerLevel.ToString();
                 levelText.color = Color.white;
+                FitLevelNumberToBox();
             }
             int digit = Mathf.Abs(towerLevel % 10);
             if (_levelColorPanel != null && _levelDigitColors != null && digit < _levelDigitColors.Length)
@@ -90,7 +113,7 @@ namespace Gameplay
 
             if (state == TowerState.queue)
             {
-                UpdateQueuePresentation();
+                if (!sharedQueuePresentation) UpdateQueuePresentation();
                 return;
             }
 
@@ -210,19 +233,35 @@ namespace Gameplay
             }
         }
 
-        internal void DisplayTowerForCurrentLevel(int towerLevel)
+        public void InitializePrefabArt(GameObject prefab)
+        {
+            if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out string error) || piece.Kind != BoardPieceKind.Tower)
+                throw new System.InvalidOperationException(error ?? "A numbered tower prefab is required.");
+            level = piece.TowerLevel;
+            DisplayPrefabArt(prefab, level);
+        }
+
+        private void DisplayPrefabArt(GameObject prefab, int towerLevel)
         {
             if (currentTowerPrefab != null) Destroy(currentTowerPrefab);
-            GameObject prefab = Resources.Load<GameObject>(towerLevel.ToString());
+            currentTowerPrefab = Instantiate(prefab, transform.position, Quaternion.identity, transform);
+            CurrentPrefabId = prefab.GetComponent<BoardPieceDefinition>() != null ? prefab.GetComponent<BoardPieceDefinition>().SaveId : null;
+            RefreshLevelBadge(towerLevel);
+            currentLevel = towerLevel;
+        }
+
+        internal void DisplayTowerForCurrentLevel(int towerLevel)
+        {
+            GameObject prefab = grid != null && grid.PieceCatalog != null ? grid.PieceCatalog.FindTower(towerLevel) : Resources.Load<GameObject>(towerLevel.ToString());
             if (prefab == null)
             {
+                if (currentTowerPrefab != null) Destroy(currentTowerPrefab);
+                CurrentPrefabId = null;
                 Debug.LogError("No tower prefab for level " + towerLevel);
                 currentLevel = towerLevel;
                 return;
             }
-            currentTowerPrefab = Instantiate(prefab, transform.position, Quaternion.identity, transform);
-            RefreshLevelBadge(towerLevel);
-            currentLevel = towerLevel;
+            DisplayPrefabArt(prefab, towerLevel);
         }
 
         private readonly List<FallingTowerController> _absorptions = new List<FallingTowerController>();

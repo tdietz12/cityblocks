@@ -9,6 +9,27 @@ namespace Gameplay
         public static QueueController instance { get; private set; }
 
         internal List<GameObject> towerQueue = new List<GameObject>();
+        private readonly Dictionary<GameObject, TowerController> _towerComponents = new Dictionary<GameObject, TowerController>();
+
+        internal void RegisterPiece(GameObject piece, TowerController tower)
+        {
+            _towerComponents[piece] = tower;
+        }
+
+        internal int TowerLevelAt(int index)
+        {
+            if (index < 0 || index >= towerQueue.Count || towerQueue[index] == null) return 0;
+            GameObject piece = towerQueue[index];
+            if (!_towerComponents.TryGetValue(piece, out TowerController tower))
+            {
+                tower = piece.GetComponent<TowerController>();
+                _towerComponents[piece] = tower;
+            }
+            return tower == null ? 0 : tower.level;
+        }
+
+        internal void ForgetPiece(GameObject piece) { _towerComponents.Remove(piece); }
+        internal void ClearPieceCache() { _towerComponents.Clear(); }
 
         internal int firstInQueue;
         internal int nextInQueue;

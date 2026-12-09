@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Editor
 {
     [CustomEditor(typeof(LevelDefinition))]
-    public class LevelDefinitionEditor : UnityEditor.Editor
+    public partial class LevelDefinitionEditor : UnityEditor.Editor
     {
         private LevelDefinition levelDef;
         private SerializedProperty levelNumberProp;
@@ -29,83 +29,20 @@ namespace Editor
             difficultyProp = serializedObject.FindProperty("difficulty");
             columnsProp = serializedObject.FindProperty("columns");
             rowsProp = serializedObject.FindProperty("rows");
-            queueProp = serializedObject.FindProperty("queue");
-            randomMaximumLevelProp = serializedObject.FindProperty("randomMaximumLevel");
             moveLimitProp = serializedObject.FindProperty("moveLimit");
-            objectivesProp = serializedObject.FindProperty("objectives");
-            tutorialStepsProp = serializedObject.FindProperty("tutorialSteps");
             showAdAfterWinProp = serializedObject.FindProperty("showAdAfterWin");
-
-            if (levelDef != null)
-            {
-                if (!levelDef.HasPopulatedGrid() &&
-                    ((levelDef.startingBlocks != null && levelDef.startingBlocks.Count > 0) ||
-                     (levelDef.obstacles != null && levelDef.obstacles.Count > 0) ||
-                     (levelDef.unavailableCells != null && levelDef.unavailableCells.Count > 0)))
-                {
-                    Undo.RecordObject(levelDef, "Sync Grid from Legacy");
-                    levelDef.SyncToGrid();
-                    EditorUtility.SetDirty(levelDef);
-                }
-                else
-                {
-                    levelDef.ResizeGrid(levelDef.columns, levelDef.rows);
-                }
-            }
+            InitializePrefabInspector();
         }
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-
-            EditorGUILayout.Space(4);
-            EditorGUILayout.LabelField("Level Information", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(levelNumberProp);
-            EditorGUILayout.PropertyField(difficultyProp);
-
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("Board Dimensions", EditorStyles.boldLabel);
-
-            EditorGUI.BeginChangeCheck();
-            int newCols = EditorGUILayout.IntSlider(new GUIContent("Columns (Width)"), columnsProp.intValue, 3, 7);
-            int newRows = EditorGUILayout.IntSlider(new GUIContent("Rows (Height)"), rowsProp.intValue, 3, 7);
-            if (EditorGUI.EndChangeCheck())
+            if (!levelDef.UsesPrefabDefinition)
             {
-                columnsProp.intValue = newCols;
-                rowsProp.intValue = newRows;
-                serializedObject.ApplyModifiedProperties();
-
-                Undo.RecordObject(levelDef, "Resize Level Grid");
-                levelDef.columns = newCols;
-                levelDef.rows = newRows;
-                levelDef.ResizeGrid(newCols, newRows);
-                levelDef.SyncFromGrid();
-                EditorUtility.SetDirty(levelDef);
+                EditorGUILayout.HelpBox("This level uses the legacy format. Use Tools / City Blocks / Levels / Migrate All Levels to Prefabs. Existing data is preserved until migration passes validation.", MessageType.Info);
+                return;
             }
-
-            EditorGUILayout.Space(8);
-            DrawGridMatrix();
-
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("Gameplay Rules", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(queueProp, true);
-            EditorGUILayout.PropertyField(randomMaximumLevelProp);
-            EditorGUILayout.PropertyField(moveLimitProp);
-            EditorGUILayout.PropertyField(objectivesProp, true);
-            EditorGUILayout.PropertyField(tutorialStepsProp, true);
-            EditorGUILayout.PropertyField(showAdAfterWinProp);
-
-            EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("First Win Rewards", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("firstWinRewards"), new GUIContent("Rewards"), true);
-            EditorGUILayout.HelpBox("Granted only on the first win per player. Zero means no reward of that type. Export and deploy reward configuration after editing.", MessageType.Info);
-
-            serializedObject.ApplyModifiedProperties();
-
-            EditorGUILayout.Space(8);
-            DrawValidationSection();
-
-            DrawGeneratedDataSection();
+            DrawPrefabInspector();
         }
 
         private void DrawGridMatrix()

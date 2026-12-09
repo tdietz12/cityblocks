@@ -41,7 +41,7 @@ namespace CityBlocks.EditorTools
             }
             var config = new Configuration
             {
-                levels = levels.Select(l => new LevelReward { levelNumber = l.levelNumber, rewards = l.firstWinRewards }).ToArray(),
+                levels = levels.Select(l => new LevelReward { levelNumber = l.levelNumber, rewards = l.ExportFirstWinRewards() }).ToArray(),
                 daily = schedule.days
             };
             string path = Path.GetFullPath(OutputPath);

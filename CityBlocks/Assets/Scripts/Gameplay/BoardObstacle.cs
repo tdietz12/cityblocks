@@ -10,7 +10,26 @@ namespace Gameplay
         public int Column { get; private set; }
         public int Row { get; private set; }
         public int Durability { get; private set; }
-        public bool IsMoving => transform.position != target;
+        public string PrefabId { get; private set; }
+        public string RequiredPieceId { get; private set; }
+        public bool IsMoving => _exiting || transform.position != target;
+        public bool IsExiting => _exiting;
+        public event System.Action<BoardObstacle> ExitCompleted;
+        [SerializeField, Min(0.01f)] private float _movementSpeed = 8f;
+        private bool _exiting;
+
+        public void BeginExit(Vector3 position)
+        {
+            if (_exiting || Type != BoardObstacleType.FallingUnbreakable) return;
+            _exiting = true;
+            target = position;
+        }
+
+        public void SetSaveIdentity(string prefabId, string requiredPieceId)
+        {
+            PrefabId = prefabId;
+            RequiredPieceId = requiredPieceId;
+        }
 
         private Vector3 target;
 
@@ -20,6 +39,7 @@ namespace Gameplay
             Column = column;
             Row = row;
             Durability = durability;
+            _exiting = false;
             target = position;
             transform.position = position;
             RefreshVisual();
@@ -33,7 +53,7 @@ namespace Gameplay
 
         public bool Damage()
         {
-            if (Type != BoardObstacleType.Breakable) return false;
+            if (Type != BoardObstacleType.Breakable || Durability <= 0) return false;
             Durability--;
             RefreshVisual();
             return Durability <= 0;
@@ -51,7 +71,12 @@ namespace Gameplay
         private void Update()
         {
             if (transform.position != target)
-                transform.position = Vector3.MoveTowards(transform.position, target, Time.deltaTime * 8f);
+                transform.position = Vector3.MoveTowards(transform.position, target, Time.deltaTime * _movementSpeed);
+            if (_exiting && transform.position == target)
+            {
+                _exiting = false;
+                ExitCompleted?.Invoke(this);
+            }
         }
     }
 }

@@ -12,91 +12,96 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
   m_Name: Level078
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
+  _formatVersion: 1
+  _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
+  _prefabGrid:
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 0}
+    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  _orderedQueue: []
+  _weightedQueue:
+  - prefab: {fileID: 4392721627471443193, guid: 927e2ceee6fa0b24e8020c743e78a52a,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af, type: 3}
+    weight: 1
+  - prefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
+      type: 3}
+    weight: 1
   levelNumber: 78
   difficulty: 2
   columns: 6
   rows: 6
-  grid:
-  - cells:
-    - 
-    - 
-    - Fixed Breakable 3
-    - Fixed Breakable 3
-    - 
-    - 
-  - cells:
-    - Falling Unbreakable
-    - 
-    - Fixed Breakable 2
-    - Fixed Breakable 2
-    - 
-    - Fixed Unbreakable
-  - cells:
-    - 
-    - 
-    - 
-    - 
-    - 
-    - Fixed Breakable
-  - cells:
-    - 
-    - 
-    - 
-    - 
-    - 
-    - 
-  - cells:
-    - 
-    - 
-    - 
-    - 
-    - 
-    - 
-  - cells:
-    - 
-    - 
-    - 
-    - 
-    - 
-    - 
+  grid: []
   unavailableCells: []
   startingBlocks: []
-  obstacles:
-  - type: 0
-    column: 2
-    row: 0
-    durability: 3
-  - type: 0
-    column: 3
-    row: 0
-    durability: 3
-  - type: 2
-    column: 0
-    row: 1
-    durability: 0
-  - type: 0
-    column: 2
-    row: 1
-    durability: 2
-  - type: 0
-    column: 3
-    row: 1
-    durability: 2
-  - type: 1
-    column: 5
-    row: 1
-    durability: 0
-  - type: 0
-    column: 5
-    row: 2
-    durability: 1
+  obstacles: []
   queue: []
   randomMaximumLevel: 6
   moveLimit: 0
   objectives:
   - type: 0
     target: 8
+    towerPrefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    useRemovalTarget: 0
   - type: 1
     target: 720
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
   tutorialSteps: []
-  showAdAfterWin: 0
+  showAdAfterWin: 1
+  firstWinRewards:
+    coins: 100
+    deleteUses: 0
+    levelUpUses: 0
+    lookAheadUses: 0
+    extraTurnsUses: 0

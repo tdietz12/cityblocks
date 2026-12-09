@@ -67,17 +67,24 @@ namespace Gameplay
                     obstacleStateInitialized = true,
                     obstacles = new List<ObstacleSaveData>()
                 };
-                foreach (StartingBlock block in definition.startingBlocks)
+                if (definition.UsesPrefabDefinition)
                 {
-                    run.board.Add(new Vector3(block.column, block.row, block.towerLevel));
-                    run.highestTowerLevel = Mathf.Max(run.highestTowerLevel, block.towerLevel);
+                    PrefabRunPersistence.InitializeStartingBoard(definition, run);
                 }
-                if (definition.obstacles != null) foreach (LevelObstacle obstacle in definition.obstacles)
-                    run.obstacles.Add(new ObstacleSaveData
+                else
+                {
+                    foreach (StartingBlock block in definition.startingBlocks)
                     {
-                        type = obstacle.type, column = obstacle.column, row = obstacle.row,
-                        durability = obstacle.type == BoardObstacleType.Breakable ? obstacle.durability : 0
-                    });
+                        run.board.Add(new Vector3(block.column, block.row, block.towerLevel));
+                        run.highestTowerLevel = Mathf.Max(run.highestTowerLevel, block.towerLevel);
+                    }
+                    if (definition.obstacles != null) foreach (LevelObstacle obstacle in definition.obstacles)
+                        run.obstacles.Add(new ObstacleSaveData
+                        {
+                            type = obstacle.type, column = obstacle.column, row = obstacle.row,
+                            durability = obstacle.type == BoardObstacleType.Breakable ? obstacle.durability : 0
+                        });
+                }
                 Progress.activeRun = run;
                 LevelProgressStore.Save(Progress);
             }
@@ -106,22 +113,30 @@ namespace Gameplay
                 firstInQueue = run.firstInQueue,
                 nextInQueue = run.nextInQueue
             };
+            if (definition.UsesPrefabDefinition) game.ConfigurePrefabRun(definition, run);
+            else game.ConfigureLevel(definition, run.queueIndex, run.thirdInQueue, run.lookAheadTurnsRemaining, run.lookAheadUsed);
             game.Load(save, new ProgressionData());
-            game.ConfigureLevel(definition, run.queueIndex, run.thirdInQueue,
-                run.lookAheadTurnsRemaining, run.lookAheadUsed);
-            game.grid.Load(save, new ProgressionData());
-            if (!run.obstacleStateInitialized)
+            if (definition.UsesPrefabDefinition)
             {
-                run.obstacles = new List<ObstacleSaveData>();
-                if (definition.obstacles != null) foreach (LevelObstacle obstacle in definition.obstacles)
-                    run.obstacles.Add(new ObstacleSaveData
-                    {
-                        type = obstacle.type, column = obstacle.column, row = obstacle.row,
-                        durability = obstacle.type == BoardObstacleType.Breakable ? obstacle.durability : 0
-                    });
-                run.obstacleStateInitialized = true;
+                game.grid.LoadPrefabBoard(run);
+                game.RebuildQueueFromSaved();
             }
-            game.grid.LoadObstacles(run.obstacles);
+            else
+            {
+                game.grid.Load(save, new ProgressionData());
+                if (!run.obstacleStateInitialized)
+                {
+                    run.obstacles = new List<ObstacleSaveData>();
+                    if (definition.obstacles != null) foreach (LevelObstacle obstacle in definition.obstacles)
+                        run.obstacles.Add(new ObstacleSaveData
+                        {
+                            type = obstacle.type, column = obstacle.column, row = obstacle.row,
+                            durability = obstacle.type == BoardObstacleType.Breakable ? obstacle.durability : 0
+                        });
+                    run.obstacleStateInitialized = true;
+                }
+                game.grid.LoadObstacles(run.obstacles);
+            }
             BoardCameraFitter.Fit(Camera.main, definition.columns, definition.rows, game.grid.WorldOffset);
             // Analytics before binding the HUD: binding can auto-start the tutorial, whose events should follow level_start.
             if (resume) LevelAnalytics.LevelResumed(definition.levelNumber, AttemptNumber, AttemptId, MovesRemaining);
@@ -129,6 +144,7 @@ namespace Gameplay
             rulesUI = FindAnyObjectByType<LevelRulesUI>(FindObjectsInactive.Include);
             if (rulesUI != null) rulesUI.Bind(this, game);
             initialized = true;
+            if (definition.UsesPrefabDefinition) StartCoroutine(SaveAfterInitialSettlement());
             if (run.failurePending) Fail(run.failedObjective);
             else if (Definition.moveLimit > 0 && MovesRemaining <= 0) Fail("moves_limit");
         }
@@ -149,7 +165,7 @@ namespace Gameplay
         public void SaveRun()
         {
             if (discardRunOnExit || !initialized || finished || game == null || game.grid == null ||
-                !game.QueueReady || game.IsResolvingMove) return;
+                !game.QueueReady || game.IsResolvingMove || !game.grid.IsSettled()) return;
             LevelRunData run = Progress.activeRun;
             if (run == null) return;
             run.score = game.score;
@@ -163,6 +179,12 @@ namespace Gameplay
             run.lookAheadUsed = game.LookAheadUsed;
             run.board = game.grid.CaptureBoardState();
             run.obstacles = game.grid.CaptureObstacles();
+            if (Definition.UsesPrefabDefinition)
+            {
+                run.queuePieces = game.CaptureQueuePieces();
+                run.towerPieces = game.grid.CapturePrefabTowerState();
+                run.pieceSaveVersion = PrefabRunPersistence.CurrentVersion;
+            }
             run.obstacleStateInitialized = true;
             LevelProgressStore.Save(Progress);
         }
@@ -336,10 +358,7 @@ namespace Gameplay
             if (Definition.objectives == null || Definition.objectives.Count == 0) return false;
             foreach (LevelObjective objective in Definition.objectives)
             {
-                bool met = objective.type == LevelObjectiveType.ReachTowerLevel
-                    ? game.level >= objective.target
-                    : game.score >= objective.target;
-                if (!met) return false;
+                if (!IsObjectiveMet(objective)) return false;
             }
             return true;
         }
@@ -359,10 +378,7 @@ namespace Gameplay
             if (Definition.objectives == null) return "unknown";
             foreach (LevelObjective objective in Definition.objectives)
             {
-                bool met = objective.type == LevelObjectiveType.ReachTowerLevel
-                    ? game.level >= objective.target
-                    : game.score >= objective.target;
-                if (!met) return objective.type.ToString().ToLowerInvariant() + "_" + objective.target;
+                if (!IsObjectiveMet(objective)) return objective.type.ToString().ToLowerInvariant() + "_" + ObjectiveTarget(objective);
             }
             return "unknown";
         }

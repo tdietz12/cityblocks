@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gameplay
+{
+    public partial class GridController
+    {
+        private LevelRunData _obstacleRun;
+        private readonly List<BoardObstacle> _departingObstacles = new List<BoardObstacle>();
+        [SerializeField, Min(0.1f)] private float _obstacleExitDistance = 1f;
+        public event Action onObstacleProgressChanged;
+        public LevelRunData ObstacleRun => _obstacleRun;
+        public bool HasDepartingObstacles => _departingObstacles.Count > 0;
+
+        public void BindObstacleProgress(LevelRunData run)
+        {
+            _obstacleRun = run;
+            if (run != null && run.removedRequiredPieceIds == null) run.removedRequiredPieceIds = new List<string>();
+        }
+
+        public int RemainingObstacles(BoardObstacleType type)
+        {
+            int count = 0;
+            if (obstacles != null) foreach (BoardObstacle obstacle in obstacles)
+                if (obstacle != null && obstacle.Type == type) count++;
+            foreach (BoardObstacle obstacle in _departingObstacles)
+                if (obstacle != null && obstacle.Type == type) count++;
+            return count;
+        }
+
+        private void RecordObstacleRemoval(BoardObstacle obstacle)
+        {
+            if (_obstacleRun != null)
+            {
+                if (obstacle.Type == BoardObstacleType.Breakable) _obstacleRun.breakablesRemoved++;
+                else if (obstacle.Type == BoardObstacleType.FallingUnbreakable) _obstacleRun.fallingUnbreakablesRemoved++;
+                if (!string.IsNullOrEmpty(obstacle.RequiredPieceId) && !_obstacleRun.removedRequiredPieceIds.Contains(obstacle.RequiredPieceId))
+                    _obstacleRun.removedRequiredPieceIds.Add(obstacle.RequiredPieceId);
+            }
+            onObstacleProgressChanged?.Invoke();
+        }
+
+        private void StartObstacleExit(BoardObstacle obstacle)
+        {
+            if (_departingObstacles.Contains(obstacle)) return;
+            obstacles[obstacle.Column, obstacle.Row] = null;
+            _departingObstacles.Add(obstacle);
+            obstacle.ExitCompleted += CompleteObstacleExit;
+            obstacle.BeginExit(WorldPosition(obstacle.Column, 0) + Vector3.forward * _obstacleExitDistance + Vector3.down * _obstacleExitDistance);
+        }
+
+        private void CompleteObstacleExit(BoardObstacle obstacle)
+        {
+            obstacle.ExitCompleted -= CompleteObstacleExit;
+            if (!_departingObstacles.Remove(obstacle)) return;
+            if (isTearingDown) return;
+            RecordObstacleRemoval(obstacle);
+            int column = obstacle.Column;
+            obstacle.enabled = false;
+            Destroy(obstacle.gameObject);
+            ResolveGravity(column);
+        }
+
+        private void ClearDepartingObstacles()
+        {
+            foreach (BoardObstacle obstacle in _departingObstacles)
+            {
+                if (obstacle == null) continue;
+                obstacle.ExitCompleted -= CompleteObstacleExit;
+                obstacle.enabled = false;
+                Destroy(obstacle.gameObject);
+            }
+            _departingObstacles.Clear();
+        }
+
+        private void Update()
+        {
+            // Continuous settling is needed when an obstacle was supported by a tower that just moved.
+            // Keep old level initialization unchanged until the prefab migration is applied.
+            if (PieceCatalog == null || grid == null || _mergeOwner != null) return;
+            for (int column = 0; column < totalColumns; column++) ResolveGravity(column);
+        }
+    }
+}

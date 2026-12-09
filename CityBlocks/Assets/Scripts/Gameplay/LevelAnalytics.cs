@@ -8,6 +8,10 @@ namespace Gameplay
     public static class LevelAnalytics
     {
         public static event Action<string, IDictionary<string, object>> EventRecorded;
+#if UNITY_EDITOR
+        // Used only by isolated editor tests; player builds always use the normal analytics path.
+        internal static bool SuppressServiceSubmissionForEditorTests = false;
+#endif
 
         public static void Record(string eventName, params object[] keyValuePairs)
         {
@@ -19,6 +23,9 @@ namespace Gameplay
             try { EventRecorded?.Invoke(eventName, parameters); }
             catch (Exception exception) { Debug.LogException(exception); }
 
+#if UNITY_EDITOR
+            if (SuppressServiceSubmissionForEditorTests) return;
+#endif
             try { CloudServices.AnalyticsSink.Record(eventName, parameters); }
             catch (Exception exception) { Debug.LogException(exception); }
         }
@@ -171,6 +178,9 @@ namespace Gameplay
             try { EventRecorded?.Invoke(AdImpressionEventName, parameters); }
             catch (Exception exception) { Debug.LogException(exception); }
 
+#if UNITY_EDITOR
+            if (SuppressServiceSubmissionForEditorTests) return;
+#endif
             try
             {
                 CloudServices.AnalyticsSink.RecordStandard(new Unity.Services.Analytics.AdImpressionEvent

@@ -5,9 +5,10 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    public class GridController : MonoBehaviour, DataPersistenceInterface
+    public partial class GridController : MonoBehaviour, DataPersistenceInterface
     {
         public static GridController instance { get; private set; }
+        public BoardPieceCatalog PieceCatalog { get; private set; }
 
         public GameController game;
         public GameObject cell;
@@ -52,12 +53,14 @@ namespace Gameplay
 
         internal bool HasPendingMovement(TowerController except)
         {
+            if (HasDepartingObstacles) return true;
             if (grid == null) return false;
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows; row++)
                 {
                     if (obstacles != null && obstacles[column, row] != null &&
-                        obstacles[column, row].IsMoving) return true;
+                        (obstacles[column, row].IsMoving || (PieceCatalog != null && row == 0 &&
+                         obstacles[column, row].Type == BoardObstacleType.FallingUnbreakable))) return true;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -74,12 +77,13 @@ namespace Gameplay
 
         public bool IsSettled()
         {
-            if (_mergeOwner != null || towersInPlay.Count > 0 || grid == null) return false;
+            if (HasDepartingObstacles || _mergeOwner != null || towersInPlay.Count > 0 || grid == null) return false;
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows; row++)
                 {
                     if (obstacles != null && obstacles[column, row] != null &&
-                        obstacles[column, row].IsMoving) return false;
+                        (obstacles[column, row].IsMoving || (PieceCatalog != null && row == 0 &&
+                         obstacles[column, row].Type == BoardObstacleType.FallingUnbreakable))) return false;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -97,6 +101,7 @@ namespace Gameplay
 
         public void Configure(LevelDefinition definition)
         {
+            PieceCatalog = definition.UsesPrefabDefinition ? definition.PieceCatalog : null;
             totalColumns = Mathf.Clamp(definition.columns, 3, 7);
             totalRows = Mathf.Clamp(definition.rows, 3, 7) + 1;
             available = new bool[totalColumns, totalRows - 1];
@@ -155,7 +160,9 @@ namespace Gameplay
                         type = obstacle.Type,
                         column = column,
                         row = row,
-                        durability = obstacle.Durability
+                        durability = obstacle.Durability,
+                        prefabId = obstacle.PrefabId,
+                        requiredPieceId = obstacle.RequiredPieceId
                     });
                 }
             return state;
@@ -225,6 +232,7 @@ namespace Gameplay
             BoardObstacle obstacle = obstacles[column, row];
             if (obstacle == null || !obstacle.Damage()) return;
             obstacles[column, row] = null;
+            RecordObstacleRemoval(obstacle);
             if (Application.isPlaying) Destroy(obstacle.gameObject);
             else DestroyImmediate(obstacle.gameObject);
             affectedColumns.Add(column);
@@ -233,11 +241,15 @@ namespace Gameplay
         public void ResolveGravity(int column, bool dropTowers = true)
         {
             if (column < 0 || column >= totalColumns) return;
-            // Falling obstacles settle first, so towers above can land on their new positions.
             for (int row = 0; row < totalRows - 1; row++)
             {
                 BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
-                if (obstacle == null || obstacle.Type != BoardObstacleType.FallingUnbreakable) continue;
+                if (obstacle == null || obstacle.Type != BoardObstacleType.FallingUnbreakable || obstacle.IsMoving) continue;
+                if (PieceCatalog != null && row == 0)
+                {
+                    StartObstacleExit(obstacle);
+                    continue;
+                }
                 int landing = row;
                 for (int below = row - 1; below >= 0; below--)
                 {
@@ -250,7 +262,7 @@ namespace Gameplay
                 obstacles[column, landing] = obstacle;
                 obstacle.MoveTo(landing, WorldPosition(column, landing));
             }
-            if (!dropTowers) return;
+            if (!dropTowers || grid == null) return;
             for (int row = 0; row < totalRows; row++)
                 if (grid[column, row] != null && FindLandingRow(column, row) != row)
                     grid[column, row].GetComponent<TowerController>().drop = true;

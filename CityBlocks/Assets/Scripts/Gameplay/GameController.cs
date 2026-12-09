@@ -10,7 +10,7 @@ namespace Gameplay
     /// Core gameplay coordinator for CityBlocks.
     /// Manages the game lifecycle, placement flow, tower merging, power-ups, queue generation, and scoring.
     /// </summary>
-    public class GameController : MonoBehaviour, DataPersistenceInterface
+    public partial class GameController : MonoBehaviour, DataPersistenceInterface
     {
         // Singleton pattern: allows global access to this instance via GameController.instance
         public static GameController instance { get; private set; }
@@ -108,6 +108,7 @@ namespace Gameplay
         public event System.Action onMoveResolved;
         public event System.Action<PowerUpType> onPowerUpUsed;
         public System.Func<int, bool> PlacementFilter;
+        public System.Func<bool> TutorialPlacementAllowed;
 
         private bool hasActiveRun;
         private int firstInQueue;
@@ -226,8 +227,8 @@ namespace Gameplay
             // Continuously cache the top two queue levels for save persistence
             if (state != GameState.lose && queue.towerQueue.Count >= 2)
             {
-                firstInQueue = queue.towerQueue[0].GetComponent<TowerController>().level;
-                nextInQueue = queue.towerQueue[1].GetComponent<TowerController>().level;
+                firstInQueue = QueueTowerLevelAt(0);
+                nextInQueue = QueueTowerLevelAt(1);
             }
         }
 
@@ -395,9 +396,9 @@ namespace Gameplay
         /// </summary>
         public void GetQueueLevels(out int first, out int next, out int third)
         {
-            first = queue.towerQueue.Count > 0 ? queue.towerQueue[0].GetComponent<TowerController>().level : 0;
-            next = queue.towerQueue.Count > 1 ? queue.towerQueue[1].GetComponent<TowerController>().level : 0;
-            third = queue.towerQueue.Count > 2 ? queue.towerQueue[2].GetComponent<TowerController>().level : 0;
+            first = QueueTowerLevelAt(0);
+            next = QueueTowerLevelAt(1);
+            third = QueueTowerLevelAt(2);
         }
 
         /// <summary>
@@ -456,7 +457,7 @@ namespace Gameplay
                 lookAheadUsed = true;
                 lookAheadTurnsRemaining = 3;
                 queue.visibleCount = 3;
-                while (queue.towerQueue.Count < 3) AddTowerToQueue(GetNextQueueLevel());
+                while (queue.towerQueue.Count < 3) AddNextQueuePiece();
                 LevelFlow.ActiveSession?.SaveRun();
             }
             finally { powerUpRequestPending = false; }
@@ -493,6 +494,7 @@ namespace Gameplay
             if (moveResolving || HasPendingComboCelebration || !grid.IsSettled() || queue.towerQueue.Count == 0) return;
 
             if (PlacementFilter != null && !PlacementFilter(col)) return;
+            if (TutorialPlacementAllowed != null && !TutorialPlacementAllowed()) return;
 
             int topRow = grid.TopPlayableRow(col);
             if (topRow < 0) return;
@@ -501,6 +503,11 @@ namespace Gameplay
             if (grid.HasObstacle(col, topRow)) return;
 
             GameObject incomingTower = GetTowerFromQueue();
+            if (UsesPrefabQueue && incomingTower.GetComponent<BoardObstacle>() != null)
+            {
+                if (grid.grid[col, topRow] == null) PlayObstacle(col, incomingTower);
+                return;
+            }
             int matchStatus = CheckForValidColumn(grid.grid[col, topRow], incomingTower);
 
             if (matchStatus == 0) // Empty column
@@ -579,7 +586,6 @@ namespace Gameplay
             TowerController towerCtrl= grid.grid[col, row].GetComponent<TowerController>();
             towerCtrl.level++;
             towerCtrl.merge = true;
-            grid.DamageAdjacentBreakables(col, row);
 
             if (playPanel != null) UI.UIPanelAnimator.SetAnimatedActive(playPanel, true);
             if (powerUpPanel_LevelUp != null) UI.UIPanelAnimator.SetAnimatedActive(powerUpPanel_LevelUp, false);
@@ -609,6 +615,9 @@ namespace Gameplay
 
             // Remove tower from queue head
             queue.towerQueue.Remove(incomingTower);
+            queue.ForgetPiece(incomingTower);
+            QueuePiecePresentation presentation = incomingTower.GetComponent<QueuePiecePresentation>();
+            if (presentation != null) presentation.LeaveQueue();
 
             TowerController towerCtrl = incomingTower.GetComponent<TowerController>();
 
@@ -625,33 +634,7 @@ namespace Gameplay
             towerCtrl.state = TowerController.TowerState.grid;
             towerCtrl.BeginPlacement(topMatch);
 
-            // Replenish queue
-            AddTowerToQueue(GetNextQueueLevel());
-
-            if (LevelFlow.ActiveSession != null)
-            {
-                LevelFlow.ActiveSession.RecordMove();
-            }
-
-            // Decrement active look-ahead turns if running
-            if (lookAheadTurnsRemaining > 0)
-            {
-                lookAheadTurnsRemaining--;
-                if (lookAheadTurnsRemaining == 0)
-                {
-                    queue.visibleCount = 2;
-                }
-            }
-
-            // The tower now occupying the last visible slot was hidden before the advance; it grows upward into place
-            // while the others slide forward. TowerController only uses the flag on a hidden -> visible transition.
-            int lastVisibleIndex = Mathf.Min(queue.visibleCount, queue.towerQueue.Count) - 1;
-            if (lastVisibleIndex >= 0 && queue.towerQueue[lastVisibleIndex] != null)
-                queue.towerQueue[lastVisibleIndex].GetComponent<TowerController>().growOnQueueEntry = true;
-
-            onTowerPlaced?.Invoke(column);
-
-            StartCoroutine(SaveLevelAfterMove());
+            FinishPiecePlacement(column);
         }
 
         /// <summary>
@@ -695,7 +678,7 @@ namespace Gameplay
         {
             if (queue.towerQueue.Count == 0) return false;
 
-            int nextLevel = GetTowerFromQueue().GetComponent<TowerController>().level;
+            int nextLevel = QueueTowerLevelAt(0);
             int playableColumns = 0;
 
             for (int column = 0; column < grid.totalColumns; column++)
@@ -757,6 +740,7 @@ namespace Gameplay
             towerCtrl.onTowerLevelUpEvent += IncrementLevel;
             towerCtrl.level = towerLevel;
 
+            queue.RegisterPiece(newTower, towerCtrl);
             queue.towerQueue.Add(newTower);
         }
 
@@ -880,6 +864,7 @@ namespace Gameplay
         public void RebuildQueueFromSaved()
         {
             if (queue == null) return;
+            if (UsesPrefabQueue) { RebuildPrefabQueue(); return; }
 
             for (int i = queue.towerQueue.Count - 1; i >= 0; i--)
             {
@@ -908,6 +893,7 @@ namespace Gameplay
         private void InitializeTowerQueue()
         {
             if (queue == null || queue.towerQueue.Count >= 2) return;
+            if (UsesPrefabQueue) { RebuildPrefabQueue(); return; }
 
             if (firstInQueue > 0 && nextInQueue > 0)
             {
