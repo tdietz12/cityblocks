@@ -34,7 +34,8 @@ MonoBehaviour:
   _orderedQueue:
   - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
       type: 3}
-    tutorialSteps: []
+    tutorialSteps:
+    - {fileID: 3468878906791932018, guid: ea9a68aa05033417391e36e029a628f1, type: 3}
   - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
       type: 3}
     tutorialSteps: []
