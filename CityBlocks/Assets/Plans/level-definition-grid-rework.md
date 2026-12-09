@@ -28,7 +28,7 @@ Players place the next queued board piece in a column, merge numbered towers, cl
 - Without a target, remove every matching obstacle from the starting board and the complete ordered queue. Future ordered entries count toward the required total even before placement, preventing early wins. Count each starting piece and ordered occurrence once; preview generation does not count as placement or removal. Completion requires the required removals and zero matching obstacles remaining on the board or in unconsumed ordered entries.
 - A no-target removal objective is invalid if the weighted table has a positive weight for that obstacle type, because random replenishment has no finite total. Show a developer error requiring a target or removal of that positive-weight source. Zero-weight sources do not create this conflict. For explicit targets, validate attainability from starting/ordered counts or a positive-weight random source. A valid random source makes the count possible, not guaranteed within the move limit.
 - First-win coins are determined by difficulty: Normal 20, Hard 50, Very Hard 100. Show coins read-only. Preserve other existing reward types and first-win-only claim behavior.
-- `showAdAfterWin` defaults true on new assets and is set true on ALL 100 existing levels, as explicitly selected. Keep no-ads entitlements and existing ad-navigation safeguards intact.
+- `showAdAfterWin` defaults true on new assets. For the 100 existing campaign levels, keep levels 1–9 unchecked and levels 10–100 checked. The user explicitly approved preserving this first-nine-level exception during final regression, superseding the earlier all-on migration choice. Keep no-ads entitlements and existing ad-navigation safeguards intact.
 
 ## Decisions and Scope
 - User selected **existing art prefabs** over 30 new complete playable tower prefabs. Add lightweight identity metadata to existing `Assets/Resources/1.prefab` through `30.prefab`, preserving their names, GUIDs, art, and the shared Tower gameplay wrapper. This minimizes duplication; the tradeoff is that art prefabs still need the existing wrapper for runtime movement/badges.
@@ -47,7 +47,7 @@ Level Number       [1]
 Difficulty         [Normal v]
 First-win Coins    [20] (disabled; difficulty-derived)
 Other Rewards      [existing fields, unchanged]
-Show Ad After Win  [x]
+Show Ad After Win  [ ] (existing levels 1–9; new assets default on)
 Columns [3]   Rows [3]
 
                     Col 0          Col 1          Col 2
@@ -143,10 +143,10 @@ Moves [5]    Validation / migration status
 ## Step 4 — Inspector, reward/ad policy, badge adjustment, and all-level migration
 **Dependencies:** Steps 1–3.
 1. Replace grid text fields with prefab object fields/null, drawing rows ascending; no Hole state or cell-state selector. Implement reorderable exact queue/tutorial lists, dictionary-like weighted table with computed chances, fixed-unbreakable queue errors, and type-specific objective controls including Use Target and finite required totals. Preserve overlapping coordinates on resize and correct Undo/Redo for every operation.
-2. Display difficulty-derived first-win coins disabled, synchronize the compatibility reward value to 20/50/100, and export from the same authoritative policy. Leave non-coin rewards editable/unchanged. Set true default and migrate every existing ad flag to true without changing no-ads suppression.
+2. Display difficulty-derived first-win coins disabled, synchronize the compatibility reward value to 20/50/100, and export from the same authoritative policy. Leave non-coin rewards editable/unchanged. New assets default to after-win ads checked on; existing campaign levels 1–9 stay unchecked and levels 10–100 checked, without changing no-ads suppression.
 3. Shrink Tower/Canvas/Panel with text and backing together to 0.75 baseline scale, lower it modestly, and verify actual camera screen direction. Do not apply the same reduction twice through font size and parent scale. Check 1-, 2-, and 3-digit labels in grid/front queue/half-size previews.
 4. Run dry-run migration and compare the baseline. Map tower strings to numbered prefabs, breakable durability to variants, steel strings to exact obstacle prefabs, and numeric tower objectives to numbered prefabs. No Hole mapping is supplied: if old holes/unavailable cells exist, stop for user review before changing those levels. Convert each level's old random maximum to equal-weight numbered prefab entries 1..maximum to preserve random pacing. Migrate Level001's global tutorial to its first exact entry. If any unexpected old random-range scripted entry or forbidden fixed-unbreakable queue entry appears, stop for review rather than choosing a replacement.
-5. Apply the migration across all 100 assets only after every mapping passes. Preserve board world coordinates, move limits, ordered tower sequence, difficulty, score targets, and non-coin rewards. Do not add removal objectives automatically. Intentional differences: prefab authoring with no Hole state, row display, fixed-unbreakable queue restriction, all ad flags true, coin policy, entry tutorials, merge-only damage, and falling-unbreakable exit. Any legacy-hole conversion requires its own explicit decision.
+5. Apply the migration across all 100 assets only after every mapping passes. Preserve board world coordinates, move limits, ordered tower sequence, difficulty, score targets, and non-coin rewards. Do not add removal objectives automatically. Intentional differences: prefab authoring with no Hole state, row display, fixed-unbreakable queue restriction, the approved existing-campaign ad policy (1–9 off, 10–100 on), coin policy, entry tutorials, merge-only damage, and falling-unbreakable exit. Any legacy-hole conversion requires its own explicit decision.
 6. Save/reload and repeat migration to prove idempotence. Retire obsolete editable fields and old sync actions once conversions are verified; retain only isolated hidden legacy migration/save readers where necessary. Version checks prevent empty grids or queues from being repopulated from old fields.
 7. Regenerate the existing reward JSON and verify 100 level entries with 20/50/100 difficulty coins and unchanged daily/non-coin rewards. Report that backend effect is pending separately approved deployment; do not grant rewards locally as a workaround.
 **Verification/review stop:** Compile; consolidated full-catalog migration/Inspector/reward diff pass, queue rejection and removal-objective authoring checks, and screenshots for board orientation and badge placement. User reviews asset diffs and visual result.
@@ -155,6 +155,7 @@ Moves [5]    Validation / migration status
 **Dependencies:** Step 4.
 1. Run the focused schema and gameplay harnesses plus affected existing TowerAnimationFeedbackTests, UIMotionConsistencyTests, MergeMultiplierTests, ComboCelebrationTests, LevelAnalyticsTests, NoAdsInterstitialTests, and progress/save tests. Reuse the existing isolated harness architecture; restore the previously open scene afterwards.
 2. Manually play representative migrated levels (Level001 tutorial, a hard/very-hard level, existing obstacle levels) and isolated fixtures for queue obstacles, weighted distribution, removal objectives, and falling exits. Do not redesign published level content merely to demonstrate new mechanics.
+   - Approved post-migration authoring change: in Level004, preserve the user's move of the 1-hit breakable from column 1, row 1 to column 2, row 1. Regression comparisons apply only this specific board exception; all other level content still uses the original migration baseline. Preserve the existing-level ad exception (1–9 off, 10–100 on).
 3. Review final changes for unintended scene, recovery, lighting, store, package, bundle-ID, or persistence resets; confirm all 100 levels validate and serialized references survive reload.
 4. Prepare a release handoff listing reward export/deployment status, compatibility notes, known visual tuning values, and optional iPhone verification. Do not build/deploy/reinstall or make sandbox purchases without a separate approval gate.
 **Verification/review stop:** Report pass/fail results, remaining deployment/device checks, and final visual screenshots; stop for user review.
@@ -163,7 +164,7 @@ Moves [5]    Validation / migration status
 ## Authoring / Migration
 - Drag numbered and obstacle prefab assets into board cells; reject scene objects/unidentified art/unsupported prefabs. Null clears a cell and persists after save, reload, Undo/Redo, and migration reruns. Verify that no Hole selector, preset, or new-format unavailable-cell field exists.
 - Test 3x3 through 7x7, resizing both axes, overlapping-cell preservation, and a deliberately asymmetric board to prove row 0 displays at top while runtime positions remain identical. All in-bounds new-format cells are playable when empty.
-- Compare all 100 migrated levels against the semantic baseline: exact initial positions/type/durability, queue order, move limits, score targets, difficulty, tutorials, and GUIDs. Detect old holes/unavailable cells and block migration until the user decides their conversion; do not silently make them empty or fixed steel. Verify positive equal weights cover precisely each old 1..randomMaximumLevel set. Every ad flag is true and each coin value matches difficulty. No new removal objective is automatically added to existing levels.
+- Compare all 100 migrated levels against the semantic baseline: exact initial positions/type/durability, queue order, move limits, score targets, difficulty, tutorials, and GUIDs. Detect old holes/unavailable cells and block migration until the user decides their conversion; do not silently make them empty or fixed steel. Verify positive equal weights cover precisely each old 1..randomMaximumLevel set. Verify after-win ads are off for existing levels 1–9 and on for 10–100, and each coin value matches difficulty. New assets still default ad-on. No new removal objective is automatically added to existing levels.
 - IsValid must not mutate assets. Missing/invalid prefabs, duplicate weight keys, negative/NaN/infinite weights, all-zero/empty maps, invalid objectives, and unresolved catalog IDs produce clear diagnostics. ReachTower rejects obstacles. Both removal types accept a positive target only when Use Target is enabled, and compute finite starting-plus-ordered totals otherwise. Reject no-target objectives with matching positive-weight random sources and unreachable explicit targets with no sufficient finite/random source.
 - Fixed unbreakables are valid on the starting board but invalid in either queue source, even at weight zero. Test attempted assignment, serialized invalid data, build validation, and runtime construction bypass. Errors must name the level and offending prefab/entry. Never silently skip, replace, or instantiate the forbidden piece.
 
@@ -184,3 +185,170 @@ Moves [5]    Validation / migration status
 - Badge is about 75% previous width/height, visibly lower in the actual game camera, readable for 1/10/100 in the board and smaller queue slots, and does not cover more tower art or distort existing colors.
 - Reward JSON contains difficulty-derived coins and unchanged daily/non-coin rewards. First-win-only/replay behavior and no-ads suppression remain intact; exported values are not claimed to be live until deployment is approved and verified.
 - Finish each full implementation batch with one consolidated verification pass and review stop. Final iPhone tests/builds, live Cloud Code deployment, destructive resets, and purchase tests remain separate explicit approvals.
+
+---
+
+# Level Difficulty Bot and Monte Carlo — Proposed Extension
+Earlier sections remain historical context, not instructions to repeat migration or change existing levels. This extension is the current requested work.
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: An isolated developer bot plays authored levels using objective-first bounded search. Seeded simulations measure completion, moves, virtual continues and limited-inventory booster benefits.
+- Players: Single-player game; editor-only automated test players.
+- Inspiration / Reference Games: Existing match-and-merge mechanics; search-based puzzle playtesting rather than standard 2048 or Match-3 rule assumptions.
+- Tone / Art Direction: Preserve current art/runtime UI; existing IMGUI editor convention for tooling.
+- Target Platform: Game remains iOS; simulation runs locally in Unity Editor.
+- Screen Orientation / Resolution: Existing portrait 1080x1920; resizable developer window.
+- Render Pipeline: URP-HighFidelity unchanged; numeric simulation requires no rendering.
+
+## Confirmed decisions
+- User chose fast simulator + search, simulated existing coin continues, baseline plus fixed-inventory power-up tests, and player-visible queue only.
+- User requires Monte Carlo runs ONLY on a level they specifically request. Implementation approval does not authorize running any published level. No automatic pilot, range, catalog sweep, selected-level test run or remembered-last-level autorun. Developer explicitly chooses one level and presses Run in a dedicated editor menu/window. Assistant-triggered runs require the user to name that specific level first.
+- No real spending, purchases, booster consumption, cloud calls, analytics, ads, rewards, authentication or player-save writes. Do not start a live LevelSession for simulation.
+- No packages, training infrastructure, settings, bundle-ID, gameplay scene/prefab edits or level rebalance expected. Runtime resolver changes, if parity requires them, need separate plan revision/approval.
+- Meaningful complete batches; one consolidated verification per batch, then review stop. Same-file edits sequential.
+- Proposed adjustable defaults for approval: 100 runs (selectable 100–1000), 1000 placement cap/run, 20 virtual continue cap, 4-placement search horizon, 2000 transition nodes/decision. Record limits; tune based on measured speed, not promises of optimality.
+
+# Game Mechanics
+## Core Gameplay Loop
+Snapshot the selected level into immutable numeric data; initialize an independent seeded queue; choose legal objective-first actions; resolve exact cascades; evaluate all objectives after settlement. Record original-budget failure before recovery. Moves-limit failure can virtually buy +5 moves at 500/1000/1500 coins, preserving board/queue. Board-full failure cannot buy more moves. Aggregate seeded outcomes and inspect replay traces.
+
+## Controls and Input Methods
+Legacy Input Manager verified active (activeInputHandler=0), unchanged. Add the editor menu `CityBlocks/Level Testing/Difficulty Simulator`. Its window starts with no level selected and Run disabled until one valid level is explicitly chosen. Controls configure that one level, runs, seed, limits, inventory and policies; Run/Cancel/Export and replay stepping. No range/all-level control, auto-run on opening, asset selection or script reload. Bulk analysis runs in Edit Mode without touch input or automatically stopping a user's Play Mode session.
+
+## Bot policy
+- Strong bounded search, not a proven optimal solver. Maintain the requested heuristic as reference/rollout policy.
+- Known wins first; then probability of completing ALL objectives, resource/placement efficiency and survival, remaining-objective progress, then score/batch merges/chains/board quality. Surplus on a completed score objective must not outweigh unfinished objectives. Normalize/cap progress and consider the bottleneck among AND objectives.
+- Evaluate fully settled cascades. Distinguish simultaneous neighbour absorption from successive merge events and compare actual score, not just a double-merge label.
+- Without productive immediate matches, prefer accessible higher support with smallest positive level gap (4 on 5 before 4 on 6), unless a safer/winning action is better. Penalize low towers over lower support, trapped pieces, high occupancy, blocked columns and obstacle barriers. Interpret the user's last fallback as the next option after adjacent-higher setup, not permission to relocate pieces.
+- Use bounded stochastic look-ahead/expectimax-style evaluation, beam pruning and heuristic leaf rollouts. Average uncertain outcomes BEFORE choosing; deeper decisions use only information available at that hypothetical time, not clairvoyant complete-queue plans.
+- Two visible pieces normally; third only during 3-turn look-ahead. Policy cannot inspect hidden generated previews, future authored entries, actual future draws or environment RNG state. Sample unknown futures from authored weights. Separate environment/policy RNG, stable tie-breaking and versioned settings ensure reproducibility.
+- Enumerate legal actions only. Cache keys include pending merge activation, queue/provenance, budgets, inventory and visibility. Invalid/no-op placements consume nothing.
+
+## Fidelity and parity gate
+- Preserve piece kind, stable ID, numeric tower level, durability and required-occurrence provenance. Support all obstacle types; do not cap numeric towers at available art levels.
+- Row 0 is bottom; top-row obstacles block placement. Full columns accept equal-level towers only; queued obstacles require free top cells.
+- Ordinary merge gathers eligible equal orthogonal neighbours in runtime order below/above/left/right, increments survivor by matches.Count and moves to the lower neighbour cell when included. Special full-column top merge is a separate +1 event with its own damage footprint.
+- Model active merge requests and gravity, not global equal-neighbour merging. Passive starting pieces must retain actual runtime behavior.
+- Breakables/fixed unbreakables stay fixed. Damage once per obstacle per merge event across contributing cells; separate cascade events can damage again. Ordinary drops/direct LevelUp do not damage; subsequent genuine merges can. Falling unbreakables exit row 0 and settle support dependents, counting once.
+- Score each merge event as resultingLevel * 10 * eventIndexWithinComboTurn, with runtime saturation. Multi-neighbour absorption is one event. Reset combo index for placement/booster turns.
+- Match historical highest-level tracking. Direct LevelUp currently increments a tower and schedules merging without calling IncrementLevel itself; test/report rather than silently granting an objective or fixing runtime incidentally.
+- AND objectives include tower/score and both removal types. Target-count removal differs from finite no-target removal: track required starting/ordered occurrence IDs and future entries. Evaluate after settlement; victory precedes failure. Simultaneous board-full and move exhaustion selects board_full, preventing a coin continue.
+- Initial gravity/removal must not invent initial automatic victory. Ordered entries precede independent weighted draws; preserve generated previews and separate generation cursor from front identity. Suppress tutorial UI; comprehension/guidance is outside the measurement.
+- Coroutine/Update merge-owner ordering may affect outcomes. Differential tests must compare isolated live controllers against numeric transitions, including competing merges and timing-sensitive gravity. Known mismatch blocks trusted statistics. Any shared resolver/order change needs separately revised approval, not silently different gameplay rules.
+
+## Power-up testing
+- Paired policies: none, emergency-only and search-selected, with identical environment seeds. Configurable fixed virtual inventory; proposed comparison preset is one each Delete/LevelUp/LookAhead/ExtraTurns.
+- Include saving inventory as an action. Favor completion with fewer resources, not spending all boosters for score. Emergency use occurs before predicted failure while runtime-legal, never resurrecting a finished board-full loss.
+- Delete targets a tower only then settles gravity; LevelUp targets a tower only then follows runtime merges. Neither consumes a placement/queue entry. ExtraTurns grants +3, distinct from continue +5; unlimited moveLimit=0 stays unlimited.
+- LookAhead reveals the existing third piece for 3 placement turns without rerolling/advancing. Evaluate possible reveals without reading the hidden actual piece before use.
+- Finite inventory/action caps prevent booster loops. Continues are separate post-failure recovery, not free proactive search actions.
+- Report use counts/timing/targets, unused inventory, win uplift, moves saved and continues reduced. Tiny exhaustive fixtures validate optimal timing/targets; large-level policies remain budget-limited.
+
+## Monte Carlo reporting
+- Original-budget win rate and 95% Wilson interval, separately for booster cohorts; eventual completion after virtual continues separately.
+- Successful-run moves: mean/median/nearest-rank P90/min/max/sample count, before versus after continues. Zero winners means N/A, not zero. Include placements to failure/cap to expose survivor bias.
+- Continue count per attempted run and eventual winner, 0/1/2/3+ histogram, notional coin total and extra moves granted/used. Preserve first failure and final outcome.
+- Final objectives/score/highest, peak occupancy, blocked/legal columns, merge batches/chains, column heatmaps, search nodes and elapsed time.
+- Distinguish gameplay losses, invalid definitions, simulation errors, timeout, cap and cancellation. Display requested/completed/eligible denominators. Errors are not gameplay losses; capped runs are incomplete, not proof of impossibility.
+- Verified catalog: 100 valid prefab levels; only 1,2,3,20,21,22 have moveLimit=5. Other 94 have moveLimit=0. Unlimited levels show move-budget/continue metrics N/A and completion versus board-full/cap. Do not change assets to fabricate budgets.
+- Independent environment seeds across runs; paired seeds across policies. Queue generation is unaffected by searches/boosters; policy RNG separate. Deterministic authored queues can repeat identical traces: label duplicates/diversity, not 100 independent trials.
+- 100 runs screen; 1000 increase precision. Near 50% success approximate 95% uncertainty is ±10 points at 100 and ±3 at 1000; display actual intervals and deterministic caveats.
+- Capture level GUID/fingerprint/definition, settings, simulator/policy/RNG versions, seeds and action explanations. Replay captured data and flag changed source assets. Never automatically relabel level difficulty.
+
+# UI
+Existing IMGUI convention; no runtime layout changes.
+```text
+CityBlocks / Level Difficulty Simulator
+Level [None - explicitly select ONE level] Runs [100] Seed [12345]
+Horizon [4] Nodes [2000] Placement cap [1000] Continue cap [20]
+Policies [None] [Emergency] [Search] Inventory [1 each]
+[Run] [Cancel] [Export CSV/JSON] Progress [level/run/policy]
+Level | Policy | First win% CI | Mean/P90 moves | Eventual win% | Continues | Caps
+Selected run: seed, first failure, final outcome, unfinished objectives
+[Previous] [Next] [Replay] Numeric grid: tower numbers, B1/B2/B3, X, F
+Visible queue / moves / score / objectives / inventory / decision reasons
+```
+Chunk work through Editor updates with bounded search/cancellation. Honest partial results, explicit virtual-cost and success-only metric labels. Numeric replay is sufficient; animated live campaign playback is not required.
+
+# Key Asset & Context
+- MainMenu last verified clean/saved/outside Play Mode; campaign shares EndlessMode.unity and dynamically creates LevelSession. No level-bot source existed after reconnect; interrupted earlier plan additions did not persist.
+- LevelDefinition.cs/.Prefabs.cs: validated prefab boards, exact/weighted queues and objectives. GameController.cs/.Prefabs.cs: placement, generation of three previews, UnityEngine.Random sampling, combo score and power-up effects.
+- TowerController.cs: coroutine Drop/Merge/PlaceAtFullColumn and merge ownership. GridController.cs/.Prefabs.cs/.ObstacleRules.cs: occupancy/gravity/damage/provenance/exits. LevelSession.cs/.Objectives.cs/.CoinContinue.cs: AND goals, resolution precedence and +5/500/1000/1500 rules.
+- LevelPrefabGameplayTests.cs provides isolated controller fixtures with GameController.Start disabled and direct actions. Do not retry the previously stalled automatic Play Mode bootstrap unchanged.
+- AssetDatabase dependency inspection substitutes for unavailable dedicated dependency tools: gameplay scripts affect Tower.prefab/shared scene/recovery/lighting; LevelDefinition has 100 asset dependents. Rerun exact dependency and C# consumer checks before edits; preserve those dependents.
+
+## Planned files
+All new logic under Assets/Editor/ so it is not shipped:
+- LevelSimulation/LevelSimulationDefinition.cs: immutable LevelDefinition/catalog snapshot and validation.
+- LevelSimulation/LevelSimulationState.cs: numeric state, pending merge activation, queue/provenance, resources/outcomes, cloning/hash.
+- LevelSimulation/LevelSimulationEngine.cs: legality and exact settled transitions, virtual boosters/continues.
+- LevelSimulation/LevelSimulationRandom.cs: versioned seeded sampling and independent streams.
+- LevelSimulation/LevelBotPolicy.cs and LevelSearchBot.cs: heuristic/search, observation boundaries and explanations.
+- LevelSimulation/LevelSimulationBatchRunner.cs: incremental paired batches, caps/cancellation/recovery.
+- LevelSimulation/LevelSimulationReport.cs and LevelSimulationReplay.cs: statistics/CSV/JSON and captured-data playback.
+- LevelDifficultySimulatorWindow.cs: IMGUI menu/window/configuration/table/replay.
+- Tests/LevelSimulationEngineTests.cs, LevelSimulationParityTests.cs, LevelSearchBotTests.cs, LevelSimulationBatchTests.cs: existing editor-hosted assertion style, no new packages.
+Results default to Temp/CityBlocksLevelSimulation outside imported Assets; explicit local export supported. Never write real save directories. Runtime changes expected: none. Any minimal observation hook or shared resolver refactor needs exact impact review and renewed approval; no live spending bypass APIs.
+
+# Implementation Steps
+## Bot Step 1 — Engine and parity gate
+**Dependencies:** Approval of this extension; renewed source/dependency audit.
+1. Implement immutable definition adapter, validation and independent RNG/state.
+2. Implement legal placement, ordered/weighted queue, activated merge scheduler, score/gravity/removals, all virtual boosters and continue rules.
+3. Add complete state equality/clone/hash and traces, excluding hidden state from observations.
+4. Build hand-calculated rule fixtures and isolated live-controller differential tests with forced identical queues/actions, bounded settlement waits and full state comparisons. Include timing contention and direct power-up effects without calling wallet/TryUseAsync.
+**Verification/review stop:** Compile; one consolidated engine/parity pass. Known mismatch blocks trusted simulation. Restore temporary objects/static references/global RNG/scenes and verify real save/preference hashes unchanged. Do not alter gameplay order or weaken assertions to pass.
+
+**Execution checkpoint — Step 1 built, full parity gate not yet passed:**
+- Added editor-only immutable numeric definitions, versioned isolated RNG, cloneable state/hash/traces, player-visible observations, placement/cascade/obstacle/objective rules and virtual boosters/continues. No bot-search, batch runner or editor window is claimed complete.
+- Numeric synthetic harness: 10061 assertions passed once. Safe direct controller comparisons: 10 passed after fixing a test-only overloaded-method reflection lookup. Script edits compiled successfully.
+- Full coroutine/animation/competing-owner parity was NOT run. CloudBootstrap has BeforeSceneLoad self-creation and Awake -> EnsureSignedInAsync even in an empty Play Mode scene. Entering Play Mode would violate the approved no-cloud/account-operation boundary; no guard or runtime source was changed. A narrowly reviewed no-service test-isolation solution is required before the full parity gate and Bot Step 2.
+- MainMenu remains saved/clean/outside Play Mode; numeric tests left UnityEngine.Random unchanged. Protected-file baseline found runtime/Resources/prefabs/scenes/settings/packages and ordinary player files unchanged; one Unity Insights archived session_end_event file differed during the editor session. Its cause is not proven, and it was not overwritten/restored. Do not claim every persistent file hash was unchanged.
+- No published-level Monte Carlo run, real spending, cloud/account action or build was initiated. Evidence: Temp/CityBlocksLevelSimulation/step1-verification.txt; baseline: step1-baseline.txt in that directory.
+
+## Bot Step 2 — Search and limited-inventory policies
+**Dependencies:** Bot Step 1 parity passed.
+1. Implement goal-first heuristic with exact settled scoring, merge-chain/batch distinctions, support gaps and trap penalties.
+2. Implement bounded stochastic search with observation-limited future decisions, stable independent sampling, budgets/caches and explanations.
+3. Implement none/emergency/search-selected policies, legal pre-loss usage, inventory saving, +3 turns and look-ahead information value.
+4. Compare hand-known choices against tiny exhaustive fixtures; run heuristic/search and search-budget ablations.
+**Verification/review stop:** Compile; one consolidated legality/information-boundary/priority/booster pass. Report measured speed and disagreements; do not claim global optimality.
+
+## Bot Step 3 — Monte Carlo, statistics and replay
+**Dependencies:** Bot Steps 1–2.
+1. Implement incremental seeded batches for ONE explicitly requested level and paired policies, main-thread snapshots, progress/cancel. No range/catalog runner or worker-thread UnityEngine/AssetDatabase calls.
+2. Record original-budget results, then permitted same-board +5 virtual recovery with exact costs and caps; distinguish board-full and first/final outcome.
+3. Compute intervals, labelled successful-move distributions, continue/cost/booster metrics and diagnostics including unlimited/N/A/errors/caps/duplicates.
+4. Export captured definitions/versions/seeds/traces and implement reproducible replay with stale/corrupt-data checks.
+**Verification/review stop:** Compile; one consolidated runner/statistics/export/replay pass using synthetic all-win/all-loss/mixed/capped fixtures only. 100/1000-run performance probes use synthetic test definitions, never published levels. Timings measured, not promised.
+
+## Bot Step 4 — Dedicated editor menu and tool verification
+**Dependencies:** Bot Steps 1–3.
+1. Add `CityBlocks/Level Testing/Difficulty Simulator` and the IMGUI single-level configuration/results/replay window. Start with no selection and Run disabled; selection/opening/recompile alone cannot run anything. No range/all-level controls. Explicit Run shows the selected level, run count and virtual-resource policy.
+2. Verify window/results/replay using synthetic obstacle/removal/bounded/unlimited fixtures only. Do not run any Monte Carlo pilot on published levels during implementation or final verification.
+3. Demonstrate synthetic failure and virtual-continue traces; ensure the report explains unlimited budgets and policy limitations. Leave real-level results empty until a specific user-requested run.
+4. Verify diffs/invariants and report the tool ready for the user to request a particular level. Human calibration and real-level analysis are separate user-directed actions, not automatic difficulty changes.
+**Verification/review stop:** One consolidated compile/UI/synthetic-fixture pass and review. No published-level simulations, device build/deployment, real spending, account actions or level-content changes.
+
+# Verification & Testing
+- Merge fixtures: single/multiple neighbour absorption, chain/special top merge, competing owners, passive equal starting pieces, gravity activation and saturation.
+- Obstacle fixtures: B1/B2/B3 deduplication per event, chains versus direct boosters, fixed support, queue legality/provenance and row-0 exits/cascades.
+- Objectives: all four, AND combinations, target/no-target future required entries, initial timing, historical highest, final-move win and simultaneous failure precedence.
+- RNG: weights/zero/boundaries/distribution, ordered prefixes, exact seeds and no search/booster influence on environment draws. Preserve global RNG.
+- Information secrecy: identical visible observation with different hidden actual pieces/RNG gives identical immediate action. Revealed third influences only after legal look-ahead; test action selection averaged over information sets.
+- Bot: victory beats surplus score; actual cascades count; 4-on-5 before 4-on-6 when otherwise equal, but winning/safe actions override fallback; never illegal columns.
+- Boosters: tower-only targets, finite inventory, save versus use, no queue/placement consumption, +3/+5 distinction, reveal expiry and no illegal resurrection.
+- Continues: exact prices/grants, same board/queue, none for board_full, unlimited N/A, cap behavior and safe arithmetic.
+- Statistics: known mean/median/nearest-rank-P90, Wilson endpoints, zero winners, correct completed/eligible denominators, gameplay loss/error/cap separation, paired seeds and deterministic duplicates.
+- Parity: exact settled board/activation/durability/provenance/score/highest/objectives. Unresolved divergence blocks trusted reports and triggers review.
+- Cancellation/replay: bounded work chunks, honest partial exports, stale fingerprints, identical outcomes and corrupt-version diagnostics.
+- Execution gate: window starts empty; Run disabled without one valid explicit selection. Opening window, selecting an asset, recompilation, replay inspection and implementation verification cannot start a published-level batch. No range/catalog paths. Tests/performance probes use synthetic definitions only; assistant runs a published level only after the user specifically requests that level.
+- Safety: editor-only code; no live session/save/analytics/commerce calls; unchanged levels/catalog/scenes/prefabs/settings/packages and protected persistent files. Restore all temporary fixture/static/scene state.
+
+## Further answers and improvements (not additional scope authorization)
+- Puzzle automation commonly combines random/heuristic smoke bots, bounded search, Monte Carlo rollouts/MCTS and sometimes learned agents. Tiny boards permit exact search; learned agents need training and held-out validation and are unnecessary infrastructure here. Do not claim a named studio's approach without evidence.
+- ML-Agents documents Match-3 board integration and heuristic/action masking, but those rules do not automatically fit CityBlocks and no installation is planned.
+- Compare heuristic/search and budget ablations to separate planning from luck. Future novice/competent/expert personas with calibrated mistakes can estimate player difficulty better than one strong bot, subject to follow-up approval.
+- Inspect bottleneck objectives, heatmaps, difficult seeds and action disagreement. Difficulty includes planning complexity/resource burden, not only mean moves or win rate.
+- Calibrate against human data later: strong-bot performance does not measure comprehension, frustration, SDT competence or the enjoyable feedback/dynamics described by MDA.

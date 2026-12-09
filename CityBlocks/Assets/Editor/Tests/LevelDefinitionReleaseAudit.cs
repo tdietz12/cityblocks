@@ -56,11 +56,11 @@ namespace CityBlocks.EditorTests
             string report = "Live iOS bundle ID preserved: " + bundle + "\nNo build, deployment, purchase, reinstall or player reset was requested/performed by this audit.\n";
             try
             {
-                var start = new ProcessStartInfo("/usr/bin/git", "diff --name-only") { WorkingDirectory = Directory.GetCurrentDirectory(), UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+                var start = new ProcessStartInfo("/usr/bin/git", "status --short") { WorkingDirectory = Directory.GetCurrentDirectory(), UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
                 using (var process = Process.Start(start))
                 {
                     string output = process.StandardOutput.ReadToEnd(); string error = process.StandardError.ReadToEnd(); process.WaitForExit();
-                    report += "Working-tree diff paths (includes pre-existing user work; not all paths are attributable to this feature):\n" + output + "\n" + error;
+                    report += "Working-tree status, including new files (also includes pre-existing user work; not all paths are attributable to this feature):\n" + output + "\n" + error;
                 }
             }
             catch (Exception error) { report += "Git CLI unavailable: " + error.Message + "\n"; }

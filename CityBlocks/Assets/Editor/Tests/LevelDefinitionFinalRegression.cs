@@ -63,6 +63,19 @@ namespace CityBlocks.EditorTests
         [MenuItem("Tools/City Blocks/Tests/Step 5 - Final Level Definition Regression")]
         public static void Launch()
         {
+            SessionState.SetBool(Key + ".CampaignOnly", false);
+            LaunchCore();
+        }
+
+        [MenuItem("Tools/City Blocks/Tests/Step 5 - Migrated Campaign Smoke Only")]
+        public static void LaunchCampaignOnly()
+        {
+            SessionState.SetBool(Key + ".CampaignOnly", true);
+            LaunchCore();
+        }
+
+        private static void LaunchCore()
+        {
             for (int index = 0; index < UnityEngine.SceneManagement.SceneManager.sceneCount; index++)
                 if (UnityEngine.SceneManagement.SceneManager.GetSceneAt(index).isDirty) throw new InvalidOperationException("Save edited scenes before running the final regression.");
             if (EditorSettings.enterPlayModeOptionsEnabled && (EditorSettings.enterPlayModeOptions & EnterPlayModeOptions.DisableDomainReload) != 0)
@@ -92,7 +105,7 @@ namespace CityBlocks.EditorTests
         {
             if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetString(Key + ".State", "") == "Armed")
             {
-                Stages.Clear(); Logs.Clear(); _stage = -1; _frame = -1; _cleanupFrames = 0; _cases = null;
+                Stages.Clear(); Logs.Clear(); _stage = SessionState.GetBool(Key + ".CampaignOnly", false) ? 2 : -1; _frame = -1; _cleanupFrames = 0; _cases = null;
                 _suppression = typeof(LevelAnalytics).GetField("SuppressServiceSubmissionForEditorTests", Static);
                 _previousSuppression = (bool)_suppression.GetValue(null); _suppression.SetValue(null, true);
                 SessionState.SetString(Key + ".State", "Running");
@@ -155,7 +168,7 @@ namespace CityBlocks.EditorTests
             Application.targetFrameRate = SessionState.GetInt(Key + ".FrameRate", -1);
             try { LevelDefinitionReleaseAudit.VerifyRuntimePlayerSnapshot(); Stages.Add(new Stage { name = "Player save files unchanged", passed = true, checks = 1 }); }
             catch (Exception error) { Stages.Add(new Stage { name = "Player save files unchanged", passed = false, error = error.ToString() }); }
-            SaveReport("step5-runtime-tests.json");
+            SaveReport(SessionState.GetBool(Key + ".CampaignOnly", false) ? "step5-campaign-smoke-tests.json" : "step5-runtime-tests.json");
             SessionState.SetString(Key + ".State", "Done"); EditorApplication.isPlaying = false;
         }
         private static void Restore()

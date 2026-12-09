@@ -46,7 +46,7 @@ namespace CityBlocks.EditorTests
                 while (!grid.IsSettled()) yield return null;
                 Check(game.QueueReady && game.CaptureQueuePieces().Count == 3, "Level " + definition.levelNumber + " initializes an exact three-piece queue");
                 Check(definition.firstWinRewards.coins == definition.FirstWinCoins, "Difficulty reward matches actual definition " + definition.levelNumber);
-                Check(definition.showAdAfterWin, "Actual migrated ad flag " + definition.levelNumber);
+                Check(definition.showAdAfterWin == (definition.levelNumber > 9), "Approved first-nine-level ad exception " + definition.levelNumber);
                 var records = game.CaptureQueuePieces();
                 for (int index = 0; index < Math.Min(3, definition.OrderedQueue.Count); index++)
                     Check(records[index].prefabId == definition.OrderedQueue[index].prefab.GetComponent<BoardPieceDefinition>().SaveId, "Actual authored ordered prefix " + definition.levelNumber);

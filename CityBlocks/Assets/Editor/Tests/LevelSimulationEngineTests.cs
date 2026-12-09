@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using Gameplay;
+using CityBlocks.LevelSimulation;
+
+namespace CityBlocks.EditorTests
+{
+    public static class LevelSimulationEngineTests
+    {
+        public static int Assertions { get; private set; }
+        internal static SimulationPiece Tower(int level) => new SimulationPiece("tower-" + level, BoardPieceKind.Tower, level);
+        internal static SimulationPiece Breakable(int hits) => new SimulationPiece("breakable-" + hits, BoardPieceKind.Breakable, 0, hits);
+        internal static SimulationPiece Fixed => new SimulationPiece("fixed", BoardPieceKind.FixedUnbreakable);
+        internal static SimulationPiece Falling => new SimulationPiece("falling", BoardPieceKind.FallingUnbreakable);
+        internal static LevelSimulationDefinition Make(SimulationPiece[,] board, int moves = 20, SimulationPiece[] queue = null,
+            SimulationObjective[] goals = null, SimulationWeight[] weighted = null)
+        {
+            return new LevelSimulationDefinition(0, moves, board, queue ?? new[] { Tower(1), Tower(9), Tower(9) },
+                weighted ?? new[] { new SimulationWeight(Tower(9), 1) }, goals ?? new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 100000) });
+        }
+        private static void Check(bool value, string label)
+        {
+            Assertions++; if (!value) throw new InvalidOperationException("Numeric engine: " + label);
+        }
+        private static void Reject(Action action, string label)
+        { bool rejected = false; try { action(); } catch (ArgumentException) { rejected = true; } Check(rejected, label); }
+        internal static LevelSimulationState Place(LevelSimulationDefinition d, int c = 1, int[] inventory = null)
+        {
+            var s = LevelSimulationEngine.Create(d, 17, inventory);
+            Check(LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, c)), "placement accepted"); return s;
+        }
+        public static string Run()
+        {
+            Assertions = 0;
+            var board = new SimulationPiece[3, 3];
+            var d = Make(board); var s = LevelSimulationEngine.Create(d, 1);
+            Check(s.QueueCursor == 3 && s.Queue.Count == 3, "three generated previews");
+            Check(s.StateEquals(s.Clone()), "deep clone key exact");
+            var key = s.ExactKey();
+            Check(!LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, -1)) && key == s.ExactKey(), "invalid move changes nothing");
+            var copy = s.Clone(); copy.Inventory[0] = 1; Check(!s.StateEquals(copy) && s.Inventory[0] == 0, "inventory cloned");
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
+            Check(s.Board[1, 0].Level == 1 && s.Score == 0 && s.Placements == 1 && s.MovesRemaining == 19, "ordinary drop");
+            Check(s.QueueCursor == 4 && s.Queue[0].Piece.Level == 9, "one queue advancement");
+            board[1, 0] = Tower(1); s = Place(Make(board));
+            Check(s.Board[1, 0].Level == 2 && s.Score == 20 && s.LastMerges.Count == 1, "single below merge");
+            board[0, 0] = Tower(2); s = Place(Make(board));
+            Check(s.Board[1, 0].Level == 3 && s.Score == 80 && s.LastMerges.Count == 2, "chain multiplier 20 + 60");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Tower(1);
+            board[0, 0] = Fixed; board[2, 0] = Fixed; board[0, 1] = Tower(1); board[2, 1] = Tower(1);
+            s = Place(Make(board)); Check(s.Board[1, 0].Level == 4 && s.Score == 40 && s.LastMerges[0].Absorbed == 3, "three-neighbour batch is one event");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Tower(5); board[1, 1] = Tower(7); board[1, 2] = Tower(1);
+            s = Place(Make(board)); Check(s.Board[1, 2].Level == 2 && s.Score == 20, "special full-column merge");
+            board[1, 2] = Fixed; s = LevelSimulationEngine.Create(Make(board), 1); key = s.ExactKey();
+            Check(!LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1)) && s.ExactKey() == key, "obstacle blocks full column");
+            MoreRules();
+            return "PASS: " + Assertions + " synthetic numeric assertions; no published levels or services used.";
+        }
+        private static void MoreRules()
+        {
+            var board = new SimulationPiece[3, 3]; board[0, 0] = Breakable(2); board[0, 1] = Tower(1); board[1, 0] = Tower(1);
+            var s = Place(Make(board)); Check(s.Board[0, 0].Durability == 1 && s.BreakablesRemoved == 0, "per-event damage deduplicated");
+            board[0, 0] = Breakable(1); s = Place(Make(board)); Check(s.BreakablesRemoved == 1 && s.RemovedRequired.Contains("board:0:0"), "removal counted and provenance recorded");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Falling; board[1, 1] = Tower(4);
+            s = LevelSimulationEngine.Create(Make(board), 2); Check(s.FallingRemoved == 1 && s.Board[1, 0].Level == 4, "initial falling exit settles tower");
+            Check(s.Outcome == SimulationOutcome.Playing, "no initial auto-win");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Fixed; board[1, 2] = Breakable(3);
+            s = LevelSimulationEngine.Create(Make(board), 2); Check(s.Board[1, 2].Durability == 3 && s.Board[1, 1] == null, "fixed breakable does not fall");
+            var removal = new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 0) };
+            s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: removal));
+            Check(s.FallingRemoved == 1 && s.Outcome == SimulationOutcome.Playing, "future ordered occurrence blocks premature win");
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
+            Check(s.FallingRemoved == 2 && s.Outcome == SimulationOutcome.Won, "all required exits complete");
+            var explicitTarget = new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true) };
+            s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: explicitTarget));
+            Check(s.Outcome == SimulationOutcome.Won && s.Queue[0].Piece.Kind == BoardPieceKind.FallingUnbreakable, "target permits remaining ordered obstacles");
+            s = Place(Make(new SimulationPiece[3, 3], moves: 1), inventory: new[] { 1, 1, 1, 1 });
+            Check(s.Outcome == SimulationOutcome.MovesLimit && s.FirstFailure == SimulationOutcome.MovesLimit, "original budget failure");
+            Check(!LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Delete, 1, 0)), "booster cannot resurrect failure");
+            string queueId = s.Queue[0].Piece.Id;
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
+            Check(s.MovesRemaining == 5 && s.Continues == 1 && s.NotionalCoins == 500 && s.Queue[0].Piece.Id == queueId && s.Board[1, 0].Level == 1, "same-board virtual +5");
+            s.Outcome = SimulationOutcome.MovesLimit; LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
+            s.Outcome = SimulationOutcome.MovesLimit; LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
+            Check(s.NotionalCoins == 3000, "500/1000/1500 notional costs");
+            s = LevelSimulationEngine.Create(Make(new SimulationPiece[3, 3]), 4, new[] { 1, 1, 1, 1 });
+            int cursor = s.QueueCursor;
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.LookAhead));
+            Check(s.LookAheadTurns == 3 && s.QueueCursor == cursor && s.Inventory[2] == 0, "look-ahead reveals without queue advance");
+            for (int i = 0; i < 3; i++) LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, i));
+            Check(s.LookAheadTurns == 0, "look-ahead expires after three placements");
+            int moves = s.MovesRemaining; cursor = s.QueueCursor;
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.ExtraTurns));
+            Check(s.MovesRemaining == moves + 3 && s.QueueCursor == cursor, "extra turns +3 not +5");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Tower(4); board[0, 0] = Breakable(2);
+            s = LevelSimulationEngine.Create(Make(board), 2, new[] { 1, 1, 0, 0 });
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.LevelUp, 1, 0));
+            Check(s.Board[1, 0].Level == 5 && s.HighestLevel == 4 && s.Board[0, 0].Durability == 2 && s.Placements == 0, "direct level-up mirrors historical level/damage semantics");
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Delete, 1, 0));
+            Check(s.Board[1, 0] == null && s.Inventory[0] == 0 && s.QueueCursor == 3, "delete is virtual tower-only");
+            Check(!LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Delete, 0, 0)), "cannot delete obstacle");
+            RandomAndValidation();
+        }
+        private static void RandomAndValidation()
+        {
+            var weights = new[] { new SimulationWeight(Tower(1), 1), new SimulationWeight(Tower(2), 2), new SimulationWeight(Breakable(1), 0) };
+            var d = Make(new SimulationPiece[3, 3], queue: Array.Empty<SimulationPiece>(), weighted: weights);
+            Check(d.SelectWeighted(0).Level == 1 && d.SelectWeighted(1.0 / 3).Level == 2 && d.SelectWeighted(0.999999).Level == 2, "weight boundaries and zero exclusion");
+            var random = new LevelSimulationRandom(42); var clone = random.Clone(); int count = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                double x = random.NextUnit(); Check(x == clone.NextUnit() && x >= 0 && x < 1, "RNG clone exact");
+                if (d.SelectWeighted(x).Level == 1) count++;
+            }
+            Check(count > 3100 && count < 3600, "seeded 1:2 distribution");
+            var s = LevelSimulationEngine.Create(d, 42); var same = LevelSimulationEngine.Create(d, 42);
+            Check(s.StateEquals(same), "same seed repeats exact state");
+            var different = LevelSimulationEngine.Create(d, 43); Check(!s.StateEquals(different), "environment seeds distinct");
+            clone = s.EnvironmentRandom.Clone(); var copy = s.Clone(); copy.EnvironmentRandom.NextUnit();
+            Check(s.EnvironmentRandom.State == clone.State, "state RNG clone independent");
+            Reject(() => Make(new SimulationPiece[3, 3], weighted: new[] { new SimulationWeight(Fixed, 0), new SimulationWeight(Tower(1), 1) }), "fixed even zero forbidden");
+            Reject(() => Make(new SimulationPiece[3, 3], weighted: new[] { new SimulationWeight(Tower(1), double.NaN) }), "NaN forbidden");
+            Reject(() => Make(new SimulationPiece[3, 3], weighted: new[] { new SimulationWeight(Tower(1), 0) }), "all zero forbidden");
+            Reject(() => Make(new SimulationPiece[3, 3], goals: new[] { new SimulationObjective(LevelObjectiveType.RemoveAllBreakables, 2, true) }), "unattainable target forbidden");
+            Reject(() => Make(new SimulationPiece[3, 3], goals: new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 0) }, weighted: new[] { new SimulationWeight(Falling, 1) }), "unbounded no-target forbidden");
+            var board = new SimulationPiece[3, 3]; board[1, 0] = Tower(1);
+            s = Place(Make(board, moves: 1, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 2), new SimulationObjective(LevelObjectiveType.ReachScore, 20) }));
+            Check(s.MovesRemaining == 0 && s.Outcome == SimulationOutcome.Won, "AND victory on final move wins over failure");
+            s = Place(Make(board, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 3), new SimulationObjective(LevelObjectiveType.ReachScore, 20) }));
+            Check(s.Outcome == SimulationOutcome.Playing, "one complete goal cannot mask incomplete goal");
+            s = LevelSimulationEngine.Create(Make(board), 1); s.Score = int.MaxValue - 5;
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
+            Check(s.Score == int.MaxValue && s.LastMerges[0].Points == 5, "score saturated safely");
+            board = new SimulationPiece[3, 3];
+            for (int c = 0; c < 3; c++) { board[c, 0] = Tower(5); board[c, 1] = Tower(7); board[c, 2] = Tower(1); }
+            s = Place(Make(board, moves: 1));
+            Check(s.Outcome == SimulationOutcome.BoardFull && !LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Continue)), "simultaneous board-full takes precedence");
+            s = LevelSimulationEngine.Create(Make(new SimulationPiece[3, 3], moves: 0), 1, new[] { 0, 0, 0, 1 });
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.ExtraTurns));
+            Check(s.MovesRemaining == 0 && s.Inventory[3] == 0, "unlimited budget unaffected (runtime may consume booster)");
+            board = new SimulationPiece[3, 3]; board[0, 0] = Tower(1); board[1, 0] = Tower(1);
+            s = LevelSimulationEngine.Create(Make(board), 2);
+            Check(s.Board[0, 0].Level == 1 && s.Board[1, 0].Level == 1 && s.Score == 0, "passive equal neighbours do not auto-merge");
+            copy = s.Clone(); copy.Queue[2] = new SimulationQueueToken(Tower(27), -1); copy.EnvironmentRandom.NextUnit();
+            var visibleA = new LevelSimulationObservation(s); var visibleB = new LevelSimulationObservation(copy);
+            Check(visibleA.VisibleQueue.Count == 2 && visibleB.VisibleQueue.Count == 2 && visibleA.VisibleQueue[0].Id == visibleB.VisibleQueue[0].Id && visibleA.VisibleQueue[1].Id == visibleB.VisibleQueue[1].Id, "hidden third and RNG not observed");
+            copy.LookAheadTurns = 3; var revealed = new LevelSimulationObservation(copy);
+            Check(revealed.VisibleQueue.Count == 3 && revealed.VisibleQueue[2].Level == 27, "third revealed only by look-ahead");
+            s = LevelSimulationEngine.Create(Make(new SimulationPiece[3, 3]), 1);
+            string before = s.ExactKey(); LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
+            Check(s.Trace.Count == 1 && s.Trace[0].Before == before && s.Trace[0].After == s.ExactKey(), "action trace records exact transition");
+            copy = s.Clone(); copy.Trace.Clear(); Check(s.Trace.Count == 1 && copy.StateHash() == s.StateHash(), "trace cloned and state hash stable");
+        }
+}
+}

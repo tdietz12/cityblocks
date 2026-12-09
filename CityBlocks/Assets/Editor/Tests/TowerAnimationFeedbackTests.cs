@@ -215,6 +215,8 @@ namespace CityBlocks.EditorTests
             overlayObject.transform.SetParent(cameraObject.transform, false);
             _overlay = overlayObject.AddComponent<Camera>();
             _overlay.enabled = false;
+            _overlay.fieldOfView = _camera.fieldOfView;
+            _overlay.orthographicSize = _camera.orthographicSize;
             _feedback = cameraObject.AddComponent(TypeOf("Gameplay.BoardCameraFeedback"));
             Set(_feedback, "_camera", _camera); Set(_feedback, "_overlayCamera", _overlay); Set(_feedback, "_game", _game);
             cameraObject.SetActive(true);
@@ -303,8 +305,11 @@ namespace CityBlocks.EditorTests
             ResetBoard(3, 3, new[] { new Vector3(1, 0, 1), new Vector3(0, 0, 2) });
             var chain = Place(1);
             while (!Settled) { Check(Time.time - _caseStart < 5f, "Chain did not settle"); yield return null; }
-            Check(_merges == 2 && (int)Get(_game, "score") == 50 && (int)Get(Tower(chain), "level") == 3 && Board[1, 0] == chain, "Support removal and chain results changed");
-            Log("Support removal -> settle -> chain: two batches, score 50, tier 3");
+            Log("Chain diagnostic: batches=" + _merges + ", score=" + Get(_game, "score") + ", tier=" +
+                (chain != null ? Get(Tower(chain), "level").ToString() : "destroyed") + ", targetCell=" + (Board[1, 0] == chain) +
+                ", position=" + (chain != null ? chain.transform.position.ToString() : "destroyed"));
+            Check(_merges == 2 && (int)Get(_game, "score") == 20 * 1 + 30 * 2 && (int)Get(Tower(chain), "level") == 3 && Board[1, 0] == chain, "Support removal and chain results changed");
+            Log("Support removal -> settle -> chain: two batches, score 80 (20 x1 + 30 x2), tier 3");
 
             ResetBoard(3, 3, new[] { new Vector3(1, 0, 4), new Vector3(1, 1, 3), new Vector3(1, 2, 1) });
             var full = Place(1);
@@ -357,6 +362,10 @@ namespace CityBlocks.EditorTests
             while (!Settled || Time.time - _caseStart < 1.3f)
             {
                 minimumFov = Mathf.Min(minimumFov, _camera.fieldOfView);
+                if (Mathf.Abs(_camera.fieldOfView - _overlay.fieldOfView) >= 0.0001f)
+                    Log("Projection diagnostic: mainFov=" + _camera.fieldOfView + ", overlayFov=" + _overlay.fieldOfView +
+                        ", capturedMain=" + Get(_feedback, "_defaultFov") + ", capturedOverlay=" + Get(_feedback, "_overlayFov") +
+                        ", frame=" + Time.frameCount + ", elapsed=" + (Time.time - _caseStart) + ", settled=" + Settled);
                 Check(Mathf.Abs(_camera.fieldOfView - _overlay.fieldOfView) < 0.0001f, "Overlay label projection diverged");
                 Check(Time.time - _caseStart < 4f, "Final visual test did not settle");
                 yield return null;

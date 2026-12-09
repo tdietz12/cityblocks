@@ -65,7 +65,7 @@ namespace Editor
                     var weighted = preview.WeightedQueue.Select(entry => new WeightedPrefabEntry { prefab = entry.prefab, weight = entry.weight }).ToList();
                     var objectives = preview.objectives.Select(objective => new LevelObjective { type = objective.type, target = objective.target, towerPrefab = objective.towerPrefab, useRemovalTarget = objective.useRemovalTarget }).ToList();
                     level.ConfigurePrefabData(catalog, board, ordered, weighted, objectives);
-                    level.showAdAfterWin = true;
+                    level.showAdAfterWin = level.levelNumber > 9;
                     level.SynchronizeFirstWinCoins();
                     // Retain the legacy readers in code, not stale parallel board/queue authoring data.
                     level.grid.Clear(); level.startingBlocks.Clear(); level.obstacles.Clear(); level.unavailableCells.Clear(); level.queue.Clear(); level.tutorialSteps.Clear();

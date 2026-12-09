@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Text;
+using Gameplay;
+using UnityEditor;
+using UnityEngine;
+
+namespace CityBlocks.LevelSimulation
+{
+    internal sealed class SimulationPiece
+    {
+        internal string Id { get; }
+        internal BoardPieceKind Kind { get; }
+        internal int Level { get; }
+        internal int Durability { get; }
+        internal SimulationPiece(string id, BoardPieceKind kind, int level = 0, int durability = 0)
+        {
+            if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BoardPieceKind), kind) ||
+                (kind == BoardPieceKind.Tower && level < 1) || (kind == BoardPieceKind.Breakable && durability < 1))
+                throw new ArgumentException("Invalid piece metadata.");
+            Id = id; Kind = kind; Level = level; Durability = durability;
+        }
+    }
+    internal sealed class SimulationObjective
+    {
+        internal LevelObjectiveType Type { get; }
+        internal int Target { get; }
+        internal bool UseTarget { get; }
+        internal SimulationObjective(LevelObjectiveType type, int target, bool useTarget = false)
+        { Type = type; Target = target; UseTarget = useTarget; }
+    }
+    internal sealed class SimulationWeight
+    {
+        internal SimulationPiece Piece { get; }
+        internal double Weight { get; }
+        internal SimulationWeight(SimulationPiece piece, double weight) { Piece = piece; Weight = weight; }
+    }
+    internal sealed class LevelSimulationDefinition
+    {
+        private readonly SimulationPiece[,] _board;
+        internal int Columns => _board.GetLength(0);
+        internal int Rows => _board.GetLength(1);
+        internal int MoveLimit { get; }
+        internal int LevelNumber { get; }
+        internal string SourceGuid { get; }
+        internal string Fingerprint { get; }
+        internal ReadOnlyCollection<SimulationPiece> Ordered { get; }
+        internal ReadOnlyCollection<SimulationWeight> Weighted { get; }
+        internal ReadOnlyCollection<SimulationObjective> Objectives { get; }
+        internal SimulationPiece StartingAt(int c, int r) => _board[c, r];
+        internal LevelSimulationDefinition(int number, int moves, SimulationPiece[,] board,
+            IEnumerable<SimulationPiece> ordered, IEnumerable<SimulationWeight> weighted,
+            IEnumerable<SimulationObjective> goals, string guid = "synthetic")
+        {
+            if (board == null || moves < 0) throw new ArgumentException("Invalid board/move limit.");
+            _board = (SimulationPiece[,])board.Clone();
+            LevelNumber = number; MoveLimit = moves; SourceGuid = guid;
+            Ordered = new List<SimulationPiece>(ordered).AsReadOnly();
+            Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
+            Objectives = new List<SimulationObjective>(goals).AsReadOnly();
+            Validate();
+            var text = new StringBuilder();
+            text.Append("definition-v1|").Append(number).Append('|').Append(moves).Append('|').Append(Columns).Append('|').Append(Rows);
+            Action<SimulationPiece> append = p => { text.Append('|'); if (p != null) text.Append(p.Id.Length).Append(':').Append(p.Id).Append(':').Append((int)p.Kind).Append(':').Append(p.Level).Append(':').Append(p.Durability); };
+            foreach (var p in _board) append(p);
+            text.Append("|ordered"); foreach (var p in Ordered) append(p);
+            text.Append("|weighted"); foreach (var w in Weighted) { append(w.Piece); text.Append(':').Append(w.Weight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
+            foreach (var g in Objectives) text.Append('|').Append((int)g.Type).Append(':').Append(g.Target).Append(':').Append(g.UseTarget);
+            using (var hash = System.Security.Cryptography.SHA256.Create()) Fingerprint = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
+        }
+        private void Validate()
+        {
+            if (Columns < 3 || Columns > 7 || Rows < 3 || Rows > 7 || Objectives.Count == 0) throw new ArgumentException("Invalid dimensions/objectives.");
+            var identities = new Dictionary<string, SimulationPiece>();
+            Action<SimulationPiece> inspect = p =>
+            {
+                if (p == null) return;
+                if (identities.TryGetValue(p.Id, out var old) && (p.Kind != old.Kind || p.Level != old.Level || p.Durability != old.Durability))
+                    throw new ArgumentException("Conflicting piece ID " + p.Id);
+                identities[p.Id] = p;
+            };
+            foreach (var p in _board) inspect(p);
+            foreach (var p in Ordered)
+            {
+                if (p == null || p.Kind == BoardPieceKind.FixedUnbreakable) throw new ArgumentException("Invalid ordered piece.");
+                inspect(p);
+            }
+            double total = 0; var keys = new HashSet<string>();
+            foreach (var w in Weighted)
+            {
+                if (w == null || w.Piece == null || w.Piece.Kind == BoardPieceKind.FixedUnbreakable || !keys.Add(w.Piece.Id) ||
+                    double.IsNaN(w.Weight) || double.IsInfinity(w.Weight) || w.Weight < 0) throw new ArgumentException("Invalid weighted source.");
+                inspect(w.Piece); total += w.Weight;
+            }
+            if (total <= 0 || double.IsInfinity(total)) throw new ArgumentException("Positive finite queue weight required.");
+            foreach (var g in Objectives)
+            {
+                if (g == null || !Enum.IsDefined(typeof(LevelObjectiveType), g.Type)) throw new ArgumentException("Invalid objective.");
+                bool removal = g.Type == LevelObjectiveType.RemoveAllBreakables || g.Type == LevelObjectiveType.RemoveAllFallingUnbreakables;
+                if (!removal) { if (g.Target < 1) throw new ArgumentException("Positive target required."); continue; }
+                var kind = g.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
+                bool random = false; foreach (var w in Weighted) random |= w.Weight > 0 && w.Piece.Kind == kind;
+                if (!g.UseTarget && random) throw new ArgumentException("No-target removal has an infinite random source.");
+                if (g.UseTarget && (g.Target < 1 || (!random && g.Target > RequiredIds(kind).Count))) throw new ArgumentException("Unattainable removal target.");
+            }
+        }
+        internal List<string> RequiredIds(BoardPieceKind kind)
+        {
+            var ids = new List<string>();
+            for (int c = 0; c < Columns; c++) for (int r = 0; r < Rows; r++)
+                if (_board[c, r] != null && _board[c, r].Kind == kind) ids.Add("board:" + c + ":" + r);
+            for (int i = 0; i < Ordered.Count; i++) if (Ordered[i].Kind == kind) ids.Add("queue:" + i);
+            return ids;
+        }
+        internal SimulationPiece SelectWeighted(double sample)
+        {
+            if (double.IsNaN(sample) || sample < 0 || sample >= 1) throw new ArgumentOutOfRangeException(nameof(sample));
+            double total = 0; foreach (var w in Weighted) total += w.Weight;
+            double value = sample * total; SimulationPiece last = null;
+            foreach (var w in Weighted)
+            {
+                if (w.Weight <= 0) continue;
+                last = w.Piece; if (value < w.Weight) return w.Piece; value -= w.Weight;
+            }
+            return last;
+        }
+        internal static LevelSimulationDefinition Capture(LevelDefinition level)
+        {
+            if (level == null || !level.UsesPrefabDefinition) throw new ArgumentException("Select a prefab-format level.");
+            if (!level.IsValid(out string error)) throw new ArgumentException(error);
+            Func<GameObject, SimulationPiece> convert = prefab =>
+            {
+                if (prefab == null) return null;
+                if (!BoardPieceDefinition.TryGet(prefab, out var p, out string issue)) throw new ArgumentException(issue);
+                return new SimulationPiece(p.SaveId, p.Kind, p.TowerLevel, p.Durability);
+            };
+            var board = new SimulationPiece[level.columns, level.rows];
+            for (int c = 0; c < level.columns; c++) for (int r = 0; r < level.rows; r++) board[c, r] = convert(level.StartingPrefabAt(c, r));
+            var ordered = new List<SimulationPiece>(); foreach (var q in level.OrderedQueue) ordered.Add(convert(q.prefab));
+            var weighted = new List<SimulationWeight>(); foreach (var w in level.WeightedQueue) weighted.Add(new SimulationWeight(convert(w.prefab), w.weight));
+            var goals = new List<SimulationObjective>(); foreach (var g in level.objectives)
+                goals.Add(new SimulationObjective(g.type, g.type == LevelObjectiveType.ReachTowerLevel ? convert(g.towerPrefab).Level : g.target, g.useRemovalTarget));
+            return new LevelSimulationDefinition(level.levelNumber, level.moveLimit, board, ordered, weighted, goals,
+                AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(level)));
+        }
+    }
+}

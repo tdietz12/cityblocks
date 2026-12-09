@@ -38,6 +38,7 @@ namespace CityBlocks.EditorTests
                     Check(level.UsesPrefabDefinition && level.IsValid(out _), "Migrated level valid " + level.levelNumber);
                     Check(File.ReadAllText(path + ".meta") == File.ReadAllText("Library/LevelDefinitionPrefabMigration/Baseline/" + Path.GetFileName(path) + ".meta"), "Level GUID preserved " + level.levelNumber);
                     Check(global::Editor.LevelGridMigration.TryCreatePrefabPreview(legacy, catalog, out expected, out _), "Baseline maps deterministically " + level.levelNumber);
+                    ApplyApprovedAuthoredChanges(expected);
                     Check(level.levelNumber == legacy.levelNumber && level.columns == legacy.columns && level.rows == legacy.rows && level.moveLimit == legacy.moveLimit && level.difficulty == legacy.difficulty, "Level dimensions/rules preserved " + level.levelNumber);
                     for (int row = 0; row < level.rows; row++)
                         for (int column = 0; column < level.columns; column++)
@@ -57,7 +58,7 @@ namespace CityBlocks.EditorTests
                         Check(objective.type == legacy.objectives[index].type && objective.target == legacy.objectives[index].target, "Objective meaning preserved " + level.levelNumber + "/" + index);
                         if (objective.type == LevelObjectiveType.ReachTowerLevel) Check(objective.towerPrefab == catalog.FindTower(legacy.objectives[index].target), "Tower objective prefab " + level.levelNumber);
                     }
-                    Check(level.showAdAfterWin, "After-win ad checked " + level.levelNumber);
+                    Check(level.showAdAfterWin == (level.levelNumber > 9), "After-win ad policy: levels 1–9 off, 10–100 on; level " + level.levelNumber);
                     Check(level.firstWinRewards.coins == level.FirstWinCoins, "Difficulty coin policy " + level.levelNumber);
                     Check(SameNonCoins(level.firstWinRewards, legacy.firstWinRewards), "Other level rewards unchanged " + level.levelNumber);
                     var exportedReward = exported.levels.Single(item => item.levelNumber == level.levelNumber).rewards;
@@ -113,6 +114,42 @@ namespace CityBlocks.EditorTests
                 Check(!level.IsValid(out error) && error.Contains("fixed unbreakable"), "Forbidden zero-weight key reports an error");
             }
             finally { Undo.ClearUndo(level); UnityEngine.Object.DestroyImmediate(level); }
+        }
+
+        private static void ApplyApprovedAuthoredChanges(LevelDefinition expected)
+        {
+            if (expected.levelNumber != 4) return;
+            GameObject breakable = expected.StartingPrefabAt(1, 1);
+            if (breakable == null || expected.StartingPrefabAt(2, 1) != null ||
+                breakable.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.Breakable || breakable.GetComponent<BoardPieceDefinition>().Durability != 1)
+                throw new InvalidOperationException("The original Level004 baseline no longer matches the specifically approved breakable move.");
+            expected.PrefabGrid[1].cells[1] = null;
+            expected.PrefabGrid[1].cells[2] = breakable;
+        }
+
+        public static string DescribeAuthoredChanges()
+        {
+            var changed = new List<string>();
+            var catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
+            foreach (string guid in AssetDatabase.FindAssets("t:LevelDefinition", new[] { "Assets/Resources/Levels" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                LevelDefinition source = AssetDatabase.LoadAssetAtPath<LevelDefinition>(path);
+                LevelDefinition legacy = ReadBaseline(path);
+                LevelDefinition expected = null;
+                try
+                {
+                    if (!global::Editor.LevelGridMigration.TryCreatePrefabPreview(legacy, catalog, out expected, out string error)) { changed.Add(source.levelNumber + ": baseline mapping error: " + error); continue; }
+                    expected.name = source.name;
+                    ApplyApprovedAuthoredChanges(expected);
+                    expected.showAdAfterWin = source.showAdAfterWin;
+                    expected.randomMaximumLevel = source.randomMaximumLevel;
+                    expected.SynchronizeFirstWinCoins();
+                    if (JsonUtility.ToJson(source) != JsonUtility.ToJson(expected)) changed.Add(source.levelNumber.ToString());
+                }
+                finally { UnityEngine.Object.DestroyImmediate(legacy); if (expected != null) UnityEngine.Object.DestroyImmediate(expected); }
+            }
+            return changed.Count == 0 ? "None" : string.Join(", ", changed);
         }
 
         private static LevelDefinition ReadBaseline(string path)
