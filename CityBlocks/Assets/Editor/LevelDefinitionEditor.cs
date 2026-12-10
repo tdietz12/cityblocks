@@ -21,6 +21,40 @@ namespace Editor
         private SerializedProperty showAdAfterWinProp;
 
         private bool showGeneratedDataFold;
+        private static string _copiedSetupJson;
+
+        private static void CopySetup(LevelDefinition source)
+        {
+            _copiedSetupJson = EditorJsonUtility.ToJson(source);
+        }
+
+        private static void PasteSetup(LevelDefinition destination)
+        {
+            if (string.IsNullOrEmpty(_copiedSetupJson)) return;
+            LevelDefinition snapshot = ScriptableObject.CreateInstance<LevelDefinition>();
+            try
+            {
+                EditorJsonUtility.FromJsonOverwrite(_copiedSetupJson, snapshot);
+                var sourceObject = new SerializedObject(snapshot);
+                var destinationObject = new SerializedObject(destination);
+                sourceObject.Update();
+                destinationObject.Update();
+                SerializedProperty property = sourceObject.GetIterator();
+                while (property.Next(true))
+                {
+                    // Only copy top-level setup fields, never Unity metadata or the level identity.
+                    if (property.depth != 0 || property.name.StartsWith("m_", StringComparison.Ordinal) || property.name == "levelNumber") continue;
+                    destinationObject.CopyFromSerializedProperty(property);
+                }
+                Undo.SetCurrentGroupName("Paste Level Setup");
+                destinationObject.ApplyModifiedProperties();
+                EditorUtility.SetDirty(destination);
+            }
+            finally
+            {
+                DestroyImmediate(snapshot);
+            }
+        }
 
         private void OnEnable()
         {
@@ -59,6 +93,25 @@ namespace Editor
                         EditorUtility.DisplayDialog("Cannot Test Level", exception.Message, "OK");
                     }
                     GUIUtility.ExitGUI();
+                }
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(new GUIContent("Copy", "Copy this level's complete setup, excluding its level number and asset identity."), GUILayout.Height(28)))
+                    {
+                        serializedObject.ApplyModifiedProperties();
+                        CopySetup(levelDef);
+                    }
+                    using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(_copiedSetupJson)))
+                    {
+                        if (GUILayout.Button(new GUIContent("Paste", "Replace this level's setup with the copied setup. Keeps this level's number and asset name. Undo is available."), GUILayout.Height(28)))
+                        {
+                            serializedObject.ApplyModifiedProperties();
+                            PasteSetup(levelDef);
+                            serializedObject.Update();
+                            InitializePrefabInspector();
+                            GUIUtility.ExitGUI();
+                        }
+                    }
                 }
             }
         }

@@ -63,7 +63,7 @@ MonoBehaviour:
       type: 3}
     weight: 1
   levelNumber: 5
-  difficulty: 1
+  difficulty: 0
   columns: 4
   rows: 5
   grid: []
@@ -82,7 +82,7 @@ MonoBehaviour:
   tutorialSteps: []
   showAdAfterWin: 0
   firstWinRewards:
-    coins: 50
+    coins: 20
     deleteUses: 0
     levelUpUses: 0
     lookAheadUses: 0
