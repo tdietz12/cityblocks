@@ -13,7 +13,32 @@ namespace UI
             [SerializeField] internal GameObject root;
             [SerializeField] internal UnityEngine.UI.Image icon;
             [SerializeField] internal TMPro.TMP_Text label;
+            [SerializeField] internal TMPro.TMP_Text badgeLabel;
         }
+
+        [Header("Start Panel Presentation")]
+        [SerializeField] private bool _sentenceMode;
+        [SerializeField] private Sprite _startBreakableIcon;
+        [SerializeField] private Sprite _startFallingIcon;
+        [SerializeField] private Sprite _buildingBadgeSprite;
+        [SerializeField] private RectTransform _startPanelCard;
+        [SerializeField] private List<RectTransform> _startButtons = new List<RectTransform>();
+        [SerializeField] private float _sentenceFontSize = 22f;
+        [SerializeField] private float _sentenceIconSize = 56f;
+        [SerializeField] private float _sentenceSpacing = 12f;
+        [SerializeField] private float _sentenceRowHeight = 76f;
+        [SerializeField] private float _startCardPadding = 116f;
+        [SerializeField] private float _emptyCardHeight = 220f;
+        [SerializeField] private float _startCardMaximumWidth = 330f;
+        [SerializeField] private float _screenMargin = 8f;
+        [SerializeField] private Color[] _badgeColors =
+        {
+            new Color32(55, 68, 84, 255), new Color32(117, 87, 22, 255),
+            new Color32(139, 51, 47, 255), new Color32(137, 69, 22, 255),
+            new Color32(76, 98, 31, 255), new Color32(25, 101, 70, 255),
+            new Color32(23, 97, 110, 255), new Color32(38, 73, 132, 255),
+            new Color32(91, 56, 133, 255), new Color32(127, 45, 96, 255)
+        };
 
         [Header("Objective Rows")]
         [SerializeField] private List<ObjectiveRow> rows = new List<ObjectiveRow>();
@@ -76,7 +101,10 @@ namespace UI
                 {
                     root = clone,
                     icon = clone.GetComponentInChildren<UnityEngine.UI.Image>(true),
-                    label = clone.GetComponentInChildren<TMPro.TMP_Text>(true)
+                    label = _sentenceMode ? clone.transform.Find("Text").GetComponent<TMPro.TMP_Text>() :
+                        clone.GetComponentInChildren<TMPro.TMP_Text>(true),
+                    badgeLabel = clone.transform.Find("Icon/BadgeLabel") != null ?
+                        clone.transform.Find("Icon/BadgeLabel").GetComponent<TMPro.TMP_Text>() : null
                 });
             }
 
@@ -96,23 +124,44 @@ namespace UI
                     {
                         case LevelObjectiveType.ReachTowerLevel: row.icon.sprite = towerIcon; break;
                         case LevelObjectiveType.ReachScore: row.icon.sprite = scoreIcon; break;
-                        case LevelObjectiveType.RemoveAllBreakables: row.icon.sprite = breakableIcon; break;
-                        case LevelObjectiveType.RemoveAllFallingUnbreakables: row.icon.sprite = fallingIcon; break;
+                        case LevelObjectiveType.RemoveAllBreakables: row.icon.sprite = _sentenceMode && _startBreakableIcon != null ? _startBreakableIcon : breakableIcon; break;
+                        case LevelObjectiveType.RemoveAllFallingUnbreakables: row.icon.sprite = _sentenceMode && _startFallingIcon != null ? _startFallingIcon : fallingIcon; break;
                     }
                     row.icon.preserveAspect = true;
                     row.icon.raycastTarget = false;
+                    if (_sentenceMode)
+                    {
+                        row.icon.color = Color.white;
+                        row.icon.gameObject.SetActive(objectives[i].type != LevelObjectiveType.ReachScore);
+                    }
+                    if (_sentenceMode && objectives[i].type == LevelObjectiveType.ReachTowerLevel)
+                    {
+                        row.icon.sprite = _buildingBadgeSprite;
+                        row.icon.type = UnityEngine.UI.Image.Type.Sliced;
+                        row.icon.pixelsPerUnitMultiplier = 8f;
+                        int digit = Mathf.Abs(ObjectiveDisplayTarget(objectives[i]) % 10);
+                        if (_badgeColors != null && digit < _badgeColors.Length) row.icon.color = _badgeColors[digit];
+                    }
+                    else if (_sentenceMode) row.icon.type = UnityEngine.UI.Image.Type.Simple;
+                }
+                if (row.badgeLabel != null)
+                {
+                    row.badgeLabel.gameObject.SetActive(_sentenceMode && objectives[i].type == LevelObjectiveType.ReachTowerLevel);
+                    row.badgeLabel.text = ObjectiveDisplayTarget(objectives[i]).ToString();
                 }
                 if (row.label != null) row.label.raycastTarget = false;
             }
-            if (cardRect != null)
+            if (cardRect != null && !_sentenceMode)
                 cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
                     Mathf.Max(minimumHeight, objectives.Count * rowHeight + verticalPadding));
             gameObject.SetActive(objectives.Count > 0);
             Refresh(0, 0);
+            if (_sentenceMode) LayoutSentences();
         }
 
         public void Refresh(int highestTowerLevel, int score)
         {
+            bool sentenceChanged = false;
             for (int i = 0; i < objectives.Count && i < rows.Count; i++)
             {
                 if (rows[i].label == null) continue;
@@ -121,7 +170,28 @@ namespace UI
                 int current = removal ? (_session != null ? _session.ObjectiveCurrent(objective) : 0) :
                     objective.type == LevelObjectiveType.ReachTowerLevel ? highestTowerLevel : score;
                 int target = ObjectiveDisplayTarget(objective);
-                if (removal)
+                if (_sentenceMode && !showProgress)
+                {
+                    string sentence;
+                    switch (objective.type)
+                    {
+                        case LevelObjectiveType.ReachTowerLevel: sentence = "Reach Building Level"; break;
+                        case LevelObjectiveType.ReachScore: sentence = "Score " + target + " Points"; break;
+                        case LevelObjectiveType.RemoveAllBreakables: sentence = "Destroy " + target; break;
+                        default: sentence = "Clear " + target; break;
+                    }
+                    if (rows[i].label.text != sentence)
+                    {
+                        rows[i].label.text = sentence;
+                        sentenceChanged = true;
+                    }
+                    if (objective.type == LevelObjectiveType.ReachTowerLevel && rows[i].badgeLabel != null && rows[i].badgeLabel.text != target.ToString())
+                    {
+                        rows[i].badgeLabel.text = target.ToString();
+                        sentenceChanged = true;
+                    }
+                }
+                else if (removal)
                 {
                     string name = objective.type == LevelObjectiveType.RemoveAllBreakables ? "Breakables" : "Falling";
                     rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
@@ -140,6 +210,65 @@ namespace UI
                 _lastValues[i] = current;
             }
             _hasBaseline = true;
+            if (sentenceChanged) LayoutSentences();
+        }
+
+        private bool _layingOutSentences;
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (_sentenceMode && !_layingOutSentences && cardRect != null) LayoutSentences();
+        }
+
+        public void LayoutSentences()
+        {
+            if (!_sentenceMode || cardRect == null || _startPanelCard == null || _layingOutSentences) return;
+            _layingOutSentences = true;
+            try
+            {
+                var viewport = _startPanelCard.parent as RectTransform;
+                if (viewport != null && viewport.rect.width > _screenMargin * 2f)
+                    _startPanelCard.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+                        Mathf.Min(_startCardMaximumWidth, (viewport.rect.width - _screenMargin * 2f) / 1.04f));
+                float width = Mathf.Max(1f, _startPanelCard.rect.width - 36f);
+                float height = 0f;
+                for (int i = 0; i < objectives.Count && i < rows.Count; i++)
+                {
+                    ObjectiveRow row = rows[i];
+                    if (row.root == null || row.label == null) continue;
+                    bool hasIcon = objectives[i].type != LevelObjectiveType.ReachScore;
+                    float textWidth = Mathf.Max(1f, width - (hasIcon ? _sentenceIconSize + _sentenceSpacing : 0f));
+                    row.label.fontSize = _sentenceFontSize;
+                    row.label.enableAutoSizing = false;
+                    row.label.textWrappingMode = TMPro.TextWrappingModes.Normal;
+                    Vector2 preferred = row.label.GetPreferredValues(row.label.text, textWidth, float.PositiveInfinity);
+                    var textLayout = row.label.GetComponent<UnityEngine.UI.LayoutElement>();
+                    if (textLayout != null)
+                    {
+                        textLayout.preferredWidth = Mathf.Min(textWidth, row.label.GetPreferredValues(row.label.text).x);
+                        textLayout.preferredHeight = Mathf.Max(_sentenceIconSize, preferred.y);
+                    }
+                    float heightForRow = Mathf.Max(_sentenceRowHeight, preferred.y + _sentenceSpacing);
+                    ((RectTransform)row.root.transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, heightForRow);
+                    height += heightForRow;
+                    if (i > 0) height += _sentenceSpacing;
+                    if (row.badgeLabel != null && row.badgeLabel.gameObject.activeSelf)
+                    {
+                        row.badgeLabel.fontSize = _sentenceFontSize + 4f;
+                        Vector2 badgeSize = row.badgeLabel.GetPreferredValues(row.badgeLabel.text);
+                        row.badgeLabel.fontSize *= Mathf.Min(1f, (_sentenceIconSize - 12f) / Mathf.Max(1f, badgeSize.x));
+                    }
+                }
+                float cardHeight = objectives.Count == 0 ? _emptyCardHeight : Mathf.Max(_emptyCardHeight, height + _startCardPadding);
+                _startPanelCard.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, cardHeight);
+                cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                cardRect.anchoredPosition = new Vector2(0f, 36f);
+                foreach (RectTransform button in _startButtons)
+                    if (button != null) button.anchoredPosition = new Vector2(button.anchoredPosition.x, -cardHeight * 0.5f + 44f);
+                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(cardRect);
+            }
+            finally { _layingOutSentences = false; }
         }
 
         private int ObjectiveDisplayTarget(LevelObjective objective)

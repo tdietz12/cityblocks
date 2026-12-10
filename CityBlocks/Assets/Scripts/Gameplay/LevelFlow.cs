@@ -9,12 +9,26 @@ namespace Gameplay
         private static int requestedLevel;
         public static bool IsLevelMode => requestedLevel > 0;
         public static LevelSession ActiveSession { get; private set; }
+        public static bool StartWithObjectivePreview { get; private set; }
+#if UNITY_EDITOR
+        public const string EditorObjectivePreviewKey = "CityBlocks.Debug.TestObjectivePreview";
+
+        public static bool ConsumeEditorObjectivePreview(int levelNumber)
+        {
+            int selectedLevel = UnityEditor.SessionState.GetInt(EditorObjectivePreviewKey, 0);
+            if (selectedLevel <= 0 || selectedLevel != levelNumber) return false;
+            UnityEditor.SessionState.EraseInt(EditorObjectivePreviewKey);
+            return true;
+        }
+#endif
+        public static void FinishObjectivePreview() { StartWithObjectivePreview = false; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
         {
             requestedLevel = 0;
             ActiveSession = null;
+            StartWithObjectivePreview = false;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
@@ -64,6 +78,7 @@ namespace Gameplay
             }
             ActiveSession = null;
             requestedLevel = 0;
+            StartWithObjectivePreview = false;
             SceneManager.LoadScene("MainMenu");
         }
 
@@ -76,6 +91,11 @@ namespace Gameplay
                 Debug.LogError("Level scene has no GameController.");
                 return;
             }
+            StartWithObjectivePreview = false;
+#if UNITY_EDITOR
+            StartWithObjectivePreview = ConsumeEditorObjectivePreview(requestedLevel);
+#endif
+            if (StartWithObjectivePreview) game.state = GameController.GameState.start;
             ActiveSession = game.gameObject.AddComponent<LevelSession>();
             ActiveSession.Initialize(LevelCatalog.Get(requestedLevel), game);
         }

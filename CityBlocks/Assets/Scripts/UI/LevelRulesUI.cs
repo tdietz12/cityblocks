@@ -63,6 +63,7 @@ namespace UI
 
         [Header("Win / Loss Panels")]
         [SerializeField] private GameObject winPanel;
+        [SerializeField] private WinCelebrationController _winCelebration;
         [SerializeField] private Button nextLevelButton;
         [SerializeField] private Button winMenuButton;
         [SerializeField] private GameObject lossPanel;
@@ -87,6 +88,7 @@ namespace UI
         private int tutorialStep;
         private bool isBound;
         private bool listenersRegistered;
+        private bool _tutorialAfterObjectivePreview;
         private int _lastMovesRemaining = -1;
         private string _lastDeleteText;
         private string _lastLevelUpText;
@@ -266,7 +268,9 @@ namespace UI
                 buyExtraMovesButton.gameObject.SetActive(hasOffer);
             }
 
-            if (ShouldShowTutorial())
+            _tutorialAfterObjectivePreview = LevelFlow.StartWithObjectivePreview && ShouldShowTutorial();
+            if (LevelFlow.StartWithObjectivePreview && game != null) game.state = GameController.GameState.start;
+            if (ShouldShowTutorial() && !LevelFlow.StartWithObjectivePreview)
             {
                 SetPanelActive(startPanel, false);
                 SetPanelActive(playPanel, true);
@@ -327,9 +331,15 @@ namespace UI
         /// </summary>
         public void StartGame()
         {
+            LevelFlow.FinishObjectivePreview();
             if (game != null) game.state = GameController.GameState.play;
             SetPanelActive(startPanel, false);
             SetPanelActive(playPanel, true);
+            if (_tutorialAfterObjectivePreview)
+            {
+                _tutorialAfterObjectivePreview = false;
+                ShowTutorialStep();
+            }
             Refresh();
         }
 
@@ -397,6 +407,7 @@ namespace UI
         /// </summary>
         public void ReturnToMenu()
         {
+            if (_winCelebration != null) _winCelebration.Clear();
             if (session != null)
             {
                 session.ReturnToMenu();
@@ -572,6 +583,7 @@ namespace UI
                 return;
             }
             SetPanelActive(winPanel, true);
+            if (_winCelebration != null) _winCelebration.Trigger();
             SetPanelActive(playPanel, false);
 
             if (nextLevelButton != null && session != null)
@@ -690,6 +702,7 @@ namespace UI
         public void NextLevel()
         {
             if (session == null) return;
+            if (_winCelebration != null) _winCelebration.Clear();
             session.NextLevel();
         }
 
@@ -824,6 +837,11 @@ namespace UI
 
         private static void SetPanelActive(GameObject panel, bool active)
         {
+            if (!active && panel != null)
+            {
+                WinCelebrationController celebration = panel.GetComponent<WinCelebrationController>();
+                if (celebration != null) celebration.Clear();
+            }
             UIPanelAnimator.SetAnimatedActive(panel, active);
         }
 

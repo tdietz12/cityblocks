@@ -258,6 +258,7 @@ namespace EditorTools
                 clearEndlessSave: false);
             SessionState.EraseBool(ForceDailyModalOnPlayKey);
             SessionState.SetInt(TestLevelOnPlayKey, definition.levelNumber);
+            SessionState.SetInt(LevelFlow.EditorObjectivePreviewKey, definition.levelNumber);
             // This callback survives either Play Mode reload setting via SessionState.
             EditorApplication.EnterPlaymode();
         }
@@ -320,6 +321,8 @@ namespace EditorTools
             if (state == PlayModeStateChange.EnteredEditMode)
             {
                 SessionState.EraseInt(TestLevelOnPlayKey);
+                SessionState.EraseInt(LevelFlow.EditorObjectivePreviewKey);
+                LevelFlow.FinishObjectivePreview();
                 return;
             }
             if (state != PlayModeStateChange.EnteredPlayMode) return;
