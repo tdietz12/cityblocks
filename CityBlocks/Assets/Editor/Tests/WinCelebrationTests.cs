@@ -60,42 +60,39 @@ namespace EditorTests
                     string gameplayRandomState = JsonUtility.ToJson(UnityEngine.Random.state);
                     controller.Trigger();
                     Check(JsonUtility.ToJson(UnityEngine.Random.state) == gameplayRandomState, ref checks, "VFX preserve gameplay RNG " + size);
-                    Check(controller.PoolCount == 64, ref checks, "40 modal particles plus 24 side particles " + size);
+                    Check(controller.PoolCount == 104, ref checks, "80 center particles plus 24 bottom particles " + size);
                     var initialRings = rings.GetComponentsInChildren<RectTransform>(true).Where(r=>r!=rings).ToArray();
-                    Check(initialRings.Take(40).All(r=>r.anchoredPosition.sqrMagnitude<.001f), ref checks, "Main burst originates at modal center " + size);
-                    Check(initialRings.Skip(40).All(r=>Mathf.Abs(r.anchoredPosition.x)>size.x*.5f), ref checks, "Additional particles originate at screen sides " + size);
+                    var bottomStarts = initialRings.Skip(80).Select(r=>r.anchoredPosition).ToArray();
+                    Check(initialRings.Take(80).All(r=>r.anchoredPosition.sqrMagnitude<.001f), ref checks, "Delayed burst originates at modal center " + size);
+                    Check(bottomStarts.All(p=>p.y < -size.y*.5f && Mathf.Abs(p.x)<=size.x*.5f), ref checks, "All extra particles originate below screen, none at sides " + size);
+                    Check(bottomStarts.Max(p=>p.x)-bottomStarts.Min(p=>p.x)>size.x*.9f, ref checks, "Bottom explosion spans screen width " + size);
                     controller.Advance(.08f);
-                    Check(controller.ActiveRingCount == 64, ref checks, "Fast synchronized modal and side bursts " + size);
-                    var before = rings.GetComponentsInChildren<RectTransform>(true).Where(r=>r!=rings).Select(r=>r.anchoredPosition).ToArray();
-                    Check(before.Take(40).Max(p=>p.magnitude) - before.Take(40).Min(p=>p.magnitude) > size.x*.05f,
-                        ref checks, "Random speed/distance spread breaks uniform shell " + size);
+                    Check(controller.ActiveRingCount == 24, ref checks, "Only bottom explosion visible initially " + size);
+                    Check(initialRings.Take(80).All(r=>!r.gameObject.activeSelf), ref checks, "Center burst waits " + size);
+                    Check(initialRings.Skip(80).Select((r,index)=>r.anchoredPosition.y>bottomStarts[index].y).All(v=>v), ref checks, "Every bottom particle travels upward " + size);
+                    var before = initialRings.Select(r=>r.anchoredPosition).ToArray();
                     controller.Trigger();
-                    Check(before.SequenceEqual(rings.GetComponentsInChildren<RectTransform>(true).Where(r=>r!=rings).Select(r=>r.anchoredPosition)), ref checks, "Repeated trigger does not restart " + size);
-                    controller.Advance(.08f);
-                    for (int quadrant = 0; quadrant < 4; quadrant++)
-                    {
-                        int index = quadrant * 10;
-                        Check(((RectTransform)rings.GetChild(index)).anchoredPosition.magnitude>before[index].magnitude,
-                            ref checks, "Modal burst expands outward in quadrant " + quadrant);
-                    }
-                    for (int side = 0; side < 2; side++)
-                    {
-                        int index = 40 + side;
-                        var ring = (RectTransform)rings.GetChild(index);
-                        float inwardDirection = side == 0 ? 1f : -1f;
-                        Check((ring.anchoredPosition.x - before[index].x) * inwardDirection > 0f, ref checks, "Additional inward side burst " + side + " at " + size);
-                        Check(ring.gameObject.activeSelf, ref checks, "Visible side burst " + side);
-                    }
-                    controller.Advance(.1f);
-                    Check(controller.IsCelebrating && controller.ActiveRingCount==64, ref checks, "Brief combined burst still visible " + size);
-                    Check(rings.GetComponentsInChildren<RectTransform>(true).Where(r=>r!=rings).All(r=>r.rect.width<size.x*.13f), ref checks, "No giant particles " + size);
+                    Check(before.SequenceEqual(initialRings.Select(r=>r.anchoredPosition)), ref checks, "Repeated trigger does not restart " + size);
+                    controller.Advance(.119f);
+                    Check(controller.ActiveRingCount == 24, ref checks, "Center still hidden at 0.199 seconds " + size);
+                    controller.Advance(.081f);
+                    Check(controller.ActiveRingCount == 104, ref checks, "Center burst joins after 0.2 seconds " + size);
+                    Check(initialRings.Take(80).All(r=>r.anchoredPosition.magnitude>0f), ref checks, "Center burst expands outward " + size);
+                    Check(initialRings.Take(80).Max(r=>r.anchoredPosition.magnitude)-initialRings.Take(80).Min(r=>r.anchoredPosition.magnitude)>size.x*.05f,
+                        ref checks, "Center burst retains randomized speed and distance " + size);
+                    controller.Advance(.28f);
+                    Check(controller.IsCelebrating && controller.ActiveRingCount == 104, ref checks, "Bottom explosion persists through center fade " + size);
+                    float bottomAlpha = initialRings[80].GetComponent<UnityEngine.UI.Image>().color.a;
+                    float centerAlpha = initialRings[0].GetComponent<UnityEngine.UI.Image>().color.a;
+                    Check(bottomAlpha>0f && bottomAlpha<.95f && Mathf.Abs(bottomAlpha-centerAlpha)<.001f, ref checks, "Both effects fade together " + size);
+                    Check(initialRings.All(r=>r.rect.width<size.x*.13f), ref checks, "No giant particles " + size);
                     Check(rings.GetComponentsInChildren<UnityEngine.UI.Image>(true).All(i=>!i.raycastTarget), ref checks, "Decorative rings do not block input");
                     controller.Advance(1f);
                     Check(!controller.IsCelebrating && controller.ActiveRingCount == 0, ref checks, "Automatic completion " + size);
                     controller.Trigger();
                     Check(controller.ActiveRingCount == 0, ref checks, "Finished opening cannot restart from refresh");
                     controller.Clear();
-                    Check(controller.ActiveRingCount == 0 && controller.PoolCount == 64, ref checks, "Clear hides without reallocating");
+                    Check(controller.ActiveRingCount == 0 && controller.PoolCount == 104, ref checks, "Clear hides without reallocating");
                     controller.Trigger();
                     controller.Advance(.08f);
                     Check(!before.SequenceEqual(rings.GetComponentsInChildren<RectTransform>(true).Where(r=>r!=rings).Select(r=>r.anchoredPosition)),

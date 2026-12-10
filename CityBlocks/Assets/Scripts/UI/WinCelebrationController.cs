@@ -14,15 +14,18 @@ namespace UI
         [Header("Victory Burst")]
         [SerializeField, Min(.1f)] private float _duration = .65f;
         [SerializeField, Range(4, 12)] private int _smallRingsPerEdge = 10;
-        [SerializeField, Range(0, 24)] private int _sideRingsPerSide = 12;
+        [UnityEngine.Serialization.FormerlySerializedAs("_sideRingsPerSide")]
+        [SerializeField, Range(0, 24)] private int _bottomRingDensity = 12;
         [SerializeField, Range(.02f, .15f)] private float _smallSizeFraction = .075f;
         [SerializeField, Range(0f, .9f)] private float _staggerFraction = 0f;
+        private const float CenterBurstDelay = .2f;
+        private const int BottomBurstDensityMultiplier = 2;
         private sealed class Ring
         {
             internal RectTransform rect;
             internal UnityEngine.UI.Image image;
             internal Vector2 start, end, curve;
-            internal float size, endSize, delay, spin, startRotation, travelPower, fallDistance;
+            internal float size, endSize, delay, spin, startRotation, travelPower, fallDistance, duration;
         }
         private readonly List<Ring> _rings = new List<Ring>();
         private readonly System.Random _motionRandom = new System.Random();
@@ -60,8 +63,9 @@ namespace UI
             if (_triggered || _viewport == null || _vfxContainer == null || _ringTexture == null) return;
             if (_sprite == null)
                 _sprite = Sprite.Create(_ringTexture, new Rect(0, 0, _ringTexture.width, _ringTexture.height), new Vector2(.5f, .5f), 100f);
-            int modalCount = _smallRingsPerEdge * 4;
-            int total = modalCount + _sideRingsPerSide * 2;
+            int modalCount = _smallRingsPerEdge * 8;
+            int bottomCount = _bottomRingDensity * BottomBurstDensityMultiplier;
+            int total = modalCount + bottomCount;
             while (_rings.Count < total)
             {
                 var go = new GameObject("WinRing" + _rings.Count, typeof(RectTransform), typeof(UnityEngine.UI.Image));
@@ -82,10 +86,11 @@ namespace UI
             {
                 Ring ring = _rings[i];
                 ring.rect.gameObject.SetActive(false);
-                if (i >= total) continue;
+                if (i >= total) { ring.duration = 0f; continue; }
                 ring.size = shortest * _smallSizeFraction * Mathf.Lerp(.75f, 1.3f, (float)_motionRandom.NextDouble());
                 ring.endSize = ring.size * Mathf.Lerp(1.05f, 1.2f, (float)_motionRandom.NextDouble());
-                ring.delay = (i % 5) * _staggerFraction * _duration / 4f;
+                ring.delay = CenterBurstDelay + (i % 5) * _staggerFraction * _duration / 4f;
+                ring.duration = Mathf.Max(.1f, _duration * (1f - _staggerFraction));
                 ring.spin = (_motionRandom.Next(2) == 0 ? -1f : 1f) * Mathf.Lerp(90f, 230f, (float)_motionRandom.NextDouble());
                 ring.startRotation = (float)_motionRandom.NextDouble() * 360f;
                 ring.travelPower = Mathf.Lerp(1.8f, 4.6f, (float)_motionRandom.NextDouble());
@@ -102,14 +107,15 @@ namespace UI
                 }
                 else
                 {
-                    int sideIndex = i - modalCount;
-                    float side = sideIndex % 2 == 0 ? -1f : 1f;
-                    float angle = Mathf.Lerp(-1.05f, 1.05f, (float)_motionRandom.NextDouble());
-                    Vector2 direction = new Vector2(-side * Mathf.Cos(angle), Mathf.Sin(angle));
-                    float spread = (float)_motionRandom.NextDouble() - .5f;
-                    ring.start = new Vector2(side * (screen.x * .5f + ring.size), center.y + spread * ring.size * 2f);
-                    float distance = shortest * Mathf.Lerp(.7f, 1.5f, (float)_motionRandom.NextDouble());
-                    ring.end = ring.start + direction * distance;
+                    int bottomIndex = i - modalCount;
+                    ring.delay = 0f;
+                    ring.duration = CenterBurstDelay + _duration;
+                    ring.travelPower = Mathf.Lerp(3f, 5f, (float)_motionRandom.NextDouble());
+                    ring.spin *= 2f;
+                    float edgeFraction = (bottomIndex + (float)_motionRandom.NextDouble()) / Mathf.Max(1, bottomCount);
+                    ring.start = new Vector2(Mathf.Lerp(-screen.x * .5f, screen.x * .5f, edgeFraction), -screen.y * .5f - ring.size);
+                    ring.end = new Vector2(Mathf.Clamp(ring.start.x + shortest * Mathf.Lerp(-.3f, .3f, (float)_motionRandom.NextDouble()), -screen.x * .45f, screen.x * .45f),
+                        Mathf.Lerp(-screen.y * .05f, screen.y * .5f, (float)_motionRandom.NextDouble()));
                 }
                 Vector2 flight = (ring.end - ring.start).normalized;
                 float bend = shortest * Mathf.Lerp(-.08f, .08f, (float)_motionRandom.NextDouble());
@@ -126,11 +132,12 @@ namespace UI
         {
             if (!IsCelebrating) return;
             _age += Mathf.Max(0f, delta);
-            if (_age >= _duration) { HideRings(); IsCelebrating = false; return; }
+            if (_age >= CenterBurstDelay + _duration) { HideRings(); IsCelebrating = false; return; }
+            float sharedFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CenterBurstDelay + _duration * .35f, CenterBurstDelay + _duration, _age));
             foreach (Ring ring in _rings)
             {
-                float t = (_age - ring.delay) / Mathf.Max(.1f, _duration * (1f - _staggerFraction));
-                bool visible = t >= 0f && t < 1f;
+                float t = (_age - ring.delay) / Mathf.Max(.1f, ring.duration);
+                bool visible = ring.duration > 0f && t >= 0f && t < 1f;
                 ring.rect.gameObject.SetActive(visible);
                 if (!visible) continue;
                 t = Mathf.Clamp01(t);
@@ -139,7 +146,7 @@ namespace UI
                     + ring.curve * (4f * t * (1f - t)) - Vector2.up * (ring.fallDistance * t * t);
                 ring.rect.sizeDelta = Vector2.one * Mathf.Lerp(ring.size, ring.endSize, ease);
                 ring.rect.localRotation = Quaternion.Euler(0, 0, ring.startRotation + ring.spin * (_age - ring.delay));
-                float alpha = Mathf.Min(1f, t * 24f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, t)));
+                float alpha = Mathf.Min(1f, t * 24f) * sharedFade;
                 ring.image.color = new Color(1f, 1f, 1f, alpha * .95f);
             }
         }
