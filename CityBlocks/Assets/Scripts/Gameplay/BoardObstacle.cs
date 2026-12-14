@@ -6,6 +6,49 @@ namespace Gameplay
     {
         [SerializeField] private GameObject[] durabilityPips;
 
+        [Header("Breakable Tile Visuals")]
+        [Tooltip("Add the tile prefabs allowed for random selection. Empty entries are ignored; an empty list keeps the default visual.")]
+        [SerializeField] private GameObject[] _parkingLotTiles;
+        [Tooltip("Size multiplier for spawned tiles on each local axis. (1, 1, 1) preserves the tile prefab's original size.")]
+        [SerializeField] private Vector3 _parkingLotTileScale = Vector3.one;
+        [Tooltip("Local position of the spawned tile relative to the obstacle. Does not change its board position or durability pips.")]
+        [SerializeField] private Vector3 _parkingLotTilePosition = Vector3.zero;
+        [Tooltip("Existing visual to hide when a parking lot tile is spawned.")]
+        [SerializeField] private GameObject _defaultTileVisual;
+        private GameObject _parkingLotTileInstance;
+
+        private void Awake()
+        {
+            BoardPieceDefinition piece = GetComponent<BoardPieceDefinition>();
+            if (piece != null && piece.Kind == BoardPieceKind.Breakable)
+                CreateParkingLotTile();
+        }
+
+        private void CreateParkingLotTile()
+        {
+            if (_parkingLotTileInstance != null || _parkingLotTiles == null) return;
+            int count = 0;
+            foreach (GameObject tile in _parkingLotTiles)
+                if (tile != null) count++;
+            if (count == 0) return;
+
+            int selected = UnityEngine.Random.Range(0, count);
+            foreach (GameObject tile in _parkingLotTiles)
+            {
+                if (tile == null) continue;
+                if (selected-- != 0) continue;
+                _parkingLotTileInstance = Instantiate(tile, transform, false);
+                _parkingLotTileInstance.transform.localPosition = _parkingLotTilePosition;
+                _parkingLotTileInstance.transform.localScale = Vector3.Scale(
+                    _parkingLotTileInstance.transform.localScale, _parkingLotTileScale);
+                _parkingLotTileInstance.transform.localRotation =
+                    Quaternion.Euler(0f, UnityEngine.Random.Range(0, 4) * 90f, 0f) *
+                    _parkingLotTileInstance.transform.localRotation;
+                if (_defaultTileVisual != null) _defaultTileVisual.SetActive(false);
+                break;
+            }
+        }
+
         public BoardObstacleType Type { get; private set; }
         public int Column { get; private set; }
         public int Row { get; private set; }
@@ -42,6 +85,7 @@ namespace Gameplay
             _exiting = false;
             target = position;
             transform.position = position;
+            if (Type == BoardObstacleType.Breakable) CreateParkingLotTile();
             RefreshVisual();
         }
 

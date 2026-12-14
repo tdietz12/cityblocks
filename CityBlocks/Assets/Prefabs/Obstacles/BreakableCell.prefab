@@ -55,6 +55,14 @@ MonoBehaviour:
   - {fileID: 810000000000000004}
   - {fileID: 810000000000000008}
   - {fileID: 810000000000000012}
+  _parkingLotTiles:
+  - {fileID: 7400934141333724243, guid: 04143a7d484906d47a78ad254bb227db, type: 3}
+  - {fileID: 8240008111687530818, guid: c2f1236844fc686429e1ba8f5d225888, type: 3}
+  - {fileID: 6112935355708020112, guid: 5dbbf8f12e9a7564bb6410eac2a03df3, type: 3}
+  _parkingLotTileScale: {x: 0.0625, y: 0.0625, z: 0.0625}
+  _parkingLotTilePosition: {x: 0, y: 0.01, z: 0}
+  _defaultTileVisual: {fileID: 7876551025625102276}
+  _movementSpeed: 8
 --- !u!114 &5897623285318040664
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -479,7 +487,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7876551025625102276}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
