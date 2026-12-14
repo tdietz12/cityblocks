@@ -53,6 +53,34 @@ namespace Gameplay
             run.pieceSaveVersion = CurrentVersion;
         }
 
+        public static void RestoreMissingFixedStartingPieces(LevelDefinition definition, LevelRunData run)
+        {
+            // Fixed unbreakables cannot move or be removed, so their definition is authoritative.
+            // Do not restore towers or removable obstacles: their absence can be legitimate progress.
+            for (int row = 0; row < definition.rows; row++)
+                for (int column = 0; column < definition.columns; column++)
+                {
+                    GameObject prefab = definition.StartingPrefabAt(column, row);
+                    if (prefab == null || !BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) ||
+                        piece.Kind != BoardPieceKind.FixedUnbreakable) continue;
+                    bool occupied = false;
+                    foreach (ObstacleSaveData obstacle in run.obstacles)
+                        if (obstacle != null && obstacle.column == column && obstacle.row == row) { occupied = true; break; }
+                    if (!occupied) foreach (TowerPieceSaveData tower in run.towerPieces)
+                        if (tower != null && tower.column == column && tower.row == row) { occupied = true; break; }
+                    if (occupied) continue;
+                    run.obstacles.Add(new ObstacleSaveData
+                    {
+                        prefabId = piece.SaveId,
+                        type = BoardObstacleType.FixedUnbreakable,
+                        column = column,
+                        row = row,
+                        durability = piece.Durability,
+                        requiredPieceId = "board:" + column + ":" + row
+                    });
+                }
+        }
+
         public static void UpgradeLegacyRun(LevelDefinition definition, LevelRunData run)
         {
             if (!definition.UsesPrefabDefinition || run.pieceSaveVersion == CurrentVersion) return;

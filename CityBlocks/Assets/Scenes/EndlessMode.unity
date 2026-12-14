@@ -11260,7 +11260,7 @@ MonoBehaviour:
   _ringTexture: {fileID: 2800000, guid: 559fdffa3e96002409a6a2fb135dfabb, type: 3}
   _duration: 0.65
   _smallRingsPerEdge: 10
-  _sideRingsPerSide: 12
+  _bottomRingDensity: 12
   _smallSizeFraction: 0.075
   _staggerFraction: 0
 --- !u!222 &5510752342326678881

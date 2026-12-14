@@ -21,6 +21,7 @@ namespace Gameplay
                 throw new InvalidOperationException("Saved prefab run is incomplete or unsupported. Saved progress has not been reset.");
             if ((run.queuePieces.Count > 0 && run.queuePieces.Count < 2) || (run.queuePieces.Count == 0 && run.queueIndex > 0))
                 throw new InvalidOperationException("Saved prefab queue is incomplete. Saved progress has not been reset.");
+            PrefabRunPersistence.RestoreMissingFixedStartingPieces(definition, run);
             var records = new List<QueuePieceSaveData>();
             foreach (QueuePieceSaveData record in run.queuePieces)
             {

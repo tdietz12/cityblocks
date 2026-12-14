@@ -80,6 +80,7 @@ namespace Gameplay
             for (int column = 0; column < totalColumns; column++) ResolveGravity(column);
             CaptureBoardState();
             CapturePrefabTowerState();
+            CaptureObstacles();
         }
 
         public void PlaceQueuedObstacle(BoardObstacle obstacle, int column, QueuePieceSaveData record)

@@ -146,14 +146,21 @@ namespace Gameplay
             return obstacles != null && obstacles[column, row] != null;
         }
 
+        private List<ObstacleSaveData> _lastIntactObstacleState = new List<ObstacleSaveData>();
+
         public List<ObstacleSaveData> CaptureObstacles()
         {
+            if (isTearingDown || obstacles == null)
+                return new List<ObstacleSaveData>(_lastIntactObstacleState);
             List<ObstacleSaveData> state = new List<ObstacleSaveData>();
-            if (obstacles == null) return state;
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows - 1; row++)
                 {
                     BoardObstacle obstacle = obstacles[column, row];
+                    // Removed gameplay pieces are cleared from the array before Destroy.
+                    // A destroyed object still referenced here means the scene is unloading.
+                    if (!ReferenceEquals(obstacle, null) && obstacle == null)
+                        return new List<ObstacleSaveData>(_lastIntactObstacleState);
                     if (obstacle == null) continue;
                     state.Add(new ObstacleSaveData
                     {
@@ -165,6 +172,7 @@ namespace Gameplay
                         requiredPieceId = obstacle.RequiredPieceId
                     });
                 }
+            _lastIntactObstacleState = new List<ObstacleSaveData>(state);
             return state;
         }
 
@@ -194,6 +202,7 @@ namespace Gameplay
                     WorldPosition(entry.column, entry.row));
                 obstacles[entry.column, entry.row] = obstacle;
             }
+            CaptureObstacles();
         }
 
         public List<int> DamageAdjacentBreakables(int column, int row, bool dropTowers = true)
@@ -402,6 +411,7 @@ namespace Gameplay
 
             grid = new GameObject[totalColumns, totalRows];
             obstacles = new BoardObstacle[totalColumns, totalRows];
+            _lastIntactObstacleState.Clear();
             for (int column = 0; column < totalColumns; column++)
             {
                 for (int row = 0; row < totalRows - 1; row++)
