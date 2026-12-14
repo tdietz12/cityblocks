@@ -346,6 +346,95 @@ Results default to Temp/CityBlocksLevelSimulation outside imported Assets; expli
 - Execution gate: window starts empty; Run disabled without one valid explicit selection. Opening window, selecting an asset, recompilation, replay inspection and implementation verification cannot start a published-level batch. No range/catalog paths. Tests/performance probes use synthetic definitions only; assistant runs a published level only after the user specifically requests that level.
 - Safety: editor-only code; no live session/save/analytics/commerce calls; unchanged levels/catalog/scenes/prefabs/settings/packages and protected persistent files. Restore all temporary fixture/static/scene state.
 
+---
+
+# Parking Lot Cars — Current Requested Extension
+Prior migration and simulator sections are historical context, not instructions to repeat that work. This extension is limited to breakable parking-lot presentation.
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Existing urban match-and-merge puzzle. Random parked cars give breakable parking lots visual variety and communicate their remaining adjacent-match durability.
+- Players: Single player.
+- Inspiration / Reference Games: Existing City Blocks gameplay; no new reference-game mechanics.
+- Tone / Art Direction: Preserve the existing imported City 3 lot art and user-configured tile transforms.
+- Target Platform: iOS, Unity 6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait presentation, unchanged.
+- Render Pipeline: URP-HighFidelity, unchanged.
+
+# Game Mechanics
+## Core Gameplay Loop
+- Existing adjacent merge damage remains unchanged. Cars are decorative children, not board pieces or independent obstacles.
+- User selected **spot markers** for authoring and **remaining matches** for occupancy. More remaining durability means more parked cars; cars disappear as damage occurs.
+- Occupancy: 3 or more hits remaining = 100%; 2 = approximately 60%; 1 = approximately 25%; 0 = zero cars.
+- Compute an integer target from marker count using nearest-integer rounding, clamp to capacity, and ensure at least one car for positive durability when spots and car prefabs are available. Small lots necessarily have coarse ratios; do not invent extra spaces to force exact percentages. At 3 hits every valid configured spot is occupied.
+- Shuffle valid spot indices once per lot; choose car prefabs independently from the user list, allowing repeats. One car maximum per spot. Damage removes a subset of existing cars rather than rerolling surviving models or locations.
+- Parent cars under their lot's markers so they follow its existing random quarter-turn Y rotation, tile position, scale and queue movement automatically.
+- Restored obstacles use saved **remaining** durability for the correct occupancy. Exact cosmetic car choices/spot order may change on a new instance or resume; no save-format expansion in this task.
+- Use an independent presentation RNG for new car choices/shuffling, so decoration does not add draws to the global gameplay queue RNG. Existing tile-selection behavior is not refactored incidentally.
+## Controls and Input Methods
+- Legacy Input Manager stays unchanged; no new player controls.
+- Developer edits car prefab list and car scale on BoardObstacle, and positions/rotates child Transform markers in project-owned parking-lot variants.
+
+# UI
+No runtime menu/HUD changes. Existing durability pips remain.
+```text
+BreakableCell / BoardObstacle
+  Breakable Tile Visuals
+    Parking Lot Tiles [existing list of lot variants]
+    Parking Lot Tile Scale [existing X Y Z]
+    Parking Lot Tile Position [existing X Y Z]
+  Parking Cars
+    Car Prefabs [user-populated list]
+    Car Scale [X Y Z multiplier, default 1 1 1]
+
+Parking lot variant / ParkingLotLayout
+  Parking Spots [Transform references]
+Hierarchy
+  Lot art
+  Parking Spots
+    Spot 01 [position at painted bay; Y facing along bay]
+    Spot 02 [...]
+```
+Marker position defines car origin/height; marker rotation defines parking direction. Preserve each car prefab's authored orientation and multiply its scale by the car-scale control. This local scale is additionally affected by lot scale intentionally.
+
+# Key Asset & Context
+- Current `Assets/Scripts/Gameplay/BoardObstacle.cs` selects a lot in Awake using BoardPieceDefinition, then Initialize applies saved/current durability. Damage decrements durability and calls RefreshVisual; its current pip-null early return must not prevent car updates.
+- Preserve serialized `_parkingLotTiles`, `_parkingLotTileScale`, `_parkingLotTilePosition`, `_defaultTileVisual` and all current user assignments. Do not change the list's serialized type.
+- Current configured tiles: City 3 `parking_tile_2x2_001`, `_002`, `_004` under `Assets/Import/City 3/Prefabs/`. Each currently has only a root Transform, with no spot markers. Mesh bounds alone do not identify painted parking spaces.
+- Create project-owned variants in `Assets/Prefabs/Obstacles/ParkingLots/` for these three configured tiles; add ParkingLotLayout plus markers there, never edit source imported meshes/materials/prefabs. Switch only existing corresponding list references to their variants, preserving order and all transform settings.
+- Add `Assets/Scripts/Gameplay/ParkingLotLayout.cs`: serialized valid spot Transform references and simple validation; no gameplay behavior on markers.
+- Modify `Assets/Scripts/Gameplay/BoardObstacle.cs`: car list/scale, cached lot layout, spot order/car references, initial preview population from prefab durability, Initialize synchronization to runtime remaining durability, and Damage refresh.
+- `BreakableCell2.prefab` and `BreakableCell3.prefab` inherit the base visuals. Keep save IDs/durability metadata unchanged; fixed/falling unbreakables never receive cars.
+- Existing resume path in `GridController.Prefabs.cs` instantiates the obstacle before Initialize(record.durability); handle Awake's temporary default preview correctly without duplicate cars or new layouts after Initialize.
+- New `Assets/Editor/Tests/ParkingLotCarTests.cs`, using existing editor-hosted static harness conventions, no package/assembly-definition changes.
+- Read-only AssetDatabase dependencies confirmed all three breakable variants depend on BoardObstacle; imported tiles depend on meshes/materials. Dedicated dependency tool is unavailable: repeat AssetDatabase dependencies/dependents and source consumers before implementation.
+- Current scene is `Assets/Scenes/BannerBackgrounds.unity`; preserve it, including dirty state. No campaign level, scene, catalog, account, store, bundle ID, cloud, simulator or release changes.
+
+# Implementation Steps
+## Parking Cars Step 1 — Complete presentation and authoring batch
+**Dependencies:** Approval of this extension; read current source/serialized prefab state and renewed dependency impact audit.
+1. Add ParkingLotLayout with serialized marker references; filter null and duplicate references, validate that spots are descendants of their lot and not the lot root. Empty/malformed layouts produce a concise authoring diagnostic and safely omit cars, never break gameplay.
+2. Add car-prefab list and car-scale multiplier to BoardObstacle. Leave the user list empty for manual population; do not guess which assets are cars or auto-fill unrelated prefabs. Ignore null entries; an empty/all-null list spawns no cars and does not hide lot art.
+3. Implement one-time shuffled spot allocation and independent random model selection. Cache spawned instances and slot order. Populate queue previews using the definition's durability; Initialize synchronizes to actual remaining durability, including lower saved values. Refresh cars before any durability-pip null return. Never reroll surviving cars on Damage, Initialize, MoveTo or repeated refresh.
+4. Implement target occupancy and subset removal for 3->2->1->0. Disable removed cars immediately before deferred destruction, clear cached references, and allow parent teardown to clean remaining children. Decorative cars must not introduce new gameplay scripts, active rigidbodies or interaction-blocking colliders; disable decorative physics on spawned instances if present without editing source car prefabs.
+5. Create project-owned lot variants for the three currently configured City 3 tiles. Author markers visually at actual painted bays, matching height and facing. Inspect art in the Editor; do not infer painted bays from bounds or use arbitrary grid coordinates. If the available tools cannot establish bay locations, stop that authoring portion and provide explicit manual marker setup rather than claiming placement is finished. Set the marker-reference list and validate unique spots. Preserve source assets.
+6. Update base BreakableCell lot references to the corresponding variants only; retain all user tile scale/position values, ordering, empty slots and existing styling. Confirm 2-/3-hit variants inherit layout/car fields. Explain how the user adds car prefabs, adjusts Car Scale and adds additional lot variants/markers.
+7. Add the isolated harness and perform one consolidated compilation/verification pass. No full-scene Play Mode entry if domain reload remains disabled or automatic CloudBootstrap would initiate services. Do not alter settings or cloud guards to enable tests. Use Edit Mode isolated fixtures for logic, and explicitly label unperformed runtime/visual checks.
+**Verification/review stop:** Report implementation and authored-marker coverage, tests passed/failed, user car-list setup still needed, and any runtime/visual limitation. Stop for review after this meaningful full batch.
+
+# Verification & Testing
+- Occupancy calculations for 0/1/2/3 hits and representative capacities 0/1/2/4/8/12; 3 fills every valid marker, 1 is approximately 25%, 2 approximately 60%, respecting integer rounding.
+- Invalid/null/duplicate spots, missing layout, empty/all-null cars and missing lot: safe omission, no exceptions or gameplay changes. No loop can reroll indefinitely.
+- Random selection only uses listed cars and valid unique spots; repeats of a model are allowed, duplicate occupancy is not.
+- 3->2->1->0 reduces car counts; survivors keep the same object/model/spot. Repeated refresh and Initialize never duplicate cars. Restored 1-hit state on a 3-hit prefab immediately displays low occupancy, not full occupancy.
+- Test with null durabilityPips to ensure cars still update; breakable removal counts, durability, adjacency deduplication and merge/score behavior remain unchanged.
+- Cars follow marker direction and lot 0/90/180/270 rotation; existing lot position/scale and independent car-scale multiplier remain correct. Marker offsets remain local; obstacles and pips do not move.
+- Verify parent cleanup, immediate removal visibility and disabled decorative physics. No extra global UnityEngine.Random draws from cars; test global state around car-only refresh/shuffle.
+- Verify variants and serialized list values survive save/reload; spot count matches the painted bays on each of the three tile variants. Manual visual review is required to confirm car fit, direction, height, spacing, queue-preview scale and pip readability.
+- Car list remains user-authored; empty list is not claimed as a visible completed car scene. No exact cosmetic resume identity guarantee.
+- Preserve BannerBackgrounds scene/dirty state, imported source assets, other user settings, stable IDs, gameplay saves, level content and unrelated plan sections. No cloud/service calls, simulations, build, deployment or package/settings changes.
+
+
 ## Further answers and improvements (not additional scope authorization)
 - Puzzle automation commonly combines random/heuristic smoke bots, bounded search, Monte Carlo rollouts/MCTS and sometimes learned agents. Tiny boards permit exact search; learned agents need training and held-out validation and are unnecessary infrastructure here. Do not claim a named studio's approach without evidence.
 - ML-Agents documents Match-3 board integration and heuristic/action masking, but those rules do not automatically fit CityBlocks and no installation is planned.

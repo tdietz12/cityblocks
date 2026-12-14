@@ -1104,8 +1104,111 @@ existing test preparation → objective START panel → explicit PLAY → tutori
 - **Assets/preservation:** live result dim/controller/ring-art bindings verified, live scene clean/missing scripts=0. SHA-256 comparison: exactly five intended existing files changed; 3,846 baseline files unchanged including 11 actual persistent-data files, original start badge Sliced/PPU=8 source, original combo art/controller, levels, store offers, gameplay/reward/account code, MainMenu/recovery scenes, ProjectSettings and Packages. MainMenu remains loaded, clean and outside Play Mode; console errors=0. No account/cloud calls, real reset, simulations, spending, deployment/build/install.
 - **Remaining manual verification:** actual Test This Level first frame/start-panel goals and PLAY→tutorial for both reload configurations; actual game-driven result opens/closes, fast Next/Menu/ad callbacks and native appearance/performance. Do not treat isolated intent/source-order checks as full scene/Play Mode tests. Local implementation complete; stop for user review.
 
+## Objective introduction image banners — proposed replacement batch
+
+This user-requested batch supersedes the earlier inline-icon start presentation only. Earlier implementation results remain historical evidence, not instructions to repeat those batches. No game assets have been edited for this proposal.
+
+# Project Overview
+- **Game Title:** CityBlocks.
+- **High-Level Concept:** Single-player tower merge puzzle. Make the introduction explain each objective through a prominent image-backed banner with readable, explicit goal text.
+- **Players:** Single player.
+- **Inspiration / Reference Games:** Existing CityBlocks city art and rounded modal/button language; mobile puzzle objective introductions.
+- **Tone / Art Direction:** Supplied city/block photography-style gameplay captures, existing rounded/beveled UI silhouette, high-contrast text over artwork.
+- **Target Platform:** iOS; live bundle ID unchanged.
+- **Screen Orientation / Resolution:** Portrait; actual gameplay canvas reference 393×852. Preserve existing CanvasScaler configurations.
+- **Render Pipeline:** URP-HighFidelity, Unity 6000.4.5f1.
+
+# Game Mechanics
+## Core Gameplay Loop
+Read objective banners → explicitly PLAY → existing drop/merge/clear gameplay. No objective semantics, scores, move budgets, level designs, rewards or transition policy changes. Recognizable art strengthens MDA aesthetics; explicit targets support SDT competence without adding mechanics.
+## Controls and Input Methods
+Legacy Input Manager and existing uGUI PLAY/RESUME/BACK actions remain unchanged. Banners are decorative and non-raycastable. Retain StartBackdrop, existing game-state input guards and UIPanelAnimator behavior. Do not force every campaign entry/tutorial route into a new start-screen policy.
+
+# UI
+**Confirmed choices:** Full-image banners with text, replacing inline icons; obstacle images vary randomly per new attempt and remain consistent during pause/resume.
+
+```text
+Existing StartPanel dim and modal
+┌──────────────────────────────────┐
+│ ╭──────────────────────────────╮ │
+│ │ tower12.jpg + dark overlay   │ │
+│ │ Reach Building Level 12      │ │
+│ ╰──────────────────────────────╯ │
+│ ╭──────────────────────────────╮ │
+│ │ breakable variant + overlay  │ │
+│ │ Destroy 4 Breakable Blocks   │ │
+│ ╰──────────────────────────────╯ │
+│ ╭──────────────────────────────╮ │
+│ │ score.jpg + dark overlay     │ │
+│ │ Score 2500 Points            │ │
+│ ╰──────────────────────────────╯ │
+│          [BACK] [PLAY]            │
+└──────────────────────────────────┘
+Endless: one score.jpg banner, “Endless Mode” / “Merge buildings and score as many points as you can.”
+```
+
+- One banner per valid authored objective, preserving order and resolved authoritative targets. Explicit text replaces numbered/symbol icons: `Reach Building Level N`, `Score N Points`, `Destroy N Breakable Blocks`, `Clear N Falling Unbreakable Blocks`. Existing target-count versus finite-remove-all calculations stay unchanged.
+- ReachTower uses exactly `towerN.jpg` for levels 1–30, resolving prefab metadata/session target rather than the legacy integer when applicable. Missing/out-of-range tower artwork uses a neutral existing-style banner with explicit numeric text and a bounded diagnostic, never falsely depicts another tower or uses score art as tower art.
+- Score and Endless both use `score.jpg`. Endless is a presentation-only banner, not a synthetic gameplay objective; compact HUD remains hidden for null definitions as before. A non-null campaign definition with zero valid objectives must not be mislabeled Endless.
+- Obstacle art uses the corresponding pair only. Derive a stable pseudo-random variant from the already-random, persisted `LevelSession.AttemptId`, objective type and authored position using an explicit stable hash (not string.GetHashCode or UnityEngine.Random). Each new attempt gets a new random key; repeated choices on consecutive attempts are valid randomness. Rebind/pause/app relaunch reproduce the same art without modifying saves or consuming gameplay RNG. Tests without a session use a documented stable fallback key.
+- Clip each image to the existing RoundedRect silhouette via standard uGUI Image + Mask, with a separate visible frame/edge treatment matching existing modal/button art. Do not modify the shared shape asset or button/modal geometry. Inspect shape alpha and bevel treatment first; if an added frame is required, author only a banner-local asset. RectMask2D alone cannot provide rounded clipping.
+- Recommended hierarchy: Row → rounded mask Image/Mask → fill-cropped artwork Image and contrast overlay; readable TMP text and optional banner-local frame above. Bind explicit named/serialized references, not generic first Image lookups, because each row will now contain multiple Images. Keep child text inside padding and all decoration noninteractive.
+- Preserve image aspect ratio using cover/fill crop rather than stretching or letterboxing; tune framing against the supplied images so relevant tower/block remains visible. Use dark translucent contrast treatment and existing font/material; avoid font/atlas/localization changes.
+- Initial sizing: roughly 294-unit usable width at a 330-unit card, 90–104-unit banners, 10–12-unit gaps, 20–24-unit goal text with wrapping as required. Measure safe portrait height including 1.04 entrance overshoot, modal padding and buttons; reduce decorative height responsively before shrinking text to HUD size. A four-objective 320×568 layout must remain usable, not overflow. Existing controls/shapes/animations remain intact.
+- Apply the requested banners to StartPanel's pause/RESUME use as well, retaining the attempt art. No win/loss/store/HUD redesign.
+
+# Key Asset & Context
+## Verified context
+- `Recordings` is outside Assets and contains 35 JPGs directly, not subfolders: `tower1.jpg`–`tower30.jpg`, `breakable1.jpg`, `breakable2.jpg`, `fallingunbreakable1.jpg`, `fallingunbreakable2.jpg`, `score.jpg`; ignore `.DS_Store`. User authorizes moving these images into permanent assets.
+- Permanent destination: `Assets/UI/ObjectiveBackgrounds/`, keeping filenames. Move the 35 supplied JPGs only; do not remove unrelated recordings/directories. Verify each imported image against source bytes before removing its old copy, and never overwrite a conflicting destination silently.
+- `Assets/Scripts/UI/ObjectiveCardUI.cs`: shared start/HUD renderer with opt-in `_sentenceMode`, dynamic row cloning, target resolution, LayoutSentences, and HUD pulses. Start mode currently uses 56-unit icons and 76-unit rows. Scope the replacement to start mode; remove/hide old start inline symbols without deleting HUD assets.
+- `Assets/Scripts/UI/LevelRulesUI.cs`: BindObjectiveCards binds both cards; InitializeEndlessMode currently binds null and hides objective content. Minimal explicit start-presentation context may be needed to distinguish Endless from an empty campaign definition. Preserve existing callers/handlers and deferred tutorial behavior.
+- `Assets/Scripts/Gameplay/LevelSession.cs`: AttemptId already persists across relaunch and is newly randomized for fresh attempts. Read-only reference, not an intended edit.
+- `Assets/Prefabs/UI/LevelRulesUI.prefab` and `Assets/Scenes/EndlessMode.unity` have independent authored layouts; update both explicitly and sequentially. Current start card uses RoundedRect; buttons are 130×48 with sliced sprite and PPU multiplier 8.
+- `Assets/UI/FigmaImport/RoundedRect.png`: 512×512 Sprite, 16-unit borders, 100 PPU; shared by other UI. Read-only reusable silhouette reference. Do not assume its shape alone creates a visible bevel until inspected at banner size.
+- Dedicated dependency tooling is unavailable; read-only AssetDatabase.GetDependencies supplied impact inspection. Recovery scene depends on shared prefab/scripts; never edit recovery or generated lighting assets. Recheck consumers of every changed asset before implementation.
+## Intended files
+- Move supplied images to `Assets/UI/ObjectiveBackgrounds/*.jpg` with Unity metadata; configure Sprite imports, no Read/Write, no mipmaps, suitable iOS compression and measured max texture size (typically 512–1024 for these banners).
+- Modify `Assets/Scripts/UI/ObjectiveCardUI.cs` for start-only image mapping, stable attempt variants, explicit row references, crop/layout and Endless banner support.
+- Modify `Assets/Scripts/UI/LevelRulesUI.cs` only if explicit Endless start context is necessary.
+- Modify `Assets/Prefabs/UI/LevelRulesUI.prefab` and `Assets/Scenes/EndlessMode.unity` for image references/masks/overlay/text/frame and responsive layout.
+- Modify `Assets/Editor/Tests/StartPanelObjectiveUITests.cs` to replace obsolete inline-icon expectations with stronger banner assertions while retaining authoritative-target, row/order, sizing and HUD coverage. Existing test harness uses preview scenes; do not add package/test framework dependencies.
+- Prefer direct serialized sprite references on the start card with a small serializable level-to-sprite list and obstacle arrays; no new Resources folder, Addressables integration, runtime disk access or external image service. A new runtime script/asset catalog is unnecessary unless source constraints demonstrate otherwise.
+
+# Implementation Steps
+1. **Baseline and image/layout audit.** Record current loaded BannerBackgrounds scene and dirty state, inspect live scene/prefab start roots and all source image dimensions/composition, shape alpha/bevel, font, mask nesting and animation references. Capture protected file hashes and source JPG hashes; recheck dependencies/consumers. Dependencies: approval/current project.
+2. **Move and import all 35 images.** Move to the named permanent folder with byte verification and collision checks; import sprites and tune resolution/compression without changing source image content. Inspect representative tower/obstacle/score crops and memory footprint. Dependencies: Step 1.
+3. **Implement full start-only banner rendering.** Extend explicit row data and cloning, resolve exact tower images/score art, derive obstacle variants from stable attempt key, replace inline symbols with complete goal text, and support one Endless presentation banner without altering gameplay objectives/HUD. Update layout/crop on bind or size/target change, not every frame. If needed, minimally pass explicit mode from LevelRulesUI. Dependencies: Steps 1–2.
+4. **Author both independent layouts.** Configure all image/mask/contrast/text/frame references, readable banner padding/height and compact Endless content in the prefab and live scene. Keep heading state, buttons, backdrop, event handlers, CanvasScaler and animations unchanged except necessary layout references. Save/edit files sequentially; do not save over pre-existing user changes or alter the loaded BannerBackgrounds scene. Dependencies: Step 3.
+5. **Consolidated verification and review stop.** Compile, run isolated banner tests and impacted safe regressions once, inspect representative visual previews, validate saved references/source moves/protected hashes. Update this existing plan with actual results and limitations, then stop for user review. Dependencies: Steps 2–4.
+- Execute this whole connected UI batch after approval, with one consolidated verification pass and review stop. No tiny field-by-field batches or parallel edits to the same file.
+
+# Verification & Testing
+- Exact artwork for all tower levels 1–30, canonical prefab target overriding old numeric field, exact score image for score/Endless, neutral out-of-range/missing-art fallback with readable target; no misleading tower substitutions.
+- Both variants reachable for each obstacle type across synthetic attempt keys; same attempt/type/position keeps choice on rebind/pause/recreated UI; stable hash across relaunch by design, no gameplay RNG calls or save-schema changes. New attempts may legitimately repeat artwork.
+- Text/targets for all four objective types, explicit and finite removal totals including queued pieces; mixed objectives, authored order, null/unsupported entries, one through four banners and dynamic cloned rows. No stale background, hidden old icon gaps or first-Image cloning bug.
+- Endless has one score-art explanatory banner and retains PLAY/RESUME; null-definition HUD remains hidden, empty campaign is not treated as Endless. Existing gameplay state/tutorial/start/resume callbacks unchanged.
+- Inspect actual rendered rounded corner clipping and frame/bevel, not merely Mask presence. Art must cover without distortion, overflow or black edge artifacts; important tower/block subject and text remain visible. Test mask nesting, parent fade and entrance overshoot.
+- Local isolated visual previews at 393×852, 320×568, 393×700 and 430×932 for tower, each obstacle variant, score, four-goal and Endless layouts. No goal/button overlap, text truncation, clipping or excess empty space; all labels remain readable and buttons retain existing geometry.
+- Compact HUD labels/icons/pulses unchanged; original icon/shape assets remain untouched. StartBackdrop continues shielding underlying input without blocking foreground controls; actual runtime touch/fade acceptance reported separately unless explicitly verified safely.
+- All 35 destination JPGs match source hashes, import settings sensible for iOS, no missing sprites/scripts, both saved UI assets correctly wired. Verify no accidental duplicate art load infrastructure or retained source duplicates after successful move.
+- Preserve loaded scene setup/user dirty work, all level content, gameplay/obstacle prefabs, account/purchase/save data, store/bundle contents, combo/win effects, recovery/lighting, Packages/ProjectSettings and live bundle ID.
+- No Monte Carlo runs, Test This Level/reset on real progress, Play Mode bootstrap retry, spending/purchases, cloud calls/deployment, account reset/deletion, build/export/install or automatic device testing. Native appearance/performance remains a manual follow-up, not claimed by Editor previews.
+
+## Objective image banner implementation result — completed local batch / review stop
+- Moved all **35** supplied JPGs from Recordings to `Assets/UI/ObjectiveBackgrounds/`, preserving filenames and verifying source/destination bytes before deleting each original. All images are 3072×1024 source (3:1); imported as full-rect Sprites at max 1024, compressed, no mipmaps/read-write, clamp wrap. No image generation or source-art modifications.
+- Updated start-only ObjectiveCardUI with explicit artwork references, exact tower1–tower30 mapping, score/Endless shared art, full objective wording, rounded image masks and a visible inset edge matching existing RoundedRect silhouette. Old start inline icons are hidden; original HUD icons/assets remain intact. Artwork fills with aspect-preserving cover crop; dark contrast overlay, white bold existing TMP text and responsive 20–22pt type keep goals readable.
+- Obstacle variant choice uses a stable explicit hash of existing persisted randomized LevelSession.AttemptId plus objective type/authored position. New attempts vary; pause/rebind/relaunch reproduce the same variant without gameplay RNG calls, new saves/preferences or analytics. Consecutive attempts can legitimately repeat artwork. No-session previews have a stable fallback key.
+- Endless uses a presentation-only score-art banner with explanation, not a gameplay objective. Empty non-null campaign definitions stay compact/hidden; null-definition HUD remains hidden. LevelRulesUI source/handlers did not need changes. Preserved start/tutorial entry policy, PLAY/RESUME/BACK, button geometry/style, backdrop, animations and CanvasScaler settings.
+- Updated both independent authored layouts in `Assets/Prefabs/UI/LevelRulesUI.prefab` and `Assets/Scenes/EndlessMode.unity`; dynamic fourth-row clones map named artwork correctly rather than the first Image. Missing/out-of-range tower art shows a neutral banner and correct target with a bounded warning, never misleading replacement art.
+- **Compile/tests:** final C# edits compiled. Final isolated StartPanelObjectiveUITests passed **174 checks** covering all 30 tower mappings, canonical prefab target, missing-art fallback, exact four goal phrases, removal source totals/target changes, 1–4 rows/cloning/rebind, stable variant hash/both choices, portrait bounds and crop aspect at 393×852/320×568/393×700/430×932, Endless versus empty campaign and unchanged HUD labels. First verification caught narrow four-row height overflow; widened text area and preserved 20pt minimum fixed it. Final test is completion evidence, not a cumulative check count. One expected synthetic tower100 warning; no compilation/console errors from completed implementation.
+- **Visual:** captured 12 local isolated previews covering four portrait sizes, four-goal/Endless and both obstacle-art variants. Inspected full-size four-goal image and contact sheet including narrow four-goal, Endless, alternate breakable/falling backgrounds. Art is visibly clipped to rounded/beveled corners, aspect preserved, readable text and buttons clear. PNGs retained only in system temporary folder as `CityBlocks-Banner-*.png`; temporary imported review images removed.
+- **Preservation:** final SHA-256 comparison found exactly **four** intended existing implementation files changed; **7,768** baseline files unchanged, none missing, including protected levels/gameplay/obstacle/store/recovery/lighting/settings/packages/player-data. This plan's completion note is additional documentation written after that comparison. All 35 destination files present, no Recordings JPG duplicates remain. Saved live scene has 3 template masks and 30 tower references, missing scripts=0, EventSystems=1, scene clean, Editor outside Play Mode.
+- **Environment:** actual editor had EndlessMode loaded at implementation baseline, not the earlier BannerBackgrounds snapshot; preserved actual scene setup. Script field additions dirtied the scene; a temporary save-as-copy comparison proved the only unsaved differences were the 22 new default banner serialized fields before saving authored changes. No user work discarded.
+- **Remaining manual checks:** native iPhone art sharpness/performance, actual PLAY/RESUME/BACK/touch shielding and fade transitions, and cross-app-relaunch banner consistency through real session flow. Hash/isolated layout checks are not a runtime/device pass. No Play Mode/services, real reset, simulation, purchase/spend, build/export/deployment/install or account action performed. Local batch complete; stop for user visual review.
+
 ## Design notes referenced by the steps
-- **Sign-in order (Steps 15–17):** cached session token → `SignInAnonymouslyAsync()` restores it silently (works for any linked account) · otherwise Game Center: `GKLocalPlayer.Authenticate()` → `FetchItems()` → `SignInWithAppleGameCenterAsync(signature, teamPlayerId, publicKeyUrl, salt, timestamp)` · otherwise the fallback panel: `SignInWithAppleAsync(idToken)` or `SignInAnonymouslyAsync()`. On a new device, signing in with the same Game Center/Apple ID returns the same `PlayerId`, so the cloud snapshot restores everything.
+- **Sign-in order (Steps 15–17):**cached session token → `SignInAnonymouslyAsync()` restores it silently (works for any linked account) · otherwise Game Center: `GKLocalPlayer.Authenticate()` → `FetchItems()` → `SignInWithAppleGameCenterAsync(signature, teamPlayerId, publicKeyUrl, salt, timestamp)` · otherwise the fallback panel: `SignInWithAppleAsync(idToken)` or `SignInAnonymouslyAsync()`. On a new device, signing in with the same Game Center/Apple ID returns the same `PlayerId`, so the cloud snapshot restores everything.
 - **Connectivity (Steps 24, 26, 29, 37) — option B, no heartbeat:** online = reachable + signed in + last cloud call succeeded. Checked on launch, resume, reachability change and right before store / power-up use; retried every 30 s while offline. Offline → power-ups, coins, continues and store lock instantly; levels stay playable and progress / coin awards upload when back online. Launch / resume also refreshes the wallet (`Bootstrap`) and asks Unity IAP for unfinished purchases.
 - **Analytics while offline (Steps 4–11):** gameplay events are still recorded offline; the UGS SDK caches them and uploads on reconnect, with `is_online=0` so offline play can be analysed separately.
 - **Server-confirmed spends (Steps 26, 43):** the button shows busy and input is locked during the call, with a 3 s timeout. Balances only change on the server, so a timeout never double-charges; idempotency keys (`useId`, `attemptId`+`continueIndex`) are stored in Protected `processed_ops` (ring buffer of the last 500).

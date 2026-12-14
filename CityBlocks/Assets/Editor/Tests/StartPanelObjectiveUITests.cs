@@ -48,12 +48,14 @@ namespace EditorTests
                     new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables, target = 4, useRemovalTarget = true }
                 };
                 Bind(objectiveCard, definition, uiProperties, false);
-                CheckRows(objectiveCard, new[] { "Reach Building Level", "Score 2500 Points", "Destroy 12", "Clear 4" }, ref checks);
+                CheckRows(objectiveCard, new[] { "Target Building Level|12", "Target Score|2500", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
                 var row1 = objectiveCard.transform.Find("Row1");
-                Check(row1.Find("Icon/BadgeLabel").GetComponent<TMPro.TMP_Text>().text == "12", ref checks, "Target identified inside badge");
-                Check(!objectiveCard.transform.Find("Row2/Icon").gameObject.activeSelf, ref checks, "Score sentence has no leading icon");
-                Check(objectiveCard.transform.Find("Row4/Icon/BadgeLabel") != null, ref checks, "Cloned fourth row has mapped badge");
-                Check(!objectiveCard.transform.Find("Row4/Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Removal clone hides badge");
+                Check(ArtName(row1) == "tower12", ref checks, "Exact tower artwork");
+                Check(ArtName(objectiveCard.transform.Find("Row2")) == "score", ref checks, "Score artwork");
+                Check(!objectiveCard.transform.Find("Row2/Icon").gameObject.activeSelf, ref checks, "Score uses big number rather than icon");
+                Check(row1.Find("Icon").gameObject.activeSelf && row1.Find("Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Building target uses level badge");
+                Check(objectiveCard.transform.Find("Row4/Target") != null, ref checks, "Cloned fourth row maps large target");
+                Check(!objectiveCard.transform.Find("Row4/Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Traffic clone hides building badge");
                 foreach (Vector2 size in new[] { new Vector2(393,852), new Vector2(320,568), new Vector2(393,700), new Vector2(430,932) })
                 {
                     viewport.sizeDelta = size;
@@ -68,9 +70,25 @@ namespace EditorTests
                         if (!row.gameObject.activeSelf) continue;
                         var label = row.Find("Text").GetComponent<TMPro.TMP_Text>();
                         label.ForceMeshUpdate();
-                        Check(label.preferredHeight <= label.rectTransform.rect.height + 1f, ref checks, "Sentence height fits " + size);
-                        var icon = row.Find("Icon").GetComponent<UnityEngine.UI.Image>();
-                        if (icon.gameObject.activeSelf) Check(icon.rectTransform.rect.width >= 48f, ref checks, "Large icon " + size);
+                        Check(label.preferredHeight <= label.rectTransform.rect.height + 1f, ref checks, "Caption height fits " + size);
+                        Check(label.fontSharedMaterial.IsKeywordEnabled("UNDERLAY_ON") && label.fontSharedMaterial.GetColor("_UnderlayColor").a > .5f,
+                            ref checks, "Caption has visible drop shadow " + size);
+                        var target = row.Find("Target").GetComponent<TMPro.TMP_Text>();
+                        if (target.gameObject.activeSelf)
+                        {
+                            target.ForceMeshUpdate();
+                            Check(target.fontSize > label.fontSize * 2f, ref checks, "Target substantially larger than caption " + size);
+                            Check(target.preferredHeight <= target.rectTransform.rect.height + 1f, ref checks, "Target fits " + size);
+                            Check(target.rectTransform.anchoredPosition.y <= label.rectTransform.anchoredPosition.y - label.rectTransform.rect.height - 3f,
+                                ref checks, "Caption above target without overlap " + size);
+                            Check(target.fontSharedMaterial.IsKeywordEnabled("UNDERLAY_ON"), ref checks, "Target shadow " + size);
+                        }
+                        Check(row.Find("BannerMask").GetComponent<UnityEngine.UI.Mask>() != null, ref checks, "Rounded mask " + size);
+                        var image = row.Find("BannerMask/Artwork").GetComponent<UnityEngine.UI.Image>();
+                        Check(!image.raycastTarget, ref checks, "Artwork does not block buttons " + size);
+                        float aspect = image.sprite.rect.width / image.sprite.rect.height;
+                        Check(Mathf.Abs(image.rectTransform.rect.width / image.rectTransform.rect.height - aspect) < .01f,
+                            ref checks, "Cover preserves image aspect " + size);
                     }
                 }
                 for (int count = 1; count <= 4; count++)
@@ -81,13 +99,23 @@ namespace EditorTests
                     Check(objectiveCard.transform.Cast<Transform>().Count(t => t.gameObject.activeSelf) == count, ref checks, "Exactly configured rows " + count);
                     definition.objectives = original;
                 }
-                foreach (int level in new[] { 8, 12, 100 })
+                for (int level = 1; level <= 30; level++)
                 {
                     definition.objectives[0].target = level;
                     Bind(objectiveCard, definition, uiProperties, false);
-                    var badge = row1.Find("Icon/BadgeLabel").GetComponent<TMPro.TMP_Text>();
-                    Check(badge.text == level.ToString() && badge.GetPreferredValues(badge.text).x <= 44.1f, ref checks, "Badge number fits " + level);
+                    Check(ArtName(row1) == "tower" + level, ref checks, "Exact tower artwork " + level);
                 }
+                definition.objectives[0].target = 100;
+                Bind(objectiveCard, definition, uiProperties, false);
+                Check(ArtName(row1) == "", ref checks, "Missing tower art is neutral, not another tower");
+                var variants = new HashSet<int>();
+                for (int i = 0; i < 32; i++)
+                {
+                    int choice = global::UI.ObjectiveCardUI.BannerVariantIndex("synthetic-attempt-" + i, LevelObjectiveType.RemoveAllBreakables, 2, 2);
+                    variants.Add(choice);
+                    Check(choice == global::UI.ObjectiveCardUI.BannerVariantIndex("synthetic-attempt-" + i, LevelObjectiveType.RemoveAllBreakables, 2, 2), ref checks, "Stable attempt art " + i);
+                }
+                Check(variants.Count == 2, ref checks, "Both obstacle variants reachable");
                 definition.objectives[0].target = 12;
                 viewport.sizeDelta = new Vector2(393,852);
                 Bind(objectiveCard, definition, uiProperties, false);
@@ -122,18 +150,23 @@ namespace EditorTests
                         new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables }
                     });
                 Bind(objectiveCard, definition, uiProperties, false);
-                CheckRows(objectiveCard, new[] { "Reach Building Level", "Destroy 3", "Clear 2" }, ref checks);
-                Check(row1.Find("Icon/BadgeLabel").GetComponent<TMPro.TMP_Text>().text == "100", ref checks, "Canonical prefab target overrides legacy number");
+                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|3", "Remove Traffic|2" }, ref checks);
+                Check(ArtName(row1) == "", ref checks, "Canonical prefab target overrides legacy artwork");
                 Check(objectiveCard.transform.Cast<Transform>().Count(t => t.gameObject.activeSelf) == 3, ref checks, "Null entry skipped without empty row");
                 definition.objectives[2].useRemovalTarget = true;
                 definition.objectives[2].target = 123;
                 objectiveCard.Refresh(0,0);
-                CheckRows(objectiveCard, new[] { "Reach Building Level", "Destroy 123", "Clear 2" }, ref checks);
-                Check(objectiveCard.transform.Find("Row2/Text").GetComponent<UnityEngine.UI.LayoutElement>().preferredWidth > 100f,
-                    ref checks, "Changed authoritative target updates sentence width");
+                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|123", "Remove Traffic|2" }, ref checks);
+                Check(objectiveCard.transform.Find("Row2/Text").GetComponent<TMPro.TMP_Text>().rectTransform.rect.width > 100f,
+                    ref checks, "Changed authoritative target keeps readable banner width");
                 definition.objectives.Clear();
                 Bind(objectiveCard, definition, uiProperties, false);
-                Check(!objectiveCard.gameObject.activeSelf && Mathf.Approximately(card.rect.height, 220f), ref checks, "Empty Endless card stays compact");
+                Check(!objectiveCard.gameObject.activeSelf && Mathf.Approximately(card.rect.height, 220f), ref checks, "Empty campaign remains compact and is not Endless");
+                Bind(objectiveCard, null, uiProperties, false);
+                Check(objectiveCard.gameObject.activeSelf && ArtName(row1) == "score", ref checks, "Endless shares score artwork");
+                Check(row1.Find("Text").GetComponent<TMPro.TMP_Text>().text.StartsWith("Endless Mode"), ref checks, "Endless explanation");
+                Bind(hud, null, uiProperties, true);
+                Check(!hud.gameObject.activeSelf, ref checks, "Endless HUD has no synthetic objective");
                 Check(!EditorApplication.isPlaying, ref checks, "Editor remains outside Play Mode");
                 Debug.Log("Start Panel Objective UI: " + checks + " checks passed. Preview: " + Path.Combine(Path.GetTempPath(), "CityBlocks-StartPanel-393x852.png"));
             }
@@ -159,9 +192,23 @@ namespace EditorTests
             var rows = new SerializedObject(card).FindProperty("rows");
             for (int i = 0; i < expected.Length; i++)
             {
-                var text = (TMPro.TMP_Text)rows.GetArrayElementAtIndex(i).FindPropertyRelative("label").objectReferenceValue;
-                Check(text.text == expected[i], ref checks, "Objective copy " + expected[i]);
+                var row = rows.GetArrayElementAtIndex(i);
+                var text = (TMPro.TMP_Text)row.FindPropertyRelative("label").objectReferenceValue;
+                string actual = text.text;
+                if (expected[i].Contains("|"))
+                {
+                    var target = (TMPro.TMP_Text)row.FindPropertyRelative("targetLabel").objectReferenceValue;
+                    var badge = (TMPro.TMP_Text)row.FindPropertyRelative("badgeLabel").objectReferenceValue;
+                    actual += "|" + (target != null && target.gameObject.activeSelf ? target.text : badge.text);
+                }
+                Check(actual == expected[i], ref checks, "Objective copy " + expected[i]);
             }
+        }
+
+        private static string ArtName(Transform row)
+        {
+            var image = row.Find("BannerMask/Artwork").GetComponent<UnityEngine.UI.Image>();
+            return image.sprite == null ? "" : image.sprite.name;
         }
 
         private static void Check(bool condition, ref int checks, string message)
@@ -170,7 +217,7 @@ namespace EditorTests
             checks++;
         }
 
-        private static void Capture(GameObject canvasObject, UnityEngine.SceneManagement.Scene scene, int width, int height)
+        public static void Capture(GameObject canvasObject, UnityEngine.SceneManagement.Scene scene, int width, int height)
         {
             var cameraObject = new GameObject("PreviewCamera", typeof(Camera));
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cameraObject, scene);

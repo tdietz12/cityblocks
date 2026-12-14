@@ -181,6 +181,11 @@ namespace UI
 
         public void TriggerCelebration(int mergeCount)
         {
+            TriggerCelebration(mergeCount, true);
+        }
+
+        public void TriggerCelebration(int mergeCount, bool showHeadline)
+        {
             if (mergeCount < 3) return;
             EnsureReferences();
 
@@ -191,6 +196,8 @@ namespace UI
 
             if (_headlineLabel != null)
             {
+                // Keep the text mesh for the existing burst origins, but hide it for wins.
+                _headlineLabel.alpha = showHeadline ? 1f : 0f;
                 _headlineLabel.textWrappingMode = TextWrappingModes.NoWrap;
                 _headlineLabel.overflowMode = TextOverflowModes.Overflow;
                 _headlineLabel.text = headline;

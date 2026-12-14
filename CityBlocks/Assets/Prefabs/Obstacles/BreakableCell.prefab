@@ -50,16 +50,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7ea39daaf93b417fa813b0782018d366, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _carPrefabs:
+  - {fileID: 4872103440787192738, guid: aaf177c90d1aa4c419e6dc0f0991f7ba, type: 3}
+  - {fileID: 6466220000855256464, guid: f3957b2e30b04e842b6fbecf24dc4325, type: 3}
+  - {fileID: 8707749345374576690, guid: 1b3eebfe5143e21488d5d56831db30ad, type: 3}
+  - {fileID: 806924850750926272, guid: 171e899d04a93744387a27013acb90c5, type: 3}
+  - {fileID: 2352034263722977136, guid: a9af2bdd3fa22db46bed2644d78310c2, type: 3}
+  - {fileID: 1358904327935004791, guid: 6f37d9778e4139546a9b3ada2e984d93, type: 3}
+  - {fileID: 155428890421551844, guid: 67d8cfa2386ac394b8f781b4787822c1, type: 3}
+  - {fileID: 7739119032108444416, guid: dcd6d16462b044d40924324f49d45027, type: 3}
+  - {fileID: 1213676193412958534, guid: 815197ad3234eb341ac7c18704a9eaa9, type: 3}
+  - {fileID: 1782622255202926708, guid: ec158a4cd5eb5fc42b363c02dcb03608, type: 3}
+  - {fileID: 6988363051575485495, guid: a84171dc8813b044aaebf35890537562, type: 3}
+  - {fileID: 6859892946554698630, guid: fba85406845b26b4bae2794be8aa6e46, type: 3}
+  - {fileID: 7926770104425533996, guid: cbb358bae85893543974e4b6fa17c199, type: 3}
+  - {fileID: 9187822247450876510, guid: e68d6a4ee7afc2f44bf2f54eb905b031, type: 3}
+  - {fileID: 6177286562114947812, guid: b5100dacaa16edd428eacc5332cd9dd8, type: 3}
+  - {fileID: 4504044526863785727, guid: e9d8d290e65ba9e44a8686eb772e6a6f, type: 3}
+  - {fileID: 6648130648845107364, guid: a68b3bdd2fe86114091e415d7d827322, type: 3}
+  - {fileID: 3791475520124612794, guid: 64238a7e71bebfa47a9f826fe55e27ea, type: 3}
+  _carScale: {x: 1, y: 1, z: 1}
   durabilityPips:
   - {fileID: 810000000000000000}
   - {fileID: 810000000000000004}
   - {fileID: 810000000000000008}
   - {fileID: 810000000000000012}
   _parkingLotTiles:
-  - {fileID: 7400934141333724243, guid: 04143a7d484906d47a78ad254bb227db, type: 3}
-  - {fileID: 8240008111687530818, guid: c2f1236844fc686429e1ba8f5d225888, type: 3}
-  - {fileID: 6112935355708020112, guid: 5dbbf8f12e9a7564bb6410eac2a03df3, type: 3}
-  _parkingLotTileScale: {x: 0.0625, y: 0.0625, z: 0.0625}
+  - {fileID: 8433214573787030551, guid: f16606355ebb0490393bbd6a8365865d, type: 3}
+  - {fileID: 790162876734160715, guid: 683e266544fad45c19a16f036eefe8f1, type: 3}
+  - {fileID: 3723932673436555493, guid: 4e75f2505b5e54a57b2f9e543836a068, type: 3}
+  _parkingLotTileScale: {x: 0.05, y: 0.05, z: 0.05}
   _parkingLotTilePosition: {x: 0, y: 0.01, z: 0}
   _defaultTileVisual: {fileID: 7876551025625102276}
   _movementSpeed: 8

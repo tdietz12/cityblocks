@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    public class BoardObstacle : MonoBehaviour
+    public partial class BoardObstacle : MonoBehaviour
     {
         [SerializeField] private GameObject[] durabilityPips;
 
@@ -21,7 +21,10 @@ namespace Gameplay
         {
             BoardPieceDefinition piece = GetComponent<BoardPieceDefinition>();
             if (piece != null && piece.Kind == BoardPieceKind.Breakable)
+            {
                 CreateParkingLotTile();
+                RefreshParkingCars(piece.Durability);
+            }
         }
 
         private void CreateParkingLotTile()
@@ -105,6 +108,7 @@ namespace Gameplay
 
         private void RefreshVisual()
         {
+            RefreshParkingCars(Type == BoardObstacleType.Breakable ? Durability : 0);
             if (durabilityPips == null) return;
             for (int index = 0; index < durabilityPips.Length; index++)
                 if (durabilityPips[index] != null)
