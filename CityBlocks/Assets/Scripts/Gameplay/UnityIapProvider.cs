@@ -423,6 +423,9 @@ private long storeRevision;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void CreateProvider()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (instance != null) return;
             var providerObject = new GameObject("Unity IAP Provider");
             DontDestroyOnLoad(providerObject);

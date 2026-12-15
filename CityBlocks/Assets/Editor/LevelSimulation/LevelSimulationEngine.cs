@@ -6,19 +6,19 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v1-parity-pending";
+        internal const string Version = "numeric-engine-v1";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
-        {
+{
             var s = new LevelSimulationState(d, seed);
             if (inventory != null)
             {
                 if (inventory.Length != 4) throw new ArgumentException("Four booster counts required.");
                 for (int i = 0; i < 4; i++) { if (inventory[i] < 0) throw new ArgumentException("Negative inventory."); s.Inventory[i] = inventory[i]; }
             }
-            for (int c = 0; c < d.Columns; c++) for (int r = 0; r < d.Rows; r++)
+            for (int r = 0; r < d.Rows; r++) for (int c = 0; c < d.Columns; c++)
             {
                 var p = d.StartingAt(c, r); if (p == null) continue;
-                s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
+s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
                 if (p.Kind == BoardPieceKind.Tower) s.HighestLevel = Math.Max(s.HighestLevel, p.Level);
             }
             FillQueue(s); Settle(s); // Initial settlement does not auto-complete objectives.
@@ -53,15 +53,15 @@ namespace CityBlocks.LevelSimulation
             return a.Column >= 0 && a.Column < s.Definition.Columns && a.Row >= 0 && a.Row < s.Definition.Rows &&
                 s.Board[a.Column, a.Row]?.Piece.Kind == BoardPieceKind.Tower;
         }
-        internal static bool Apply(LevelSimulationState s, SimulationAction a)
+        internal static bool Apply(LevelSimulationState s, SimulationAction a, bool recordTrace = true)
         {
             if (!IsLegal(s, a)) return false;
-            string before = s.ExactKey();
+            string before = recordTrace ? s.ExactKey() : null;
             bool accepted = ApplyCore(s, a);
-            if (accepted) s.Trace.Add(new SimulationTransition(a, before, s));
+            if (accepted && recordTrace) s.Trace.Add(new SimulationTransition(a, before, s));
             return accepted;
         }
-        private static bool ApplyCore(LevelSimulationState s, SimulationAction a)
+private static bool ApplyCore(LevelSimulationState s, SimulationAction a)
         {
             s.LastMerges.Clear(); s.LastAction = a.ToString();
 if (a.Kind == SimulationActionKind.Continue)

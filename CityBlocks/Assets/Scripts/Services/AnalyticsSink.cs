@@ -73,6 +73,9 @@ namespace CloudServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void HookCloudBootstrap()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             CloudBootstrap.StateChanged += state => { if (state == CloudState.Online) TryStartCollection(); };
             CloudBootstrap.Ready.ContinueWith(_ => TryStartCollection(), TaskScheduler.FromCurrentSynchronizationContext());
         }
@@ -101,6 +104,9 @@ namespace CloudServices
 
         private static void Submit(PendingEvent pendingEvent)
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (!AnalyticsEnabled) return;
             if (!collectionStarted) TryStartCollection();
             if (collectionStarted)

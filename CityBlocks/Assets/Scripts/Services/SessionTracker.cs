@@ -58,6 +58,9 @@ namespace CloudServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (instance != null) return;
             GameObject tracker = new GameObject(nameof(SessionTracker));
             DontDestroyOnLoad(tracker);

@@ -13,9 +13,9 @@ namespace CityBlocks.EditorTests
     {
         private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         public static int Assertions { get; private set; }
-        public const string RuntimeBlocker = "Full coroutine parity is not verified: CloudBootstrap creates itself BeforeSceneLoad and Awake calls EnsureSignedInAsync even in an empty Play Mode scene. A separately approved no-service test isolation approach is required before entering Play Mode.";
+        public const string RuntimeBlocker = "These direct Edit Mode checks alone do not verify coroutine timing; use the dedicated isolated synthetic runtime parity harness.";
         private static object Invoke(object target, string method, params object[] args)
-        {
+{
             var types = Array.ConvertAll(args, argument => argument.GetType());
             var found = target.GetType().GetMethod(method, Flags, null, types, null);
             if (found == null) throw new MissingMethodException(target.GetType().Name, method);
@@ -81,10 +81,10 @@ game.score = int.MaxValue - 5; game.AwardMergeScore(4, Vector3.zero);
                 board[0, 1].GetComponent<TowerController>().enabled = false; matches.Clear();
                 Invoke(survivor, "AddMatchingNeighbour", matches, 0, 1);
                 Check(matches.Count == 0, "disabled/absorbing neighbour ineligible");
-                return "PASS: " + Assertions + " safe Edit Mode controller checks. FULL RUNTIME PARITY BLOCKED: " + RuntimeBlocker;
+                return "PASS: " + Assertions + " safe Edit Mode controller checks. NOTE: " + RuntimeBlocker;
 }
             finally
-            {
+{
                 if (root != null) UnityEngine.Object.DestroyImmediate(root);
                 if (level != null) UnityEngine.Object.DestroyImmediate(level);
                 EditorSceneManager.ClosePreviewScene(scene);

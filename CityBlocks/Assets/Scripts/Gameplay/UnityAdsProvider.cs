@@ -31,6 +31,9 @@ namespace Gameplay
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void CreateProvider()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (instance != null) return;
             GameObject providerObject = new GameObject("Unity Ads Provider");
             DontDestroyOnLoad(providerObject);

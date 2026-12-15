@@ -39,17 +39,20 @@ namespace CityBlocks.LevelSimulation
     internal readonly struct SimulationVisibleCell
     {
         internal readonly SimulationPiece Piece;
-        internal readonly int Level, Durability;
-        internal SimulationVisibleCell(SimulationCell p) { Piece = p?.Piece; Level = p?.Level ?? 0; Durability = p?.Durability ?? 0; }
-    }
+        internal readonly int Level, Durability, CreationOrder;
+        internal SimulationVisibleCell(SimulationCell p) { Piece = p?.Piece; Level = p?.Level ?? 0; Durability = p?.Durability ?? 0; CreationOrder = p?.Identity ?? 0; }
+}
     internal sealed class LevelSimulationObservation
     {
         private readonly SimulationVisibleCell[,] _board;
         internal int Columns => _board.GetLength(0);
         internal int Rows => _board.GetLength(1);
         internal int MovesRemaining { get; }
+        internal int MoveLimit { get; }
+        internal int Placements { get; }
+        internal SimulationOutcome Outcome { get; }
         internal int Score { get; }
-        internal int HighestLevel { get; }
+internal int HighestLevel { get; }
         internal int LookAheadTurns { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationPiece> VisibleQueue { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationWeight> Weights { get; }
@@ -60,9 +63,14 @@ namespace CityBlocks.LevelSimulation
         internal LevelSimulationObservation(LevelSimulationState state)
         {
             _board = new SimulationVisibleCell[state.Definition.Columns, state.Definition.Rows];
-            for (int c = 0; c < Columns; c++) for (int r = 0; r < Rows; r++) _board[c, r] = new SimulationVisibleCell(state.Board[c, r]);
+            for (int c = 0; c < Columns; c++) for (int r = 0; r < Rows; r++)
+            {
+                if (state.Board[c, r]?.MergeRequested == true) throw new InvalidOperationException("Observe only settled simulation boards.");
+                _board[c, r] = new SimulationVisibleCell(state.Board[c, r]);
+            }
+            MoveLimit = state.Definition.MoveLimit; Placements = state.Placements; Outcome = state.Outcome;
             MovesRemaining = state.MovesRemaining; Score = state.Score; HighestLevel = state.HighestLevel; LookAheadTurns = state.LookAheadTurns;
-            var queue = new List<SimulationPiece>();
+var queue = new List<SimulationPiece>();
             for (int i = 0; i < Math.Min(state.Queue.Count, LookAheadTurns > 0 ? 3 : 2); i++) queue.Add(state.Queue[i].Piece);
             VisibleQueue = queue.AsReadOnly(); Weights = state.Definition.Weighted;
             Inventory = new List<int>(state.Inventory).AsReadOnly();

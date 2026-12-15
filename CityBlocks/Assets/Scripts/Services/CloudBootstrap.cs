@@ -48,6 +48,9 @@ namespace CloudServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (instance != null) return;
             GameObject bootstrap = new GameObject(nameof(CloudBootstrap));
             DontDestroyOnLoad(bootstrap);

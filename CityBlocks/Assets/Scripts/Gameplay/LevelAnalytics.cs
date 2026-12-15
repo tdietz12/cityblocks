@@ -15,6 +15,9 @@ namespace Gameplay
 
         public static void Record(string eventName, params object[] keyValuePairs)
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             Dictionary<string, object> parameters = new Dictionary<string, object>();
             for (int i = 0; i + 1 < keyValuePairs.Length; i += 2)
                 parameters[(string)keyValuePairs[i]] = keyValuePairs[i + 1];

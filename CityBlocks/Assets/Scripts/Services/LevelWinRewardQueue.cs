@@ -25,6 +25,9 @@ namespace CloudServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
         {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
             if (instance != null) return;
             var go = new GameObject("LevelWinRewardQueue");
             DontDestroyOnLoad(go);
