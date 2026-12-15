@@ -6,7 +6,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v1";
+        internal const string Version = "numeric-engine-v2-merge-first";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
 {
             var s = new LevelSimulationState(d, seed);
@@ -92,8 +92,8 @@ if (a.Kind == SimulationActionKind.Continue)
             if (top != null)
             {
                 s.Board[c, topRow] = incoming; incoming.Level++; incoming.MergeRequested = true;
-                Damage(s, new List<(int c, int r)> { (c, topRow) });
                 Award(s, c, topRow, incoming.Level, 1);
+                MergeChain(s, c, topRow, incoming, new List<List<(int c, int r)>> { new List<(int c, int r)> { (c, topRow) } });
             }
             else
             {
@@ -143,13 +143,29 @@ if (a.Kind == SimulationActionKind.Continue)
                     if (next == null || p.Identity < next.Identity) { next = p; nc = c; nr = r; }
                 }
                 if (next == null) return;
-                next.MergeRequested = false; Merge(s, nc, nr, next);
+                next.MergeRequested = false; MergeChain(s, nc, nr, next);
             }
             s.Outcome = SimulationOutcome.Error;
             throw new InvalidOperationException("Simulation settlement operation cap reached.");
         }
-        private static void Merge(LevelSimulationState s, int c, int r, SimulationCell p)
+        private static void MergeChain(LevelSimulationState s, int c, int r, SimulationCell p, List<List<(int c, int r)>> batches = null)
         {
+            if (batches == null) batches = new List<List<(int c, int r)>>();
+            while (true)
+            {
+                int before = batches.Count;
+                p.MergeRequested = false;
+                Merge(s, c, r, p, batches);
+                if (batches.Count == before) break;
+                for (int row = 0; row < s.Definition.Rows; row++)
+                    if (s.Board[c, row] == p) { r = row; break; }
+            }
+            foreach (var footprint in batches) Damage(s, footprint);
+            if (batches.Count > 0) p.MergeRequested = true;
+        }
+
+        private static void Merge(LevelSimulationState s, int c, int r, SimulationCell p, List<List<(int c, int r)>> batches)
+{
             var matches = new List<(int c, int r)>();
             foreach (var offset in new[] { (0, -1), (0, 1), (-1, 0), (1, 0) })
             {
@@ -163,7 +179,8 @@ if (a.Kind == SimulationActionKind.Continue)
             int target = r;
             foreach (var pos in matches) { s.Board[pos.c, pos.r] = null; if (pos.c == c && pos.r == r - 1) target = pos.r; }
             s.Board[c, r] = null; s.Board[c, target] = p; p.Level += matches.Count;
-            Damage(s, footprint); Award(s, c, target, p.Level, matches.Count); p.MergeRequested = true;
+            batches.Add(footprint);
+            Award(s, c, target, p.Level, matches.Count); p.MergeRequested = true;
         }
         private static void Damage(LevelSimulationState s, List<(int c, int r)> footprint)
         {

@@ -220,6 +220,7 @@ namespace Gameplay
                 Destroy(motion.gameObject);
             }
             _absorptions.Clear();
+            _pendingMergeDamage.Clear();
             _placementPending = false;
             _forcedTopMatch = null;
             drop = false;
@@ -302,10 +303,9 @@ namespace Gameplay
             DisplayTowerForCurrentLevel(level);
             grid.game.AwardMergeScore(level, transform.position);
             onTowerLevelUpEvent?.Invoke(level);
-            grid.DamageAdjacentBreakables(col, row);
-            grid.ResolveGravity(col);
+            _pendingMergeDamage.Add(new List<Vector2Int> { new Vector2Int(col, row) });
             PlayMergeFeedback();
-            drop = true;
+            yield return Merge();
         }
 
         private IEnumerator Drop()
@@ -326,7 +326,35 @@ namespace Gameplay
             merge = true;
         }
 
+        private readonly List<List<Vector2Int>> _pendingMergeDamage = new List<List<Vector2Int>>();
+
         private IEnumerator Merge()
+        {
+            while (true)
+            {
+                int batchesBefore = _pendingMergeDamage.Count;
+                int rowBefore = row;
+                yield return MergeBatch();
+                if (_pendingMergeDamage.Count == batchesBefore) break;
+                if (row == rowBefore && _horizontalChainDelay > 0f && _absorptionDuration > 0f)
+                    yield return new WaitForSeconds(_horizontalChainDelay);
+            }
+
+            if (_pendingMergeDamage.Count == 0) yield break;
+            HashSet<int> gravityColumns = new HashSet<int> { col };
+            foreach (List<Vector2Int> cells in _pendingMergeDamage)
+            {
+                foreach (Vector2Int cell in cells) gravityColumns.Add(cell.x);
+                foreach (int affectedColumn in grid.DamageAdjacentBreakables(cells, false, false))
+                    gravityColumns.Add(affectedColumn);
+            }
+            _pendingMergeDamage.Clear();
+            foreach (int affectedColumn in gravityColumns) grid.ResolveGravity(affectedColumn);
+            // A drop (including a zero-distance drop) schedules a fresh merge check after settling.
+            drop = true;
+        }
+
+        private IEnumerator MergeBatch()
         {
             merge = false;
             List<TowerController> matches = new List<TowerController>();
@@ -348,13 +376,11 @@ namespace Gameplay
             }
 
             TowerController lowerNeighbour = null;
-            HashSet<int> gravityColumns = new HashSet<int> { col };
             List<Vector2Int> levelUpCells = new List<Vector2Int> { new Vector2Int(col, row) };
             foreach (TowerController neighbour in matches)
             {
                 if (neighbour.col == col && neighbour.row == row - 1) lowerNeighbour = neighbour;
                 levelUpCells.Add(new Vector2Int(neighbour.col, neighbour.row));
-                gravityColumns.Add(neighbour.col);
             }
 
             Vector3 mergeDestination = lowerNeighbour != null ? grid.WorldPosition(col, lowerNeighbour.row) : transform.position;
@@ -372,14 +398,10 @@ namespace Gameplay
             }
             level += matches.Count;
             DisplayTowerForCurrentLevel(level);
-            foreach (int affectedColumn in grid.DamageAdjacentBreakables(levelUpCells, false))
-                gravityColumns.Add(affectedColumn);
+            _pendingMergeDamage.Add(levelUpCells);
             grid.game.AwardMergeScore(level, transform.position);
             onTowerLevelUpEvent?.Invoke(level);
             PlayMergeFeedback();
-            foreach (int affectedColumn in gravityColumns) grid.ResolveGravity(affectedColumn);
-            if (grid.FindLandingRow(col, row) != row) drop = true;
-            else merge = true;
         }
 
         private IEnumerator Absorb(List<TowerController> matches, bool slideSelfDownToTarget = false, Vector3 selfSlideDestination = default, TowerController shrinkTargetDuringSelfSlide = null)

@@ -56,6 +56,35 @@ namespace CityBlocks.EditorTests
             MoreRules();
             return "PASS: " + Assertions + " synthetic numeric assertions; no published levels or services used.";
         }
+        public static string RunMergeOrder()
+        {
+            Assertions = 0;
+            var board = new SimulationPiece[3, 3];
+            board[0, 0] = Fixed; board[0, 1] = Tower(1);
+            board[1, 0] = Breakable(1);
+            board[2, 0] = Fixed; board[2, 1] = Tower(2);
+            var s = Place(Make(board));
+            Check(s.LastMerges.Count == 2 && s.LastMerges[0].ResultLevel == 2 && s.LastMerges[1].ResultLevel == 3, "both chain merges precede support breaking");
+            Check(s.LastMerges[0].Row == 1 && s.LastMerges[1].Row == 1, "chain stays at merge row until gravity");
+            Check(s.Board[1, 0].Level == 3 && s.Board[2, 1] == null && s.BreakablesRemoved == 1 && s.Score == 80, "chain then break then drop final state");
+            board[1, 0] = Breakable(2);
+            s = Place(Make(board));
+            Check(s.BreakablesRemoved == 1 && s.Board[1, 0].Level == 3, "damage remains once per batch, not once per chain");
+
+            board = new SimulationPiece[3, 3];
+            board[0, 0] = Fixed; board[0, 1] = Fixed; board[0, 2] = Tower(2);
+            board[1, 1] = Breakable(1); board[1, 2] = Tower(1);
+            s = Place(Make(board));
+            Check(s.LastMerges.Count == 2 && s.LastMerges[0].Row == 2 && s.LastMerges[1].Row == 2, "full-column chain precedes support breaking");
+            Check(s.Board[1, 0].Level == 3 && s.BreakablesRemoved == 1 && s.Score == 80, "full-column chain final state");
+
+            board = new SimulationPiece[3, 3];
+            board[0, 0] = Tower(2); board[0, 1] = Tower(1); board[1, 0] = Breakable(1);
+            s = Place(Make(board));
+            Check(s.LastMerges.Count == 2 && s.Board[1, 0].Level == 3 && s.LastMerges[0].Row == 1 && s.LastMerges[1].Row == 0, "gravity-created matches still resolve after initial batch");
+            return "PASS: " + Assertions + " merge-order assertions on synthetic boards only.";
+        }
+
         private static void MoreRules()
         {
             var board = new SimulationPiece[3, 3]; board[0, 0] = Breakable(2); board[0, 1] = Tower(1); board[1, 0] = Tower(1);

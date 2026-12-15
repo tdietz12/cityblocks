@@ -214,8 +214,8 @@ namespace Gameplay
         /// A level-up may merge several blocks. Check the cells occupied by all of them,
         /// but damage any single neighboring obstacle only once for this level-up.
         /// </summary>
-        public List<int> DamageAdjacentBreakables(IList<Vector2Int> levelUpCells, bool dropTowers = true)
-        {
+        public List<int> DamageAdjacentBreakables(IList<Vector2Int> levelUpCells, bool dropTowers = true, bool resolveGravity = true)
+{
             HashSet<int> affectedColumns = new HashSet<int>();
             HashSet<Vector2Int> checkedObstacles = new HashSet<Vector2Int>();
             if (levelUpCells != null)
@@ -228,8 +228,9 @@ namespace Gameplay
                     DamageBreakable(cell.x, cell.y + 1, checkedObstacles, affectedColumns);
                 }
             }
-            foreach (int affectedColumn in affectedColumns)
-                ResolveGravity(affectedColumn, dropTowers);
+            if (resolveGravity)
+                foreach (int affectedColumn in affectedColumns)
+                    ResolveGravity(affectedColumn, dropTowers);
             return new List<int>(affectedColumns);
         }
 
