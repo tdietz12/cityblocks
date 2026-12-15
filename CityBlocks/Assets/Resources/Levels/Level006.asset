@@ -36,7 +36,7 @@ MonoBehaviour:
   - cells:
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
   - cells:
@@ -52,9 +52,6 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
   _orderedQueue:
-  - prefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
-      type: 3}
-    tutorialSteps: []
   - prefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
       type: 3}
     tutorialSteps: []
@@ -88,11 +85,11 @@ MonoBehaviour:
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 30
+  moveLimit: 20
   objectives:
   - type: 0
     target: 5
-    towerPrefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+    towerPrefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
       type: 3}
     useRemovalTarget: 0
   - type: 2
