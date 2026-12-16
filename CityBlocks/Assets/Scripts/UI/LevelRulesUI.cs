@@ -23,6 +23,9 @@ namespace UI
         [SerializeField] private TMP_Text movesLabel;
         [SerializeField] private ScoreFeedbackController _scoreFeedback;
         private int _deferredResult;
+        private float _resultDelayRemaining;
+        private bool _presentingDeferredResult;
+        private const float ResultPresentationDelay = 0.25f;
 
         [Header("Level Objectives")]
         [SerializeField] private ObjectiveCardUI scoreObjectivesCard;
@@ -45,6 +48,7 @@ namespace UI
 
         [Header("Start / Pause Menu")]
         [SerializeField] private GameObject startPanel;
+        [SerializeField] private TMP_Text startLevelLabel;
         [SerializeField] private Button playButton;
         [SerializeField] private TMP_Text playButtonLabel;
         [SerializeField] private Button startBackButton;
@@ -167,13 +171,37 @@ namespace UI
             // Continuously update button interactability and remaining booster count labels
             RefreshPowerUps();
             RefreshContinueControls();
-            if (_deferredResult != 0&& game != null && !game.HasPendingScoreFeedback)
+            AdvanceResultPresentation(Time.unscaledDeltaTime);
+        }
+
+        public void AdvanceResultPresentation(float delta)
+        {
+            if (_deferredResult == 0) return;
+            if (game != null)
             {
-                int result = _deferredResult;
-                _deferredResult = 0;
-                if (result == 1 && game.state == GameController.GameState.win) ShowWin();
-                else if (result == 2 && game.state == GameController.GameState.lose) ShowLoss();
+                bool valid = _deferredResult == 1 ? game.state == GameController.GameState.win :
+                    game.state == GameController.GameState.lose;
+                if (!valid) { _deferredResult = 0; return; }
+                if (game.HasPendingScoreFeedback) return;
             }
+            _resultDelayRemaining -= Mathf.Max(0f, delta);
+            if (_resultDelayRemaining > 0f) return;
+            int result = _deferredResult;
+            _deferredResult = 0;
+            _presentingDeferredResult = true;
+            try
+            {
+                if (result == 1) ShowWin();
+                else ShowLoss();
+            }
+            finally { _presentingDeferredResult = false; }
+        }
+
+        private void QueueResultPresentation(int result)
+        {
+            if (_deferredResult != result) _resultDelayRemaining = ResultPresentationDelay;
+            _deferredResult = result;
+            Refresh();
         }
 
         public void AdvanceCounterPulses(float delta)
@@ -478,6 +506,16 @@ namespace UI
             EnsureGameControllerReference();
             if (game == null) return;
 
+            if (startLevelLabel != null)
+            {
+                LevelDefinition definition = session != null ? session.Definition : null;
+                string text = "LEVEL " + (definition != null ? definition.levelNumber : Mathf.Max(1, game.level));
+                if (definition != null && definition.difficulty == LevelDifficulty.Hard)
+                    text += "\nHard";
+                else if (definition != null && definition.difficulty == LevelDifficulty.VeryHard)
+                    text += "\nVery Hard";
+                startLevelLabel.text = text;
+            }
             if (scoreText != null) scoreText.text = game.DisplayedScore.ToString();
             if (recordScoreText != null) recordScoreText.text = game.DisplayedRecordScore.ToString();
             if (scoreObjectivesCard != null) scoreObjectivesCard.Refresh(game.level, game.DisplayedScore);
@@ -576,10 +614,9 @@ namespace UI
         /// </summary>
         public void ShowWin()
         {
-            if (game != null && game.HasPendingScoreFeedback)
+            if (!_presentingDeferredResult)
             {
-                SetPanelActive(playPanel, false);
-                _deferredResult = 1;
+                QueueResultPresentation(1);
                 return;
             }
             SetPanelActive(winPanel, true);
@@ -599,10 +636,9 @@ namespace UI
         /// </summary>
         public void ShowLoss()
         {
-            if (game != null && game.HasPendingScoreFeedback)
+            if (!_presentingDeferredResult)
             {
-                SetPanelActive(playPanel, false);
-                _deferredResult = 2;
+                QueueResultPresentation(2);
                 return;
             }
             SetPanelActive(playPanel, false);

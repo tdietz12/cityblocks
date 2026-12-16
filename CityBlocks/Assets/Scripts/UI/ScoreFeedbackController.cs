@@ -174,6 +174,14 @@ namespace UI
             }
         }
 
+        public float PlayObjectiveCompletionBurst(RectTransform target)
+        {
+            if (target == null || _popupLayer == null || _comboCelebration == null) return 0f;
+            Vector3 local = _popupLayer.InverseTransformPoint(target.TransformPoint(target.rect.center));
+            SpawnIncrementBurst(new Vector2(local.x, local.y));
+            return _incrementBurstDuration * (1.3f / 4f);
+        }
+
         private void SpawnIncrementBurst(Vector2 origin, bool multiplier = false)
         {
             if (_comboCelebration == null || _popupLayer == null) return;

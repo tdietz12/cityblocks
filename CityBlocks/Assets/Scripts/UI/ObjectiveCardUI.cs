@@ -40,12 +40,15 @@ namespace UI
         [SerializeField] private Sprite _startFallingIcon;
         [SerializeField] private Sprite _buildingBadgeSprite;
         [SerializeField] private RectTransform _startPanelCard;
+        [SerializeField, Min(0f)] private float _startModalEdgePadding = 16f;
+        private RectTransform _startHeader;
         [SerializeField] private List<RectTransform> _startButtons = new List<RectTransform>();
         [SerializeField] private float _sentenceFontSize = 22f;
         [SerializeField] private float _sentenceIconSize = 56f;
         [SerializeField] private float _sentenceSpacing = 12f;
         [SerializeField] private float _sentenceRowHeight = 76f;
         [SerializeField] private float _startCardPadding = 116f;
+        [SerializeField] private float _startObjectivesOffsetY = 36f;
         [SerializeField] private float _emptyCardHeight = 220f;
         [SerializeField] private float _startCardMaximumWidth = 330f;
         [SerializeField] private float _screenMargin = 8f;
@@ -67,6 +70,15 @@ namespace UI
         [SerializeField, Min(0.05f)] private float _rowPulseDuration = 0.16f;
         [SerializeField, Range(1.05f, 1.6f)] private float _rowPulseScale = 1.25f;
 
+        private sealed class CompletionBurst
+        {
+            internal GameObject objectiveRoot;
+            internal float duration;
+            internal float age = -1f;
+        }
+
+        private readonly HashSet<int> _completedObjectives = new HashSet<int>();
+        private readonly List<CompletionBurst> _completionBursts = new List<CompletionBurst>();
         private readonly List<LevelObjective> objectives = new List<LevelObjective>();
         private readonly List<int> _lastValues = new List<int>();
         private readonly List<float> _rowPulseAges = new List<float>();
@@ -90,6 +102,8 @@ namespace UI
             _authoredPositions.Clear();
             _lastValues.Clear();
             _rowPulseAges.Clear();
+            _completedObjectives.Clear();
+            ClearCompletionBursts();
             _hasBaseline = false;
             showProgress = displayProgress;
             if (definition != null && definition.objectives != null)
@@ -232,10 +246,14 @@ namespace UI
                         sentenceChanged = true;
                     }
                 }
+                else if (showProgress && objective.type == LevelObjectiveType.RemoveAllBreakables)
+                {
+                    rows[i].label.text = Mathf.Max(0, target - current).ToString();
+                }
                 else if (removal)
                 {
                     string name = objective.type == LevelObjectiveType.RemoveAllBreakables ? "Breakables" : "Falling";
-                    rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
+rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
                         objective.useRemovalTarget ? "Remove " + target + " " + name.ToLowerInvariant() : "Remove all " + name.ToLowerInvariant();
                 }
                 else rows[i].label.text = showProgress ? current + " / " + target : target.ToString();
@@ -247,6 +265,15 @@ namespace UI
                 {
                     _rowPulseAges[i] = 0f;
                     EvaluateRowPulse(i);
+                }
+                if (showProgress)
+                {
+                    bool completed = removal && _session != null ? _session.IsObjectiveMet(objective) : current >= target;
+                    if (completed && _completedObjectives.Add(i))
+                    {
+                        if (_hasBaseline) TriggerCompletionBurst(i);
+                        else if (rows[i].root != null) rows[i].root.SetActive(false);
+                    }
                 }
                 _lastValues[i] = current;
             }
@@ -395,10 +422,10 @@ namespace UI
                         textLayout.preferredWidth = Mathf.Min(textWidth, row.label.GetPreferredValues(row.label.text).x);
                         textLayout.preferredHeight = Mathf.Max(_sentenceIconSize, preferred.y);
                     }
-                    float heightForRow = Mathf.Max(_sentenceRowHeight, preferred.y + _sentenceSpacing);
+                    float heightForRow = Mathf.Max(_sentenceRowHeight, preferred.y + StartSectionSpacing);
                     ((RectTransform)row.root.transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, heightForRow);
                     height += heightForRow;
-                    if (i > 0) height += _sentenceSpacing;
+                    if (i > 0) height += StartSectionSpacing;
                     if (row.badgeLabel != null && row.badgeLabel.gameObject.activeSelf)
                     {
                         row.badgeLabel.fontSize = _sentenceFontSize + 4f;
@@ -406,16 +433,69 @@ namespace UI
                         row.badgeLabel.fontSize *= Mathf.Min(1f, (_sentenceIconSize - 12f) / Mathf.Max(1f, badgeSize.x));
                     }
                 }
-                float cardHeight = objectives.Count == 0 ? _emptyCardHeight : Mathf.Max(_emptyCardHeight, height + _startCardPadding);
-                _startPanelCard.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, cardHeight);
-                cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
-                cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
-                cardRect.anchoredPosition = new Vector2(0f, 36f);
-                foreach (RectTransform button in _startButtons)
-                    if (button != null) button.anchoredPosition = new Vector2(button.anchoredPosition.x, -cardHeight * 0.5f + 44f);
-                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(cardRect);
+                LayoutStartSections(height, width);
             }
             finally { _layingOutSentences = false; }
+        }
+
+        private float StartSectionSpacing => Mathf.Max(_sentenceSpacing, _startModalEdgePadding);
+
+        private float StartSectionChromeHeight
+        {
+            get
+            {
+                if (_startHeader == null && _startPanelCard != null)
+                    _startHeader = _startPanelCard.Find("StartLevelTile") as RectTransform;
+                float footerHeight = 0f;
+                foreach (RectTransform button in _startButtons)
+                    if (button != null) footerHeight = Mathf.Max(footerHeight, button.rect.height);
+                return (_startHeader != null ? _startHeader.rect.height : 0f) + footerHeight +
+                    _startModalEdgePadding * 2f + StartSectionSpacing * 2f;
+            }
+        }
+
+        private void LayoutStartSections(float contentHeight, float width)
+        {
+            float chromeHeight = StartSectionChromeHeight;
+            float cardHeight = Mathf.Max(_emptyCardHeight, contentHeight + chromeHeight);
+            _startPanelCard.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, cardHeight);
+            float gap = StartSectionSpacing + (cardHeight - contentHeight - chromeHeight) * 0.5f;
+            float top = _startPanelCard.rect.yMax - _startModalEdgePadding;
+            float headerHeight = _startHeader != null ? _startHeader.rect.height : 0f;
+            if (_startHeader != null)
+            {
+                _startHeader.anchorMin = _startHeader.anchorMax = new Vector2(0.5f, 1f);
+                _startHeader.pivot = new Vector2(0.5f, 1f);
+                _startHeader.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+                _startHeader.anchoredPosition = new Vector2(0f, -_startModalEdgePadding);
+            }
+            cardRect.anchorMin = cardRect.anchorMax = cardRect.pivot = new Vector2(0.5f, 0.5f);
+            cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, contentHeight);
+            cardRect.anchoredPosition = new Vector2(0f, top - headerHeight - gap - contentHeight * 0.5f);
+            foreach (RectTransform button in _startButtons)
+            {
+                if (button == null) continue;
+                // The buttons are siblings of the card. Its pop-in scale must not
+                // compress their final positions when the layout is calculated.
+                Vector3 cardPosition = new Vector3(0f,
+                    _startPanelCard.rect.yMin + _startModalEdgePadding + button.rect.height * button.pivot.y, 0f);
+                Vector3 position = _startPanelCard.parent.TransformPoint(
+                    _startPanelCard.localPosition + _startPanelCard.localRotation * cardPosition);
+                Vector3 local = button.parent.InverseTransformPoint(position);
+                Vector3 buttonPosition = button.localPosition;
+                buttonPosition.y = local.y;
+                button.localPosition = buttonPosition;
+            }
+            var layout = cardRect.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+            if (layout != null)
+            {
+                layout.spacing = StartSectionSpacing;
+                layout.padding.top = layout.padding.bottom = 0;
+                layout.childControlHeight = false;
+                layout.childForceExpandHeight = false;
+            }
+            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(cardRect);
         }
 
         private void LayoutBanners()
@@ -426,24 +506,26 @@ namespace UI
                     Mathf.Min(_startCardMaximumWidth, (viewport.rect.width - _screenMargin * 2f) / 1.04f));
             float width = Mathf.Max(1f, _startPanelCard.rect.width - 36f);
             int count = _endlessBanner ? 1 : objectives.Count;
-            float available = viewport == null ? float.PositiveInfinity : (viewport.rect.height - 24f) / 1.04f - _startCardPadding;
+            float available = viewport == null ? float.PositiveInfinity : (viewport.rect.height - 24f) / 1.04f - StartSectionChromeHeight;
             float nominalHeight = _endlessBanner ? _endlessBannerHeight : _bannerHeight;
-            if (count > 0) nominalHeight = Mathf.Min(nominalHeight, (available - (count - 1) * _sentenceSpacing) / count);
+            if (count > 0) nominalHeight = Mathf.Min(nominalHeight, (available - (count - 1) * StartSectionSpacing) / count);
+            float presentationScale = Mathf.Clamp01((nominalHeight - _bannerTextPadding * 2f - 4f) /
+                ((_endlessBanner ? _endlessBannerHeight : _bannerHeight) - _bannerTextPadding * 2f - 4f));
             float totalHeight = 0f;
             for (int i = 0; i < count && i < rows.Count; i++)
             {
                 ObjectiveRow row = rows[i];
                 if (row.root == null || row.label == null) continue;
                 float textWidth = Mathf.Max(1f, width - _bannerTextPadding * 2f);
-                row.label.fontSize = _bannerCaptionFontSize;
+                row.label.fontSize = _bannerCaptionFontSize * presentationScale;
                 row.label.enableAutoSizing = false;
                 row.label.textWrappingMode = TMPro.TextWrappingModes.Normal;
                 row.label.alignment = TMPro.TextAlignmentOptions.TopLeft;
                 float captionHeight = row.label.GetPreferredValues(row.label.text, textWidth, float.PositiveInfinity).y;
-                float targetHeight = _bannerBadgeSize;
+                float targetHeight = _bannerBadgeSize * presentationScale;
                 if (row.targetLabel != null && row.targetLabel.gameObject.activeSelf)
                 {
-                    row.targetLabel.fontSize = _endlessBanner ? 24f : _bannerTargetFontSize;
+                    row.targetLabel.fontSize = (_endlessBanner ? 24f : _bannerTargetFontSize) * presentationScale;
                     row.targetLabel.enableAutoSizing = false;
                     row.targetLabel.textWrappingMode = TMPro.TextWrappingModes.Normal;
                     targetHeight = Mathf.Max(targetHeight, row.targetLabel.GetPreferredValues(row.targetLabel.text, textWidth, float.PositiveInfinity).y);
@@ -492,16 +574,9 @@ namespace UI
                     imageRect.anchoredPosition = Vector2.zero;
                     imageRect.sizeDelta = imageSize * scale;
                 }
-                totalHeight += height + (i > 0 ? _sentenceSpacing : 0f);
+                totalHeight += height + (i > 0 ? StartSectionSpacing : 0f);
             }
-            float cardHeight = Mathf.Max(_emptyCardHeight, totalHeight + _startCardPadding);
-            _startPanelCard.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, cardHeight);
-            cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
-            cardRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, totalHeight);
-            cardRect.anchoredPosition = new Vector2(0f, 36f);
-            foreach (RectTransform button in _startButtons)
-                if (button != null) button.anchoredPosition = new Vector2(button.anchoredPosition.x, -cardHeight * .5f + 44f);
-            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(cardRect);
+            LayoutStartSections(totalHeight, width);
         }
 
         private int ObjectiveDisplayTarget(LevelObjective objective)
@@ -513,6 +588,42 @@ namespace UI
             return _definition == null ? 0 : _definition.RequiredRemovalCount(objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable);
         }
 
+        private void TriggerCompletionBurst(int index)
+        {
+            if (rows[index].root == null) return;
+            while (_completionBursts.Count <= index) _completionBursts.Add(new CompletionBurst());
+            CompletionBurst burst = _completionBursts[index];
+            burst.objectiveRoot = rows[index].root;
+            LevelRulesUI owner = GetComponentInParent<LevelRulesUI>();
+            ScoreFeedbackController feedback = owner != null ? owner.GetComponentInChildren<ScoreFeedbackController>(true) : null;
+            burst.duration = feedback != null ? feedback.PlayObjectiveCompletionBurst((RectTransform)burst.objectiveRoot.transform) : 0f;
+            burst.age = 0f;
+        }
+
+        private void AdvanceCompletionBursts(float delta)
+        {
+            foreach (CompletionBurst burst in _completionBursts)
+            {
+                if (burst.age < 0f) continue;
+                burst.age += delta;
+                if (burst.age >= burst.duration)
+                {
+                    burst.age = -1f;
+                    if (burst.objectiveRoot != null) burst.objectiveRoot.SetActive(false);
+                }
+            }
+        }
+
+        private void ClearCompletionBursts()
+        {
+            foreach (CompletionBurst burst in _completionBursts) burst.age = -1f;
+        }
+
+        private void OnDisable()
+        {
+            ClearCompletionBursts();
+        }
+
         private void Update()
         {
             Advance(Time.unscaledDeltaTime);
@@ -521,6 +632,7 @@ namespace UI
         public void Advance(float delta)
         {
             delta = Mathf.Max(0f, delta);
+            AdvanceCompletionBursts(delta);
             for (int i = 0; i < _rowPulseAges.Count && i < rows.Count; i++)
             {
                 if (_rowPulseAges[i] < 0f) continue;

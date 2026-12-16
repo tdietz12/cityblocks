@@ -477,3 +477,316 @@ Marker position defines car origin/height; marker rotation defines parking direc
 - Compare heuristic/search and budget ablations to separate planning from luck. Future novice/competent/expert personas with calibrated mistakes can estimate player difficulty better than one strong bot, subject to follow-up approval.
 - Inspect bottleneck objectives, heatmaps, difficult seeds and action disagreement. Difficulty includes planning complexity/resource burden, not only mean moves or win rate.
 - Calibrate against human data later: strong-bot performance does not measure comprehension, frustration, SDT competence or the enjoyable feedback/dynamics described by MDA.
+
+---
+
+# Levels 10–20 — Current Requested Redesign
+This extension supersedes earlier prohibitions on rebalancing published content **only for Level010–Level020**. Previous implementation sections remain historical context, not instructions to repeat migration, simulator development, or parking-lot work.
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Redesign eleven campaign puzzles using the existing match-and-merge rules and the visual/puzzle grammar of levels 6–9. Normal levels favor reliable progress and clear recovery space; level 18 provides the first deliberate challenge spike.
+- Players: Single player; existing editor-only bot for numeric verification.
+- Inspiration / Reference Games: Current City Blocks levels 6–9 are the primary references; no new external mechanics.
+- Tone / Art Direction: Preserve existing tower, parking-lot, and fixed-obstacle art. Vary board silhouettes rather than adding visuals.
+- Target Platform: iOS, Unity 6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait 1080x1920 presentation unchanged.
+- Render Pipeline: URP-HighFidelity unchanged.
+
+## User-confirmed acceptance and authorization
+- Modify level definition files for levels **10, 11, 12, 13, 14, 15, 16, 17, 18, 19, and 20**; levels 6–9 are read-only design references.
+- Obstacles may only be **one-hit BreakableCell** and **FixedUnbreakableCell**. Numbered towers and empty cells remain allowed. No two-/three-/four-hit breakables, falling unbreakables, holes, or new special piece types.
+- Level 18 is the first Hard level. All other redesigned levels are Normal. Inspection confirms levels 1–9 already are Normal; preserve those files. Levels 21+ are outside scope.
+- User selected **move budget only**: each authored moveLimit is 20–30 inclusive; winning sooner is valid and there is no minimum winning-move requirement.
+- User explicitly authorized separate seeded simulations of each of the eleven named levels. No simulations of levels 6–9 or other published levels; no automatic catalog/range runner.
+- Measure original-budget completion with **BotPolicyMode.None**, inventory `[0,0,0,0]`, and **MaxContinues=0**. No powers, paid/free continues, ads, cloud calls, player saves, or real resource usage.
+- Normal acceptance: measured completion strictly **>90% per level**. Hard acceptance: **65–75%**, targeting 70%. These are existing-bot measurements, not calibrated human-player guarantees.
+- Exact starting layouts, objective thresholds, queue weights and prefixes below are initial design candidates, not claimed verified solutions. Tune only the eleven definition files in response to recorded results.
+
+# Game Mechanics
+## Core Gameplay Loop
+Drop a numbered tower, create adjacent merges, clear one-hit parking lots, open useful space, and finish all configured objectives before the move budget or board-full failure. Preserve orthogonal adjacency, fixed-obstacle behavior, queue visibility, score/combo rules and objective settlement timing.
+
+### Reference cues verified in current assets
+- **Level006:** 5x6; full bottom breakable row plus a central two-cell breakable spine; symmetric 3/4 support towers; two scripted opening drops; weighted matching sources; tower-8 plus clear-all objectives; 20 moves.
+- **Level007:** 4x6; six breakables form a staircase with 4/3/2/1 towers at its edge; scripted opening; tower-8 objective; 40 moves. Borrow the staircase, not its out-of-range budget.
+- **Level008:** 3x5; fixed-unbreakable step wall, three one-hit breakables, 9/7/5 supports, matching opening and strongly biased weights; score-2000 objective; 20 moves. Its existing tutorial stays untouched.
+- **Level009:** 5x7; three bottom breakable layers, 9/10/11/10/9 support row, three empty entry rows, clear-all plus score-2000 objectives; 30 moves.
+
+### Design approach and tradeoffs
+1. **Recommended/selected through verification choice: short authored opening + weighted tower tail.** Establish an understandable first merge, then provide genuinely varied runs. Match the reference levels' approach; maintains agency and lets queue variation expose weak layouts. Requires seeded iterative tuning.
+2. **Alternative: mostly scripted puzzle queue.** Easier to demonstrate a solution, but repeats may make a percentage misleading and provide less replay variety. Do not convert this task into a deterministic puzzle campaign just to force a win rate.
+
+Using MDA, the existing merge/obstacle mechanics should produce readable lane-opening and cascade dynamics. Using SDT competence, Normal boards give several useful choices and spare capacity; level 18 increases planning burden with constrained channels rather than new rules or multi-hit obstacles. Levels 19–20 relax immediately after the spike.
+
+### Initial design matrix
+Notation: `B` = existing one-hit BreakableCell; `X` = existing FixedUnbreakableCell; integer = existing numbered tower prefab; `.` = null. Rows listed start at logical **r0**, the bottom/far edge shown at the top of the Inspector. Unlisted higher rows are entirely empty. Columns are left-to-right. Fixed pieces occur only on starting boards; all ordered/weighted queue entries below are towers.
+
+`Clear` means RemoveAllBreakables with useRemovalTarget=false (complete finite starting population); `Tower N` means ReachTowerLevel with actual numbered prefab N; `Score N` means ReachScore target N. Multiple goals are AND. For unused objective fields, use existing schema-compatible defaults, not stale unrelated tower references.
+
+| Level | Size | Budget | Initial rows r0 upward | Opening queue | Initial objectives | Motif |
+|---|---|---:|---|---|---|---|
+| 10 | 5x6 | 24 | `B B B B B / 8 9 B 9 8 / . . B . .` | 8,9,8 | Clear + Tower 11 | Level-6 symmetry with level-9 tower scale; broad recovery space |
+| 11 | 4x6 | 25 | `B B B 9 / B B 8 . / B 7 . . / 6 . . .` | 6,9,8,7 | Tower 11 | Level-7 staircase; clearing creates useful space but is not mandatory |
+| 12 | 5x7 | 26 | `B B B B B / B B B B B / 8 9 10 9 8` | 8,9,8 | Clear + Score 1800 | Two-layer introduction to level-9 clearing pattern |
+| 13 | 4x6 | 24 | `9 X X X / B 8 X X / B B 7 X` | 7,8,9 | Score 1800 | Level-8 diagonal fixed wall; three open entry rows |
+| 14 | 5x6 | 25 | `B B X B B / 8 9 X 9 8 / . . X . .` | 8,9,8 | Tower 11 | Twin merge bays; fixed divider does not occupy entry row |
+| 15 | 5x7 | 27 | `B B B B B / B B B B B / B . B . B / 9 10 11 10 9` | 9,10,9 | Clear + Score 2000 | Layered park with two relief pockets |
+| 16 | 5x6 | 26 | `X B B B X / X 8 9 8 X / . B . B .` | 8,9,8 | Clear + Tower 11 | Fixed edge foundations with accessible outer clearing lanes |
+| 17 | 5x7 | 28 | `B B B B B / B B B B B / 9 10 B 10 9 / . . 11 . .` | 9,10,9 | Clear + Score 2200 | Synthesis of central spine and layered clearing; still forgiving |
+| 18 | 4x6 | 25 | `X B B X / X B B X / 9 10 10 9 / . B B .` | 9,10 | Clear + Score 2600 | **Hard:** two constrained inner channels, upper clearing decisions, less spare capacity |
+| 19 | 5x7 | 28 | `B B B B B / B . B . B / 8 9 10 9 8` | 8,9,8 | Clear + Tower 11 | Post-hard relief: broad symmetric board and fewer required lots |
+| 20 | 5x7 | 30 | `B B B B B / B B B B B / B B B B B / 9 10 11 10 9` | 9,10,9 | Clear + Score 2400 | Normal chapter capstone directly echoing level 9 |
+
+Initial weighted tower profiles (tower:number weight; normalized by existing sampler):
+- Levels 10,11,12,14,16,19: `6:1, 7:1, 8:4, 9:4, 10:2`.
+- Level 13: `7:8, 8:6, 9:5, 6:1, 10:1`.
+- Levels 15,17,20: `7:1, 8:2, 9:4, 10:4, 11:1`.
+- Level 18: `7:1, 8:2, 9:3, 10:3, 11:1`.
+- Keep meaningful random tails; do not extend every ordered list beyond the winning move to manufacture deterministic rates. Refine a level's matching distribution when simulation reveals queue starvation; keep at least two positive tower sources and report trace diversity.
+- Do not preserve existing target-5/score-170–210 filler objectives or Level020's score-10000/5-move combination. Replace with coherent objectives attached to the redesigned board.
+- Tuning order: fix accessibility/required-breakable bottlenecks first, then matching weights, then objective thresholds, then move budgets within 20–30. Hard tuning may adjust fixed layout/channel capacity while keeping all breakables one-hit.
+- Do not increase difficulty by hiding information, changing runtime rules, enlarging bot search only for a preferred result, or silently lowering the acceptance target.
+
+## Controls and Input Methods
+Existing tap-to-column placement and Legacy Input Manager unchanged. Definitions are edited through existing prefab-aware authoring/serialization APIs; no runtime controls, packages or settings change.
+
+# UI
+No UI edits, icons, new tutorials, geometry changes, or store redesign.
+```text
+Existing level start / HUD:
+Level 10–17,19–20: Normal      Level 18: Hard
+Moves: authored 20–30 budget
+Goals: existing tower / score / clear-breakables cards
+Board: existing tower, one-hit parking lot and fixed-block art
+```
+Existing difficulty-derived rewards synchronize to Normal=20 coins and Hard=50. Preserve after-win ad flags (currently true for all eleven), non-coin rewards, names, level numbers, catalog references, format versions and GUIDs. Server reward export/deployment is **outside the requested definition-file scope**; report changed coin configuration and any release follow-up without exporting/deploying automatically.
+
+# Key Asset & Context
+## Verified current state / impact
+- Only writable gameplay content: `Assets/Resources/Levels/Level010.asset` through `Level020.asset`.
+- All eleven currently valid, all Hard, all have empty ordered queues and uniform tower-1–6 random sources. Level010–019 currently have moveLimit=0; Level020 has moveLimit=5. Several Level013–020 boards reference a two-hit prefab which must disappear from redesigned definitions.
+- Level006–009 use the current canonical prefab schema; no migration or compatibility refactor required.
+- Read actual `LevelDefinition.cs`, `LevelDefinition.Prefabs.cs`, `BoardPieceDefinition.cs`, and editor simulation definition/options/runner/report sources. `ConfigurePrefabData(...)` is the existing explicit authoring API; serialized prefab rows/queues are private backing fields. `BoardPieceDefinition.Durability` supplies actual one-hit identity.
+- Dedicated dependency tool is unavailable in this session. Read-only `AssetDatabase.GetDependencies(path,false)` and reverse direct-dependency inspection found no direct asset dependents for the eleven target definitions. Dependencies include catalog, numbered prefabs, obstacle prefabs and LevelDefinition script. Resources loading remains an indirect runtime consumer; no scene edits are needed.
+- Existing `LevelSimulationDefinition.Capture(level)` validates and snapshots definitions. Existing `LevelSimulationBatchRunner` accepts ONE definition, requires explicit Start, supports bounded Editor updates and cancellation, and honors zero continue cap. Reuse it without adding a range runner.
+- Current scene MainMenu; preserve scene/editor state and user-authored work. Earlier plan checkpoint lists unrelated user changes; do not restore those from historical baselines.
+
+## Files read/reused but not changed
+- `Assets/Resources/Levels/Level006.asset`–`Level009.asset`.
+- `Assets/Scripts/Gameplay/LevelDefinition.cs`, `.Prefabs.cs`, `BoardPieceDefinition.cs`, runtime grid/tower/objective rules as needed for diagnostics.
+- `Assets/Resources/BoardPieceCatalog.asset`, numbered Resources prefabs, `Assets/Prefabs/Obstacles/BreakableCell.prefab`, `FixedUnbreakableCell.prefab`.
+- `Assets/Editor/LevelSimulation/LevelSimulationDefinition.cs`, `LevelSimulationBatchRunner.cs`, `LevelSimulationReport.cs`, `LevelSimulationReplay.cs`, `LevelBotPolicy.cs`, `LevelSearchBot.cs`; existing simulator window.
+- No new persistent tooling or test-source changes except the **user-approved single editor-only public bridge**, `Assets/Editor/LevelCalibrationBridge.cs`. The command interface cannot import System.Reflection and cannot directly access the existing internal simulation classes; two launch attempts were rejected before any trial ran. Add a thin public wrapper in the existing editor assembly to explicitly start, cancel and inspect ONE named Level010–Level020 job at a time, using the unchanged runner/settings/export APIs. No range runner, automatic next-level job, runtime code change, powers or continues. Compile before running. All other simulator/runtime/test sources remain unchanged.
+
+## Evidence
+Simulation exports may be saved through existing safe export APIs under `Temp/CityBlocksLevelSimulation/Levels10-20/<level>/<revision>/` with unique paths. Each export contains exactly one named level. No result assets are imported into Assets. Review/handoff records may refine this plan sequentially; never parallel-write the same file.
+
+# Implementation Steps
+## Redesign Step 1 — Author all eleven definition candidates
+**Dependencies:** Approval of this extension; renewed exact file and prefab dependency audit.
+1. Capture current byte hashes and semantic snapshots for Level001–Level100 and the target files' GUIDs/metadata, plus relevant protected source/prefab/scene/settings/package state. Re-read levels 6–9 to preserve the current user-authored references. No published-level simulations during baseline capture.
+2. Resolve actual existing tower and obstacle references from the catalog. Verify BreakableCell metadata kind=Breakable/durability=1 and FixedUnbreakableCell kind=FixedUnbreakable. Preserve source prefab identity/art.
+3. Configure the entire initial design matrix in Level010–Level020 using canonical prefab data and valid dimensions; unlisted rows are null, with no mirrored/reversed coordinate conversion. Modify actual level files only; do not edit runtime scripts or add a level-generation system.
+4. Set move limits from the table, difficulty Normal except Level018 Hard, and the table's AND objectives/ordered prefixes/weighted profiles. No new tutorial references; existing target queues have none. Fixed unbreakables remain board-only; no obstacles in weighted/ordered queues.
+5. Synchronize difficulty-derived coins through existing policy; preserve all non-coin rewards, ad flags, IDs, catalog/format metadata and unrelated fields. Avoid reserialization of non-target levels.
+6. Save/reload the eleven assets and validate canonical prefab references, exact grid dimensions/coordinates, objective validity and allowed kinds/durability.
+**Verification/review stop:** One consolidated definition/serialization/diff pass for the full eleven-level authoring batch. Report the new layouts and difficulty/reward changes; rates remain unverified. Stop for user review before the calibration batch.
+
+## Redesign Step 2 — Calibrate each explicitly named level, then independent verification
+**Dependencies:** Step 1 complete and reviewed; no unresolved schema/runtime-parity blocker.
+1. Run each explicitly authorized level as a **separate single-level simulation**. Do not introduce or invoke a range/catalog runner. Execute jobs sequentially with bounded editor updates/cancellation; no long blocking call covering the full campaign.
+2. Fixed primary settings for all levels: policy None, inventory `[0,0,0,0]`, MaxContinues=0; search horizon=4, nodes=2000, beam=3, chance samples=4, no time guard by default. MaxPlacements=100 (above every 20–30 move budget) so normal gameplay resolves before the cap. Capture exact versions/settings/fingerprint/seeds.
+3. Initial tuning cohort: 100 runs per level, base seed 12345. Inspect failures, unfinished goals, required-breakable access, blocked columns and duplicate traces. A complete authored board change may be tuned through additional 100-run cohorts, always one level per job, with revisioned evidence.
+4. Adjust only that level's definition fields in the documented tuning order. Do not mark a level ready merely because one favorable seed or sample passes. If an unresolved simulation error, runtime mismatch, excessive cancellation or inaccessible required obstacle appears, stop and report it rather than disguising it as difficulty.
+5. Limit blind iteration: if three substantive tuning revisions for a level fail to converge, stop and show its traces/bottleneck with a proposed change for user review. Other levels' passing results must not compensate for that level's failure.
+6. Freeze candidate definitions, then run **1000 independent-seed trials per level**, one job/level, base seed 987654321; keep the same search and resource settings. Final validation seed is not used for initial tuning. If a failed final cohort causes further edits, its old statistics become stale: use a newly recorded disjoint verification seed for the revised definition.
+7. Accept Normal only with >900/1000 wins; aim for 95%+ during tuning to avoid borderline estimates. Accept Level018 with 650–750/1000 wins, target 700. Report actual 95% Wilson intervals, not just rounded percentages. A stricter confidence-bound guarantee is not promised.
+8. Require 1000 completed gameplay outcomes per final level, zero boosts/continues, zero errors/cancelled/capped rows, and meaningful random-tail/trace diversity. Do not exclude gameplay losses, collapse duplicate traces into pretend independent evidence, or use eventual-with-continues completion rates. If the full cohort is unfinished, explicitly label it pending.
+9. Re-capture each final asset and match its fingerprint against its report. Record successful-run min/mean/median/P90/max moves as descriptive metrics only; faster than 20 is allowed. Report board-full vs move-limit failures separately.
+**Verification/review stop:** One consolidated final report/diff/acceptance pass across the eleven individually measured results, then stop for user review. Do not promise all criteria can be met before observing results.
+
+# Verification & Testing
+- All target definitions pass `IsValid(out error)` before and after save/reload; canonical board dimensions/rows are correct and every reference is in the existing catalog.
+- Every special piece in all starting rows/ordered entries/weighted entries is either a durability-1 breakable or fixed unbreakable; fixed unbreakables are forbidden in both queue sources, including zero weights. Initial design queues contain towers only. No falling-removal objectives remain.
+- All eleven move limits are 20–30; Level018 alone is Hard in 1–20; other target levels Normal and levels 1–9 unchanged.
+- No holes, top-entry fixed barriers, missing prefabs, invalid duplicate weight keys, non-finite weights, all-zero distributions or already-satisfied starting tower objectives. Required clear-all lots have plausible adjacent merge access; simulation traces are needed to confirm paths, not just static validation.
+- Preserve GUIDs, level numbering, ad flags, catalog IDs/versions, non-coin rewards and all levels outside 10–20. Confirm only expected difficulty-derived coin changes in target files; no reward exporter/server/configuration changes.
+- No C# modifications or runtime behavior changes; use existing validation/isolated numeric tests if needed without starting the live scene. Do not enter Play Mode, initialize services, touch player progress, run purchases or build/deploy.
+- Final per-level table: number, size, difficulty, budget, goals, fingerprint/report path, sample count, no-power/no-continue completion %, Wilson interval, success-only moves, board-full/move-limit counts, tool errors/caps/cancellations, duplicate diversity, and pass/pending/fail.
+- Final rates refer to this bounded-search bot and this seed distribution. Human completion/engagement remain unmeasured; explicitly distinguish them.
+- Protected-state diff audit separates pre-existing/user/editor changes from this task and never overwrites unrelated work to obtain a clean baseline.
+- No simulation of published levels outside the eleven specifically authorized names; no automatic reference-level pilot or catalog sweep.
+- Execute meaningful full-step batches, one verification pass per batch, then review stop. Same-file edits and jobs are sequential.
+
+## Execution checkpoint — Redesign Step 1 authored; review stop
+- All eleven candidates now match the initial design matrix in their actual Level010–Level020.asset files. Budgets are 24/25/26/24/25/27/26/28/25/28/30; Level018 alone is Hard, all other targets Normal.
+- 11/11 passed IsValid after forced reimport. Verification checked every grid coordinate, dimensions, allowed obstacle kind/durability, tower-only queues, exact prefixes/weights/goals, non-initially-satisfied tower targets, identity/GUID/catalog/version/ad flags/non-coin rewards and other semantic-field preservation. Difficulty-derived coins are 20 for Normal and 50 for Level018.
+- Protected disk baseline audit: exactly eleven target level assets changed; zero unexpected differences across Scripts, Editor, Resources, Prefabs, Scenes, ProjectSettings and Packages. Levels outside 10–20 were unchanged. No gameplay/prefab/scene/settings/package source edits or reward export/deployment.
+- **Scene-state check failed:** MainMenu stayed open and its on-disk file was unchanged, but its in-memory dirty flag changed from False to True. Cause not established. The scene was not saved, discarded, reverted or forcibly marked clean; preserve this state for user inspection. Editor is outside Play Mode.
+- No published-level simulation occurred. Completion rates and practical solvability are still unmeasured; these are candidates, not accepted difficulty results. Step 2 awaits the agreed full-batch review before running individual no-power/no-continue calibration and independent verification cohorts.
+- Evidence: Library/CityBlocksLevelSimulation/Levels10-20/authoring-20261216-000131/authoring-verification.txt, baseline-hashes.tsv, baseline-levels.tsv, changed-protected-files.txt and unexpected-differences.txt. Original eleven target YAMLs were copied into the same non-imported evidence directory before editing.
+
+## Execution checkpoint — Step 2 tuning completed; independent verification in progress
+- User approved the single public editor-only bridge; it compiled. Bridge advances the unchanged single-level runner in bounded Editor-update slices (up to 16 transitions / approximately 20ms before yielding, bounded by a single decision), preserving horizon4/nodes2000/beam3/chance4 and separate environment/policy RNG. It never starts another level automatically.
+- Separate initial 100-run cohorts (seed12345, None, zero inventory/continues) completed for every named level. All Normal levels initially measured99–100%; Level018 initially97%, too easy. No simulation errors/caps/cancellations or resources used in completed cohorts.
+- Levels011,014,016,019 were mostly deterministic within their authored openings. Each retains its board/tower/clear goals and now additionally requires score1200; their revised 100-run cohorts measured100%, with greater trace diversity and mean successful moves8.17/7.53/8.89/6.79 respectively.
+- Level018 retains its fixed-channel board and all six one-hit breakables. Revision1:20moves/score2900 measured58%; revision2:20moves/score2650 measured82%; revision3:20moves/score2800 measured70% (95% Wilson60.42–78.11%). Three substantive revisions completed; any failure to meet the target in final verification requires the agreed review rather than more blind tuning.
+- Latest tuning rates (100 runs each): 10=100%,11=100%,12=100%,13=100%,14=100%,15=99%,16=100%,17=100%,18=70%,19=100%,20=99%. These are tuning results, NOT final accepted measurements or human completion guarantees.
+- All eleven tuned candidates frozen in Library/CityBlocksLevelSimulation/Levels10-20/frozen-20261216-012743/frozen-levels.tsv. Independent seed987654321 and 1000 trials per individually started level are underway. Level010 completed1000/1000 wins (95% Wilson99.62–100%), mean4.511 moves, P906,790 duplicate traces (210 distinct). Level011 completed1000/1000 wins (same interval), mean8.106, P9011,291 duplicates (709 distinct). No errors/caps/cancellations/powers/continues. Level012 is currently running; later individual levels remain pending.
+- Each complete captured definition/settings/seed/trace JSON and summary/run CSV is under Temp/CityBlocksLevelSimulation/Levels10-20/<number>/<count>-seed-<seed>-<timestamp>/. No published level outside10–20 has been simulated. No runtime/gameplay/prefab/package/settings changes, Play Mode, real resources, cloud calls or deployment.
+
+---
+
+# Fresh Levels 10–18 Redesign — Current Work
+This section supersedes the previous level-layout designs, rate bands and unfinished simulation work for levels10–18. Previous checkpoints are history, not current verification evidence. Preserve levels19–20 and every other level exactly as found at reconnect.
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Nine genuinely new campaign board compositions using existing drop-and-merge mechanics. An easy opening group progresses into two more demanding Normal levels and the first Hard level at18.
+- Players: Single player; editor-only bot verification.
+- Inspiration / Reference Games: Existing City Blocks rules and art only. Prior levels are **exclusion references**, not templates to scale, mirror, rotate, or recolor.
+- Tone / Art Direction: Existing casual urban tower/parking-lot/fixed-block visuals unchanged.
+- Target Platform: iOS; Unity6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait presentation unchanged.
+- Render Pipeline: URP-HighFidelity unchanged.
+
+## Current decisions
+- Writable content: Level010.asset–Level018.asset only. New goals: >90% for10–15;80–90% for16–17;60–70% forHard18. Levels10–17 remain Normal;18 remains first Hard in1–18.
+- Carry forward the user's obstacle and move-budget restrictions: one-hit breakables and fixed unbreakables only; numbered towers/null also allowed;20–30 authored moves, faster wins valid.
+- User explicitly selected **100 independent verification trials per level** for this fresh redesign. Use100-run tuning cohorts and a separate100-run holdout cohort; report95%Wilson intervals and bounded-bot/human limitations.
+- No powers or continues: None policy, inventory[0,0,0,0], MaxContinues0. Search unchanged: horizon4/nodes2000/beam3/chance4; MaxPlacements100; no time guard.
+- Each named level is explicitly started separately. No automatic range/catalog runner or reference-level simulation. Old captured definitions/rates cannot validate the new layouts.
+- Execute this as one meaningful complete redesign/calibration/verification batch, with final review stop. Do not stop after tiny asset edits. If a genuine blocker appears, preserve evidence and ask for input.
+
+# Game Mechanics
+## Core Gameplay Loop
+Drop towers, choose accessible merge lanes, clear parking lots when required or useful, and complete score/tower objectives within the budget. Keep all existing merge, score, gravity, fixed-obstacle, queue-visibility and objective-settlement rules.
+
+## New layout design direction
+- Recommended: asymmetric pocket/island/pillar compositions plus a short1–2-piece opening and genuinely random tower tail. New topology provides player agency and competence-building progress (MDA/SDT) without copying earlier levels' visual grammar.
+- Alternative: long deterministic puzzle queues. Easier to prove one solution, but repeated scripted wins would not establish the requested varied-run completion bands. Do not use this alternative just to manufacture percentages.
+- Reject the old full-bottom breakable carpets, breakable staircases, diagonal fixed-block wall, centered spine over a full breakable row, symmetric two-bay divider, and symmetric9/10/11/10/9 support-row variants.
+- Numeric substitutions, reflecting/rotating an old occupancy pattern, or merely adding/removing one cell are not a fresh layout. Check initial and gravity-settled silhouettes; unsupported towers must not collapse into a previous template.
+- All nine boards should also differ meaningfully from each other. Do not tune away their defining topology to chase a rate.
+
+### Initial candidates
+Rows are logicalr0 upward; higher unlisted rows are entirely null. `B`=existing1-hit BreakableCell;`X`=existing FixedUnbreakableCell. Numbers are actual numbered tower prefabs. Fixed pieces remain starting-board-only. These are unverified candidates; thresholds/weights/budgets may be calibrated while preserving novel topology.
+
+| Level | Size | Moves | Initial rows r0 upward | Opening | Initial goals | Distinct composition |
+|---|---|---:|---|---|---|---|
+|10|5x6|25|`7 . X . 8 / B . . B . / . 8 B . 7`|7,8|Clear all + Score1400|Separated lots around one offset fixed island|
+|11|4x6|25|`X 7 B . / . B 8 7 / . . X B / 8 . . .`|8,7|Score1500|Disconnected corner pillars with staggered tower pockets|
+|12|5x6|26|`8 B . 7 X / . 7 X B . / B . . 8 . / . . B . 9`|7,8|Clear all + Score1600|Alternating islands and two separated support posts|
+|13|5x6|25|`B 9 . X 7 / 8 B X . B / . . 7 B . / . X . . 9`|8,9|Score1700|Raised offset post and uneven open channels|
+|14|4x6|26|`7 X 9 . / . B . 8 / B 8 X . / . . B 9`|8,9|Clear all + Score1700|Opposite-height pockets with split fixed foundations|
+|15|5x6|26|`. 8 X 7 B / X . B 9 . / 8 B . X 9 / . . 7 . B`|8,9|Clear all + Score1800|Scattered courtyard islands, no continuous wall|
+|16|4x5|20|`9 B X 8 / B 8 . X / . X B 9 / 8 . . B`|8,9|Clear all + Score1900|Compact alternating pocket maze; target85%|
+|17|5x5|20|`X 9 B . 8 / B . X 8 B / 9 B . X . / . . 8 B X`|9,8|Clear all + Score2200|Staggered ledges with asymmetric upper lot; target85%|
+|18|4x5|20|`B X 10 8 / 9 B . X / X 8 B 9 / . B X .`|9,8|Clear all + Score2200|Tight offset junctions and competing merge lanes; Hard target65%|
+
+Initial weights:
+-10–12:`6:1,7:4,8:4,9:2,10:1`.
+-13–15:`6:1,7:2,8:4,9:4,10:2`.
+-16–17:`7:1,8:4,9:3,10:2`.
+-18:`7:1,8:3,9:3,10:2`.
+- Queue entries are towers only; no new tutorial assignments. Clear-all is a no-target finite removal objective; no obstacle random sources.
+- Validate accessibility before tuning numbers. A lot beneath a fixed post still needs a reachable adjacent merge; occupancy geometry alone is not proof of solvability.
+- Tune weights, score thresholds and20–30 move budgets using failed traces/deficit data. Aim96%+ for10–15,85% for16–17,65% for18. Avoid long scripted prefixes and initially satisfied goals.
+
+## Controls and Input Methods
+Existing Legacy Input Manager and tap-to-column controls unchanged; no input/prefab/runtime architecture changes.
+
+# UI
+No UI edits. Existing start/HUD displays authored moves, score/clear goals and Normal/Hard label:
+```text
+10–15 Normal: forgiving pocket boards
+16–17 Normal: tighter boards, greater planning pressure
+18 Hard: first hard badge and constrained junction puzzle
+```
+Preserve ad flags, non-coin rewards, prefab visuals, names/GUIDs, catalog and format metadata. Existing Normal20/Hard50 coin synchronization remains; no reward configuration export, backend or deployment.
+
+# Key Asset & Context
+- Reconnect confirmed editor outside Play Mode, EndlessMode.unity loaded and clean. Preserve this scene, not the historical MainMenu scene state. Existing public LevelCalibrationBridge reported Idle; no active job was cancelled and no prior LastJsonPath was retained.
+- Current assets still contain the old10–18 layouts and prior tuning changes. Levels7/8 have user-authored changes versus old history; preserve them. All inspected1–20 definitions pass validation;1–17Normal,18Hard.
+- Old Temp/CityBlocksLevelSimulation/Levels10-20 report directory was not found in the reconnect audit. Historical rates are conversation context only, not available fresh evidence.
+- Reuse existing LevelDefinition canonical prefab schema, BoardPieceDefinition/catalog and unchanged editor numeric simulator. Existing public editor-only LevelCalibrationBridge supports explicit100-run jobs, status/cancel and safe report export. No source edits are expected; any needed extension requires impact review and approval.
+- Renew dependency/serialized-value checks for each target before edits. Dedicated dependency queries when available; AssetDatabase dependency/consumer inspection as fallback.
+- Modify `Assets/Resources/Levels/Level010.asset` through `Level018.asset` only. Read-only exclusions: levels1–9 and19–100; all gameplay/editor sources, prefabs, scenes, settings/packages and player persistence.
+- Save non-imported original YAML/hash/semantic snapshots and new reports in Library/Temp using unique directories. Do not overwrite historical evidence or revert unrelated user changes.
+
+# Implementation Steps
+## Fresh Step1 — Baseline and whole nine-level authoring
+**Dependencies:** Approval of this revision.
+1. Read target assets/prefab identities/dependencies and actual bridge/simulator APIs; ensure no active obsolete job and Edit Mode. Capture baseline hashes, all100level semantics/GUIDs, current clean scene state and protected roots; preserve any pre-existing work.
+2. Resolve existing numbered6–10/B1/X prefabs from catalog. Prevalidate all nine complete candidate definitions in isolated ScriptableObject clones before modifying assets. Keep catalog/format/IDs/ad/non-coin rewards intact.
+3. Apply the new grid/size/opening/weights/goals/budgets/difficulty for all nine actual assets. Save only target assets; never concurrent-write one file.
+4. Validate/reimport and compare exact coordinates, kind/durability and metadata. Check novelty against prior1–9, previous10–18 snapshots, and each new level; include kind-only occupancy comparisons under mirrors/rotations and manually described composition differences. Do not alter1–9 or19–100.
+
+## Fresh Step2 — Individual calibration and held-out verification
+**Dependencies:** Step1 passes schema/novelty checks; no parity blocker.
+1. Explicitly start one named level at a time:100trials, tuning seed314159, unchanged search/resources. Maintain responsive bounded Editor updates, no live gameplay scenes/services.
+2. Inspect completion, failing goals, blocked columns, removal accessibility and random-tail/trace diversity. Adjust only that level's definition, preserving distinctive topology and20–30 budget. Record each revision and invalidate its old statistics.
+3. Use bracketed threshold/weight/budget evidence rather than blind guessing. Up to six substantive tuning revisions per level; if still off-target or an inaccessible mandatory lot/parity error appears, stop that level with evidence and request a specific review, not hidden runtime changes.
+4. Freeze candidates once tuning reaches the target bands. Final100-run holdout seed271828182 (different from prior verification/tuning seeds); same policy/settings. Each export contains one explicitly selected level only.
+5. Acceptance:10–15 at least91/100wins;16–17 at80–90/100;18 at60–70/100. Require all100final runs resolved, zero errors/caps/cancellations/boosts/continues. No rounded90.0% passes strict>90%; do not exclude gameplay losses.
+6. If final results miss, report the miss and revise based on failures within the revision budget, then use a newly recorded disjoint holdout seed for the edited candidate. No stale report or earlier design rate can validate new content.
+7. Report exact rates,95%Wilson intervals, sample count, successful min/mean/median/P90/max moves, loss causes, duplicate traces and source fingerprint/settings/seed. Human-player completion is uncalibrated.
+
+## Fresh Step3 — Consolidated handoff
+**Dependencies:** Steps1–2 complete or blockers honestly documented.
+1. Match each final report fingerprint/definition against its unchanged final asset; schema/save/reimport checks and protected-state audit once for the complete batch. Confirm18firstHard and all previous/out-of-scopelevels byte-identical.
+2. Confirm no gameplay/prefab/scene/settings/package/persistence changes and bridge idle. Do not save/discard/revert a scene if an unexpected dirty flag arises; report it.
+3. Update this plan with actual checkpoints/results/evidence and provide one concise nine-level final table. Final review stop; no build/deploy/cloud/purchase actions.
+
+# Verification & Testing
+- All nine definitions valid after save/reimport; only one-hit breakables and fixed unbreakables as special pieces; all queue entries towers; no holes/falling objectives/new mechanics.
+- Each level a genuinely new asymmetric composition, not a scaled/reflected/number-swapped previous pattern. Check initial and settled topology; all mandatory lots plausibly reachable with existing orthogonal merging.
+- Only Level018 Hard in1–18;10–17Normal;20–30 budgets. Faster wins allowed, but final traces should actually use varied random-tail play.
+- Target bands verified separately per level with100held-out trials and stated uncertainty; no aggregate campaign rate substitutes for one failed level.
+- Exact counts/denominators and original-budget results; zero powers/continues/service/player-save effects. Incomplete jobs/cancellations are pending evidence, not passed difficulty.
+- Preserve user-authored7/8 and19/20 changes, current EndlessMode scene/state, IDs/catalog/rewards/ad flags and all non-target content. Never restore from obsolete historical baselines.
+
+## Fresh execution checkpoint — Tuning complete; held-out10 active
+- All nine fresh layouts saved; exact grid/schema/reimport checks passed. Kind-only initial and simple column-gravity-settled shapes differed from every previous1–18 layout and each other under all eight rectangular rotations/reflections. No gameplay/source changes.
+- Baseline and original nine YAMLs: Library/CityBlocksLevelSimulation/Fresh10-18/20261216-203042; contains baseline-hashes.tsv (including player-file hashes), baseline-levels.tsv, editor-state.txt, authored-seeds.txt and frozen-levels.tsv. SessionState key CB.Fresh.Evidence points there.
+- Fresh tuning seed314159 complete for all nine. Levels010–015100/100wins each; Level016 initially99%, increased score1900→2400 with board/budget20 unchanged, then86%; Level01786% atscore2200/budget20; Level01863% atscore2200/budget20. All100resolved per job; zero errors/caps/cancellations/boosts/continues and zero duplicate traces. Only Level016 has one substantive tuning revision; other new layouts remain as first authored.
+- Successful tuning mean/P90 moves:10=11.46/14,11=13.1/17,12=11.56/14,13=12.88/16,14=15.5/19,15=15.22/18,16=16.895/20,17=17.640/20,18=17.492/20. These are tuning results, not held-out acceptance or human calibration.
+- Frozen nine candidates; explicitly started fresh held-outLevel010100trials with seed271828182. Held-out11–18 pending. Do not rerun completed tuning jobs or revive previous-layout1000-run work.
+- Reports: Temp/CityBlocksLevelSimulation/Levels10-20/<level>/100-seed-<seed>-<timestamp>/; active job is available through public EditorTools.LevelCalibrationBridge.Status/CaptureCurrentJson/LastJsonPath. It never launches another level automatically.
+- EndlessMode scene's dirty flag briefly becameTrue during authoring despite no disk edit; reconnect found itFalse. Do not attribute the change or restore/save anything; final protected audit remains pending. Editor outsidePlayMode.
+
+## Fresh held-out checkpoint — Seven pass;16/18 corrections in progress
+- Held-out seed271828182: levels010–015 all100/100wins (95%Wilson96.30–100%); Level01789/100 (81.37–93.75%), in its80–90 band. These seven final candidates remain frozen/unchanged.
+- Level016's score2400 first holdout94/100 failed80–90 band. Revision2score2600 tuning72/100 was too hard. Revision3 now score2450/budget20, unchanged novel board; tuning pending. Measured tuning bracket2400=86%,2600=72%. At most6substantive revisions; currently3used.
+- Level018's score2200 first holdout76/100 failed60–70 band despite tuning63%. Revision1 now score2250/budget20, unchanged novel board. Its tuning job is currently active. At most6substantive revisions; currently1used.
+- Once tuning passes, independently retest16/18 with unused seed271828183. Do not reuse inspected271828182 or call stale first-holdout reports acceptance. If further edits are needed after a new holdout failure, record another disjoint seed.
+- Current baseline evidence directory unchanged. holdout-reports.tsv lists every first-holdout report, including **stale/failed16 and18**; append replacement report paths and final verification selects the last matching final definition per level. frozen-levels.tsv is stale for16/18 and must be refreshed after calibration.
+- All completed jobs100resolved, zero errors/caps/cancellations/powers/continues. Only level definition fields have changed during fresh work; no gameplay/source/prefab/settings changes. Final protected audit and metadata/fingerprint verification still pending.
+
+## Fresh final checkpoint — Redesign and verification completed
+This is the current handoff; the preceding in-progress checkpoints are historical.
+- All nine genuinely new asymmetric layouts are saved in Level010–Level018.asset. Level018 alone is Hard in1–18; other targets Normal. All special pieces are one-hit breakables or fixed unbreakables, all queues towers, budgets20–26. Original1–9 and19–100 level files are byte-identical to the fresh baseline.
+- Only score targets were changed after initial new-board authoring: Level016 final2450 (three revisions, bracketed from measured1900/2400/2600 outcomes); Level018 final2220 (two revisions, bracketed from2200/2250 outcomes). Every new topology, opening and weight profile remains as first authored. frozen-levels.tsv was refreshed before corrected holdouts and matches every final asset.
+- **Final independent no-power/no-continue results (100 resolved trials each):**
+
+|Level|Size|Difficulty|Budget|Score goal|Win rate|95%Wilson interval|Successful mean / median / P90 moves|Board-full / move-limit losses|
+|---|---|---|---:|---:|---:|---|---|---|
+|10|5x6|Normal|25|1400|100%|96.30–100%|11.15 / 11 / 14|0 / 0|
+|11|4x6|Normal|25|1500|100%|96.30–100%|12.52 / 13 / 16|0 / 0|
+|12|5x6|Normal|26|1600|100%|96.30–100%|11.50 / 11.5 / 14|0 / 0|
+|13|5x6|Normal|25|1700|100%|96.30–100%|12.67 / 13 / 15|0 / 0|
+|14|4x6|Normal|26|1700|100%|96.30–100%|15.45 / 15 / 19|0 / 0|
+|15|5x6|Normal|26|1800|100%|96.30–100%|14.88 / 14 / 18|0 / 0|
+|16|4x5|Normal|20|2450|86%|77.86–91.47%|16.663 / 17 / 19|0 / 14|
+|17|5x5|Normal|20|2200|89%|81.37–93.75%|17.270 / 18 / 20|0 / 11|
+|18|4x5|Hard|20|2220|69%|59.37–77.22%|17.739 / 18 / 20|4 / 27|
+
+- Final holdout seeds:271828182 for10–15 and17; unused replacement seed271828183 for corrected16/18. Earlier16score2400 holdout94% and18score2200 holdout76% failed their bands and were invalidated after edits. No stale/cherry-picked unchanged-source holdout is used for acceptance. All final100trials per level resolved, zero errors/caps/cancellations/boosts/continues/notional coins; no duplicate final traces except one on10 (99distinct).
+- **357 consolidated assertions passed:** exact final report fingerprints/sourceGUIDs match reimported frozen assets; dimensions/budgets/difficulty and identity preserved; canonical schema/allowed special pieces/tower-only queues valid; initial and simple column-gravity topology distinct under all8rotations/reflections versus old1–18 and each other; non-coin rewards/ad/catalog/version and every other unrequested semantic field preserved; search/resources/settings/denominators/rates/outcomes correct;18firstHard; editor outsidePlayMode and bridge idle.
+- **Protected-scope audit caveat:** exactly nine expected level files changed, with one unexpected difference: `Assets/Scenes/EndlessMode.unity`. Its saved modification timestamp is2026-12-16T21:25:15.3251652Z, after the20:30:42fresh baseline. No fresh command changed scene GameObjects or calledSaveScene, but exact content difference/author/cause is unproven because baseline scene bytes were only hashed, not copied. Final scene remains loaded and dirty; it was not saved/discarded/reverted/forcibly marked clean. Do not claim the entire protected audit passed. All protected gameplay/editor sources, Resources outside targets, prefabs, settings/packages and captured player files had zero other differences.
+- No fresh C# changes, runtime/PlayMode tests, cloud/service actions, purchases, real resources, builds, reward export or deployment. Results describe the existing bounded-search bot and selected seed cohorts, not human completion guarantees. Human calibration and manual visual playthrough are unperformed.
+- Evidence: `Library/CityBlocksLevelSimulation/Fresh10-18/20261216-203042/final-results.csv`, `final-verification.txt`, `final-changed-files.txt`, `final-unexpected-differences.txt`, `scene-difference-note.txt`, `holdout-reports.tsv`, `frozen-levels.tsv` and original9YAML/baseline snapshots. Each captured JSON/full run CSV/summary is under the corresponding `Temp/CityBlocksLevelSimulation/Levels10-20/<number>/100-seed-<seed>-<timestamp>/` path listed in final-results.csv.
+- All three fresh steps complete; final review stop. Do not resume superseded10–20/1000-run work or modify19–20 as part of this request.
+
+
