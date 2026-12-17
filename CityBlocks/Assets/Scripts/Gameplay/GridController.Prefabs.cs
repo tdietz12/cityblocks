@@ -58,6 +58,7 @@ namespace Gameplay
             foreach (TowerPieceSaveData record in run.towerPieces)
             {
                 GameObject block = Instantiate(game.tower, WorldPosition(record.column, record.row), Quaternion.identity);
+                block.transform.localScale = Vector3.Scale(block.transform.localScale, PieceScale);
                 TowerController tower = block.GetComponent<TowerController>();
                 tower.state = TowerController.TowerState.grid;
                 tower.queue = game.queue;
@@ -73,6 +74,7 @@ namespace Gameplay
             foreach (ObstacleSaveData record in run.obstacles)
             {
                 BoardObstacle obstacle = Instantiate(PieceCatalog.Resolve(record.prefabId)).GetComponent<BoardObstacle>();
+                obstacle.transform.localScale = Vector3.Scale(obstacle.transform.localScale, PieceScale);
                 obstacle.SetSaveIdentity(record.prefabId, record.requiredPieceId);
                 obstacle.Initialize(record.type, record.column, record.row, record.durability, WorldPosition(record.column, record.row));
                 obstacles[record.column, record.row] = obstacle;
@@ -92,7 +94,7 @@ namespace Gameplay
             int entryRow = totalRows - 1;
             int landing = FindLandingRow(column, entryRow);
             if (landing == entryRow) throw new InvalidOperationException("Cannot place an obstacle in a full column.");
-            obstacle.transform.localScale = Vector3.one;
+            obstacle.transform.localScale = PieceScale;
             obstacle.SetSaveIdentity(record.prefabId, record.orderedEntryIndex >= 0 ? "queue:" + record.orderedEntryIndex : null);
             obstacle.Initialize(PrefabRunPersistence.ObstacleType(piece.Kind), column, landing, piece.Durability, VisualEntryPosition(column));
             obstacle.MoveTo(landing, WorldPosition(column, landing));

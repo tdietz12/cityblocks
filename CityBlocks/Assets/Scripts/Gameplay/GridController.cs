@@ -15,6 +15,7 @@ namespace Gameplay
         public BoardObstacle breakableObstaclePrefab;
         public BoardObstacle fixedObstaclePrefab;
         public BoardObstacle fallingObstaclePrefab;
+        [SerializeField] private BoardEnvironmentLayout _environmentLayout;
 
         internal GameObject[,] grid;
         private BoardObstacle[,] obstacles;
@@ -25,8 +26,8 @@ namespace Gameplay
         private Vector2 boardCenter = new Vector2(0f, 0f);
 
         /// <summary>World-space origin for the configured board, centered on the street backdrop.</summary>
-        public Vector3 WorldOffset => transform.position + new Vector3(0, 0, 0);
-
+        public Vector3 WorldOffset => transform.TransformPoint(new Vector3((5 - totalColumns) * 0.5f, 0f, 0f));
+        public Vector3 PieceScale => transform.lossyScale;
         private bool[,] available;
         public List<GameObject> towersInPlay = new List<GameObject>();
 
@@ -108,6 +109,7 @@ namespace Gameplay
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows - 1; row++)
                     available[column, row] = definition.IsAvailable(column, row);
+            if (_environmentLayout != null) _environmentLayout.Fit();
         }
 
         public bool IsAvailable(int column, int row)
@@ -198,6 +200,7 @@ namespace Gameplay
                 }
                 BoardObstacle obstacle = Instantiate(prefab, WorldPosition(entry.column, entry.row),
                     Quaternion.identity);
+                obstacle.transform.localScale = Vector3.Scale(obstacle.transform.localScale, PieceScale);
                 obstacle.Initialize(entry.type, entry.column, entry.row, entry.durability,
                     WorldPosition(entry.column, entry.row));
                 obstacles[entry.column, entry.row] = obstacle;
@@ -281,7 +284,7 @@ namespace Gameplay
         public Vector3 WorldPosition(int column, int row)
         {
             Vector3 offset = WorldOffset;
-            return new Vector3(column + offset.x, offset.y, totalRows - 2 - row + offset.z);
+            return offset + Vector3.Scale(new Vector3(column, 0f, totalRows - 2 - row), PieceScale);
         }
 
         private List<GameObject> instantiatedCells = new List<GameObject>();
@@ -419,6 +422,7 @@ namespace Gameplay
                 {
                     if (!IsAvailable(column, row)) continue;
                     GameObject newCell = Instantiate(cell, WorldPosition(column, row), Quaternion.identity);
+                    newCell.transform.localScale = Vector3.Scale(newCell.transform.localScale, PieceScale);
                     Cell cellComponent = newCell.GetComponent<Cell>();
                     cellComponent.col = column;
                     cellComponent.row = row;
@@ -454,6 +458,7 @@ namespace Gameplay
                 }
 
                 GameObject newTower = Instantiate(game.tower, WorldPosition(column, row), Quaternion.identity);
+                newTower.transform.localScale = Vector3.Scale(newTower.transform.localScale, PieceScale);
                 grid[column, row] = newTower;
                 TowerController tower = newTower.GetComponent<TowerController>();
                 tower.state = TowerController.TowerState.grid;

@@ -75,6 +75,8 @@ MonoBehaviour:
   - {fileID: 810000000000000004}
   - {fileID: 810000000000000008}
   - {fileID: 810000000000000012}
+  _damageEffectPrefab: {fileID: 6528022482712934154, guid: ddcb5961848def845ba3b2927a13c8a1,
+    type: 3}
   _parkingLotTiles:
   - {fileID: 8433214573787030551, guid: f16606355ebb0490393bbd6a8365865d, type: 3}
   - {fileID: 790162876734160715, guid: 683e266544fad45c19a16f036eefe8f1, type: 3}

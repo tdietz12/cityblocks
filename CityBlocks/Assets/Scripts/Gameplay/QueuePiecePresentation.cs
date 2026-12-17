@@ -30,7 +30,7 @@ namespace Gameplay
         public void LeaveQueue()
         {
             _queued = false;
-            transform.localScale = Vector3.one;
+            transform.localScale = _queue.transform.lossyScale;
         }
 
         public void GrowOnEntry() { _growOnEntry = true; }
@@ -40,7 +40,7 @@ namespace Gameplay
             if (!_queued || _queue == null) return;
             int index = _queue.towerQueue.IndexOf(gameObject);
             if (index < 0) return;
-            Vector3 scale = index > 0 ? Vector3.one * 0.5f : Vector3.one;
+            Vector3 scale = _queue.transform.lossyScale * (index > 0 ? 0.5f : 1f);
             if (index >= _queue.visibleCount)
             {
                 _slot = -1;

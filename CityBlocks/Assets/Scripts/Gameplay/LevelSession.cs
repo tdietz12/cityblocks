@@ -137,7 +137,7 @@ namespace Gameplay
                 }
                 game.grid.LoadObstacles(run.obstacles);
             }
-            BoardCameraFitter.Fit(Camera.main, definition.columns, definition.rows, game.grid.WorldOffset);
+            BoardCameraFitter.Fit(Camera.main, definition.columns, definition.rows, game.grid.WorldOffset, game.grid.PieceScale.x);
             // Analytics before binding the HUD: binding can auto-start the tutorial, whose events should follow level_start.
             if (resume) LevelAnalytics.LevelResumed(definition.levelNumber, AttemptNumber, AttemptId, MovesRemaining);
             else LevelAnalytics.LevelStarted(definition.levelNumber, AttemptNumber, AttemptId);

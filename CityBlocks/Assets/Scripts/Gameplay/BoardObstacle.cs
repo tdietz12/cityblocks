@@ -6,6 +6,10 @@ namespace Gameplay
     {
         [SerializeField] private GameObject[] durabilityPips;
 
+        [Header("Damage Feedback")]
+        [Tooltip("Effect played whenever a breakable parking lot loses durability.")]
+        [SerializeField] private GameObject _damageEffectPrefab;
+
         [Header("Breakable Tile Visuals")]
         [Tooltip("Add the tile prefabs allowed for random selection. Empty entries are ignored; an empty list keeps the default visual.")]
         [SerializeField] private GameObject[] _parkingLotTiles;
@@ -103,6 +107,9 @@ namespace Gameplay
             if (Type != BoardObstacleType.Breakable || Durability <= 0) return false;
             Durability--;
             RefreshVisual();
+            // Keep feedback independent of the lot so its final hit can finish after removal.
+            if (Application.isPlaying && _damageEffectPrefab != null)
+                Instantiate(_damageEffectPrefab, transform.position, Quaternion.identity);
             return Durability <= 0;
         }
 

@@ -128,7 +128,7 @@ namespace Gameplay
         private void UpdateQueuePresentation()
         {
             int index = queue.towerQueue.IndexOf(gameObject);
-            Vector3 targetScale = index > 0 ? Vector3.one * 0.5f : Vector3.one;
+            Vector3 targetScale = queue.transform.lossyScale * (index > 0 ? 0.5f : 1f);
             if (index >= queue.visibleCount)
             {
                 _queueSlot = -1;
@@ -271,7 +271,7 @@ namespace Gameplay
 
         internal void BeginPlacement(TowerController topMatch)
         {
-            transform.localScale = Vector3.one;
+            transform.localScale = grid.PieceScale;
             transform.position = grid.VisualEntryPosition(col);
             _forcedTopMatch = topMatch;
             _placementPending = topMatch != null;
@@ -470,7 +470,7 @@ namespace Gameplay
             {
                 transform.SetParent(originalParent, true);
             }
-            transform.localScale = Vector3.one;
+            transform.localScale = grid.PieceScale;
             foreach (TowerController neighbour in matches)
             {
                 if (neighbour == null) continue;

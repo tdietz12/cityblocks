@@ -41,7 +41,7 @@ namespace Gameplay
         public Vector3 PositionForSlot(int index)
         {
             float x = index > 0 ? (index * -0.5f) + 1.75f : 2f;
-            return new Vector3(x, 0f, _depth);
+            return transform.TransformPoint(new Vector3(x, 0f, _depth));
         }
 
         void Awake()

@@ -118,10 +118,12 @@ namespace UI
                         Debug.LogWarning("Unsupported objective type: " + objective.type, this);
                         continue;
                     }
-                    objectives.Add(objective);
-                    _authoredPositions.Add(authoredIndex);
-                    _lastValues.Add(-1);
-                    _rowPulseAges.Add(-1f);
+                    int displayIndex = objectives.FindIndex(existing => ObjectiveDisplayOrder(existing.type) > ObjectiveDisplayOrder(objective.type));
+                    if (displayIndex < 0) displayIndex = objectives.Count;
+                    objectives.Insert(displayIndex, objective);
+                    _authoredPositions.Insert(displayIndex, authoredIndex);
+                    _lastValues.Insert(displayIndex, -1);
+                    _rowPulseAges.Insert(displayIndex, -1f);
                 }
             }
 
@@ -207,6 +209,18 @@ namespace UI
             gameObject.SetActive(visibleCount > 0);
             Refresh(0, 0);
             if (_sentenceMode) LayoutSentences();
+        }
+
+        private static int ObjectiveDisplayOrder(LevelObjectiveType type)
+        {
+            switch (type)
+            {
+                case LevelObjectiveType.ReachScore: return 0;
+                case LevelObjectiveType.ReachTowerLevel: return 1;
+                case LevelObjectiveType.RemoveAllBreakables: return 2;
+                case LevelObjectiveType.RemoveAllFallingUnbreakables: return 3;
+                default: return int.MaxValue;
+            }
         }
 
         public void Refresh(int highestTowerLevel, int score)

@@ -48,11 +48,11 @@ namespace EditorTests
                     new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables, target = 4, useRemovalTarget = true }
                 };
                 Bind(objectiveCard, definition, uiProperties, false);
-                CheckRows(objectiveCard, new[] { "Target Building Level|12", "Target Score|2500", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
-                var row1 = objectiveCard.transform.Find("Row1");
+                CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
+                var row1 = objectiveCard.transform.Find("Row2");
                 Check(ArtName(row1) == "tower12", ref checks, "Exact tower artwork");
-                Check(ArtName(objectiveCard.transform.Find("Row2")) == "score", ref checks, "Score artwork");
-                Check(!objectiveCard.transform.Find("Row2/Icon").gameObject.activeSelf, ref checks, "Score uses big number rather than icon");
+                Check(ArtName(objectiveCard.transform.Find("Row1")) == "score", ref checks, "Score artwork");
+                Check(!objectiveCard.transform.Find("Row1/Icon").gameObject.activeSelf, ref checks, "Score uses big number rather than icon");
                 Check(row1.Find("Icon").gameObject.activeSelf && row1.Find("Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Building target uses level badge");
                 Check(objectiveCard.transform.Find("Row4/Target") != null, ref checks, "Cloned fourth row maps large target");
                 Check(!objectiveCard.transform.Find("Row4/Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Traffic clone hides building badge");
@@ -125,8 +125,40 @@ namespace EditorTests
                 var hud = UnityEngine.Object.Instantiate(hudSource, canvasObject.transform, false);
                 Bind(hud, definition, uiProperties, true);
                 hud.Refresh(3, 120);
-                CheckRows(hud, new[] { "3 / 12", "120 / 2500", "Breakables: 0 / 12", "Falling: 0 / 4" }, ref checks);
+                CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }, ref checks);
                 Check(!new SerializedObject(hud).FindProperty("_sentenceMode").boolValue, ref checks, "HUD keeps legacy mode");
+                var authored = definition.objectives;
+                var ordered = new[] { authored[1], authored[0], authored[2], authored[3] };
+                for (int a = 0; a < 4; a++)
+                for (int b = 0; b < 4; b++)
+                for (int c = 0; c < 4; c++)
+                for (int d = 0; d < 4; d++)
+                {
+                    if (new[] { a, b, c, d }.Distinct().Count() != 4) continue;
+                    definition.objectives = new List<LevelObjective> { ordered[a], ordered[b], ordered[c], ordered[d] };
+                    Bind(objectiveCard, definition, uiProperties, false);
+                    CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
+                    Bind(hud, definition, uiProperties, true);
+                    hud.Refresh(3, 120);
+                    CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }, ref checks);
+                    // Nonserialized authored positions are inspected directly to ensure art identity is preserved.
+                    var actualPositions = (List<int>)typeof(global::UI.ObjectiveCardUI).GetField("_authoredPositions",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(objectiveCard);
+                    Check(actualPositions.SequenceEqual(ordered.Select(goal => definition.objectives.IndexOf(goal))), ref checks, "Artwork retains original authored position");
+                    Check(definition.objectives[0] == ordered[a], ref checks, "Display sorting does not mutate level data");
+                }
+                for (int mask = 1; mask < 16; mask++)
+                {
+                    var selected = Enumerable.Range(0, 4).Where(index => (mask & (1 << index)) != 0).ToArray();
+                    definition.objectives = selected.Reverse().Select(index => ordered[index]).ToList();
+                    Bind(objectiveCard, definition, uiProperties, false);
+                    CheckRows(objectiveCard, selected.Select(index => new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }[index]).ToArray(), ref checks);
+                    Bind(hud, definition, uiProperties, true);
+                    hud.Refresh(3, 120);
+                    CheckRows(hud, selected.Select(index => new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }[index]).ToArray(), ref checks);
+                }
+                definition.objectives = authored;
+                row1 = objectiveCard.transform.Find("Row1");
                 var targetTower = new GameObject("SyntheticTargetTower", typeof(BoardPieceDefinition));
                 targetTower.transform.SetParent(canvasObject.transform, false);
                 var pieceProperties = new SerializedObject(targetTower.GetComponent<BoardPieceDefinition>());
