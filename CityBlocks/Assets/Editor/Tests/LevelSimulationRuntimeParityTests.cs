@@ -37,7 +37,7 @@ namespace CityBlocks.EditorTests
             _level.ConfigurePrefabData(_catalog, rows, ordered,
                 new List<WeightedPrefabEntry> { new WeightedPrefabEntry { prefab = _catalog.FindTower(9), weight = 1 } },
                 new List<LevelObjective> { new LevelObjective { type = LevelObjectiveType.ReachScore, target = 100000 } });
-            _numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.Capture(_level), 17, new[] { 1, 1, 1, 1 });
+            _numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(_level), 17, new[] { 1, 1, 1, 1 });
             _root = new GameObject("Synthetic parity fixture"); _root.SetActive(false);
             var q = _root.AddComponent<QueueController>(); _grid = _root.AddComponent<GridController>(); _game = _root.AddComponent<GameController>();
             _game.enabled = false; _game.queue = q; _game.grid = _grid; _grid.game = _game;

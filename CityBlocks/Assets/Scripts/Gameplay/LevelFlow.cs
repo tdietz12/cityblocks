@@ -9,35 +9,58 @@ namespace Gameplay
         private static int requestedLevel;
         public static bool IsLevelMode => requestedLevel > 0;
         public static LevelSession ActiveSession { get; private set; }
-        public static bool StartWithObjectivePreview { get; private set; }
-#if UNITY_EDITOR
-        public const string EditorObjectivePreviewKey = "CityBlocks.Debug.TestObjectivePreview";
-
-        public static bool ConsumeEditorObjectivePreview(int levelNumber)
-        {
-            int selectedLevel = UnityEditor.SessionState.GetInt(EditorObjectivePreviewKey, 0);
-            if (selectedLevel <= 0 || selectedLevel != levelNumber) return false;
-            UnityEditor.SessionState.EraseInt(EditorObjectivePreviewKey);
-            return true;
-        }
-#endif
-        public static void FinishObjectivePreview() { StartWithObjectivePreview = false; }
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
         {
             requestedLevel = 0;
             ActiveSession = null;
-            StartWithObjectivePreview = false;
+            LastError = null;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
         }
 
-        public static bool StartLevel(int levelNumber)
+        public static string LastError { get; private set; }
+
+        public static bool TryResolveStart(LevelCatalogDefinition catalog, LevelProgressData progress, int position,
+            bool resumeExisting, out LevelDefinition definition, out string error)
         {
-            if (LevelCatalog.Get(levelNumber) == null || !LevelProgressStore.Load().IsUnlocked(levelNumber))
+            definition = null;
+            if (catalog == null) { error = "Level Catalog is missing."; return false; }
+            if (!catalog.IsValid(out error)) return false;
+            if (progress == null) { error = "Player progress is unavailable."; return false; }
+            if (!progress.CanStartPosition(catalog, position, resumeExisting))
+            {
+                error = progress.activeRun != null && catalog.GetById(progress.activeRun.levelNumber) == null
+                    ? "Your saved level is not in this campaign. Choose an explicit fresh start; its saved data will be retained."
+                    : "This campaign position is unavailable or locked.";
                 return false;
-            requestedLevel = levelNumber;
+            }
+            definition = catalog.GetByPosition(position);
+            error = null;
+            return true;
+        }
+
+        public static bool StartAtPosition(int position, bool resumeExisting = false)
+        {
+            if (!TryResolveStart(LevelCatalog.Definition, LevelProgressStore.Load(), position, resumeExisting,
+                out LevelDefinition definition, out string error)) { LastError = error; return false; }
+            return LoadDefinition(definition);
+        }
+
+        public static bool StartById(int stableId, bool resumeExisting = false)
+        {
+            int position = LevelCatalog.GetPosition(LevelCatalog.GetById(stableId));
+            return StartAtPosition(position, resumeExisting);
+        }
+
+        // Legacy callers pass stable identity. New campaign selection uses StartAtPosition explicitly.
+        public static bool StartLevel(int stableId) => StartById(stableId);
+
+        private static bool LoadDefinition(LevelDefinition definition)
+        {
+            requestedLevel = LevelCatalog.GetId(definition);
+            if (requestedLevel <= 0) { LastError = "This asset has no catalog identity."; return false; }
+            LastError = null;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             SceneManager.LoadScene("EndlessMode");
@@ -47,12 +70,24 @@ namespace Gameplay
         public static bool Continue()
         {
             LevelProgressData progress = LevelProgressStore.Load();
-            int target = progress.activeRun != null ? progress.activeRun.levelNumber : progress.highestUnlockedLevel;
-            if (LevelCatalog.Get(target) == null && LevelCatalog.Levels != null && LevelCatalog.Levels.Count > 0)
-            {
-                target = LevelCatalog.Levels[LevelCatalog.Levels.Count - 1].levelNumber;
-            }
-            return StartLevel(target);
+            int position = progress.GetContinuePosition(LevelCatalog.Definition);
+            if (!TryResolveStart(LevelCatalog.Definition, progress, position, true,
+                out LevelDefinition definition, out string error)) { LastError = error; return false; }
+            return LoadDefinition(definition);
+        }
+
+        // Explicit user-confirmed recovery only. Archive the unavailable run instead of erasing its data.
+        public static bool StartFreshAtFrontier()
+        {
+            if (!LevelCatalog.IsReady(out string error)) { LastError = error; return false; }
+            LevelProgressData progress = LevelProgressStore.Load();
+            if (progress.activeRun != null && !progress.ArchiveUnavailableRun(LevelCatalog.Definition))
+            { LastError = "Finish any pending continue before starting a fresh level."; return false; }
+            int position = progress.GetFrontierPosition(LevelCatalog.Definition);
+            if (!TryResolveStart(LevelCatalog.Definition, progress, position, false,
+                out LevelDefinition definition, out error)) { LastError = error; return false; }
+            if (!LevelProgressStore.TrySave(progress)) { LastError = "Could not preserve your saved run; fresh start canceled."; return false; }
+            return LoadDefinition(definition);
         }
 
         public static void GoToMenu()
@@ -78,26 +113,26 @@ namespace Gameplay
             }
             ActiveSession = null;
             requestedLevel = 0;
-            StartWithObjectivePreview = false;
             SceneManager.LoadScene("MainMenu");
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (scene.name != "EndlessMode" || requestedLevel == 0) return;
+            LevelDefinition definition = LevelCatalog.GetById(requestedLevel);
+            if (definition == null)
+            {
+                Debug.LogError("The requested level identity is no longer available in the catalog.");
+                return;
+            }
             GameController game = Object.FindAnyObjectByType<GameController>();
             if (game == null)
             {
                 Debug.LogError("Level scene has no GameController.");
                 return;
             }
-            StartWithObjectivePreview = false;
-#if UNITY_EDITOR
-            StartWithObjectivePreview = ConsumeEditorObjectivePreview(requestedLevel);
-#endif
-            if (StartWithObjectivePreview) game.state = GameController.GameState.start;
             ActiveSession = game.gameObject.AddComponent<LevelSession>();
-            ActiveSession.Initialize(LevelCatalog.Get(requestedLevel), game);
+            ActiveSession.Initialize(definition, game);
         }
 
         internal static void ClearSession(LevelSession session)

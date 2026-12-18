@@ -42,7 +42,9 @@ namespace CityBlocks.LevelSimulation
         internal int Columns => _board.GetLength(0);
         internal int Rows => _board.GetLength(1);
         internal int MoveLimit { get; }
+        // LevelNumber is the stable identity retained by existing report formats, not a list position.
         internal int LevelNumber { get; }
+        internal int CampaignPosition { get; }
         internal string SourceGuid { get; }
         internal string Fingerprint { get; }
         internal ReadOnlyCollection<SimulationPiece> Ordered { get; }
@@ -51,11 +53,11 @@ namespace CityBlocks.LevelSimulation
         internal SimulationPiece StartingAt(int c, int r) => _board[c, r];
         internal LevelSimulationDefinition(int number, int moves, SimulationPiece[,] board,
             IEnumerable<SimulationPiece> ordered, IEnumerable<SimulationWeight> weighted,
-            IEnumerable<SimulationObjective> goals, string guid = "synthetic")
+            IEnumerable<SimulationObjective> goals, string guid = "synthetic", int campaignPosition = 0)
         {
-            if (board == null || moves < 0) throw new ArgumentException("Invalid board/move limit.");
+            if (board == null || moves < 0 || campaignPosition < 0) throw new ArgumentException("Invalid board/move limit/position.");
             _board = (SimulationPiece[,])board.Clone();
-            LevelNumber = number; MoveLimit = moves; SourceGuid = guid;
+            LevelNumber = number; CampaignPosition = campaignPosition; MoveLimit = moves; SourceGuid = guid;
             Ordered = new List<SimulationPiece>(ordered).AsReadOnly();
             Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
             Objectives = new List<SimulationObjective>(goals).AsReadOnly();
@@ -127,6 +129,22 @@ namespace CityBlocks.LevelSimulation
         }
         internal static LevelSimulationDefinition Capture(LevelDefinition level)
         {
+            if (level == null || string.IsNullOrEmpty(AssetDatabase.GetAssetPath(level))) throw new ArgumentException("Select one project level asset.");
+            if (!LevelCatalog.IsReady(out string catalogError)) throw new ArgumentException(catalogError);
+            int position = LevelCatalog.GetPosition(level);
+            int stableId = LevelCatalog.GetId(level);
+            if (position <= 0 || stableId <= 0) throw new ArgumentException("Add this level asset to the Level Catalog before capturing it.");
+            return CaptureData(level, stableId, AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(level)), position);
+        }
+
+        internal static LevelSimulationDefinition CaptureSynthetic(LevelDefinition level, int fixtureId = 0)
+        {
+            if (level == null || !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(level))) throw new ArgumentException("Synthetic capture requires an in-memory fixture, not a published asset.");
+            return CaptureData(level, fixtureId, "synthetic", 0);
+        }
+
+        private static LevelSimulationDefinition CaptureData(LevelDefinition level, int stableId, string sourceGuid, int position)
+        {
             if (level == null || !level.UsesPrefabDefinition) throw new ArgumentException("Select a prefab-format level.");
             if (!level.IsValid(out string error)) throw new ArgumentException(error);
             Func<GameObject, SimulationPiece> convert = prefab =>
@@ -141,8 +159,8 @@ namespace CityBlocks.LevelSimulation
             var weighted = new List<SimulationWeight>(); foreach (var w in level.WeightedQueue) weighted.Add(new SimulationWeight(convert(w.prefab), w.weight));
             var goals = new List<SimulationObjective>(); foreach (var g in level.objectives)
                 goals.Add(new SimulationObjective(g.type, g.type == LevelObjectiveType.ReachTowerLevel ? convert(g.towerPrefab).Level : g.target, g.useRemovalTarget));
-            return new LevelSimulationDefinition(level.levelNumber, level.moveLimit, board, ordered, weighted, goals,
-                AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(level)));
+            return new LevelSimulationDefinition(stableId, level.moveLimit, board, ordered, weighted, goals,
+                sourceGuid, position);
         }
     }
 }

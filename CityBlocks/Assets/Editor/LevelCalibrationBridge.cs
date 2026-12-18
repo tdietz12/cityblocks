@@ -12,6 +12,7 @@ namespace EditorTools
         private static LevelSimulationBatchRunner _runner;
         private static string _directory;
         private static int _levelNumber;
+        private static int _stableId;
         private static double _startedAt;
         private static string _lastStatus = "Idle; no level has been run.";
 
@@ -19,7 +20,7 @@ namespace EditorTools
         public static string LastJsonPath { get; private set; }
         public static string LastSummaryCsv { get; private set; }
         public static string Status => _runner == null ? _lastStatus :
-            "Level " + _levelNumber + ": " + _runner.CompletedRuns + "/" + _runner.RequestedRuns +
+            "Level " + _levelNumber + " (stable ID " + _stableId + "): " + _runner.CompletedRuns + "/" + _runner.RequestedRuns +
             ", current placements " + _runner.CurrentPlacements + ", elapsed seconds " +
             (EditorApplication.timeSinceStartup - _startedAt).ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -31,8 +32,8 @@ namespace EditorTools
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling)
                 throw new InvalidOperationException("Run in idle Edit Mode only.");
 
-            string path = "Assets/Resources/Levels/Level" + levelNumber.ToString("000") + ".asset";
-            var level = AssetDatabase.LoadAssetAtPath<LevelDefinition>(path);
+            var level = LevelCatalog.GetByPosition(levelNumber);
+            if (level == null) throw new InvalidOperationException("The requested campaign position is not available in the Level Catalog.");
             var definition = LevelSimulationDefinition.Capture(level);
             var options = new SimulationBatchOptions(runs, seed, new[] { BotPolicyMode.None },
                 new[] { 0, 0, 0, 0 }, 100, 0, new BotSearchSettings(4, 2000, 3, 4, 4, 0));
@@ -40,6 +41,7 @@ namespace EditorTools
             _directory = "Temp/CityBlocksLevelSimulation/Levels10-20/" + levelNumber + "/" +
                 runs + "-seed-" + seed + "-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
             _levelNumber = levelNumber;
+            _stableId = definition.LevelNumber;
             _startedAt = EditorApplication.timeSinceStartup;
             LastJsonPath = null;
             LastSummaryCsv = null;

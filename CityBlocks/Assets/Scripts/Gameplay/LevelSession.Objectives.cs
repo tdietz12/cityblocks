@@ -12,19 +12,20 @@ namespace Gameplay
                 return objective.towerPrefab.GetComponent<BoardPieceDefinition>().TowerLevel;
             if (objective.type == LevelObjectiveType.ReachTowerLevel || objective.type == LevelObjectiveType.ReachScore || objective.useRemovalTarget)
                 return objective.target;
-            LevelRunData run = ActiveRun;
+            LevelRunData run = ActiveRun ?? (game == null || game.grid == null ? null : game.grid.ObstacleRun);
             if (run != null) return objective.type == LevelObjectiveType.RemoveAllBreakables ? run.requiredBreakables : run.requiredFallingUnbreakables;
             return Definition.RequiredRemovalCount(objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable);
         }
 
         public int ObjectiveCurrent(LevelObjective objective)
         {
+            LevelRunData run = ActiveRun ?? (game == null || game.grid == null ? null : game.grid.ObstacleRun);
             switch (objective.type)
             {
                 case LevelObjectiveType.ReachTowerLevel: return game.level;
                 case LevelObjectiveType.ReachScore: return game.score;
-                case LevelObjectiveType.RemoveAllBreakables: return ActiveRun == null ? 0 : ActiveRun.breakablesRemoved;
-                case LevelObjectiveType.RemoveAllFallingUnbreakables: return ActiveRun == null ? 0 : ActiveRun.fallingUnbreakablesRemoved;
+                case LevelObjectiveType.RemoveAllBreakables: return run == null ? 0 : run.breakablesRemoved;
+                case LevelObjectiveType.RemoveAllFallingUnbreakables: return run == null ? 0 : run.fallingUnbreakablesRemoved;
                 default: return 0;
             }
         }
@@ -37,7 +38,7 @@ namespace Gameplay
             if (objective.type != LevelObjectiveType.RemoveAllBreakables && objective.type != LevelObjectiveType.RemoveAllFallingUnbreakables) return false;
             if (game.grid == null || !game.grid.IsSettled()) return false;
             if (objective.useRemovalTarget) return ObjectiveCurrent(objective) >= objective.target;
-            LevelRunData run = ActiveRun;
+            LevelRunData run = ActiveRun ?? game.grid.ObstacleRun;
             if (run == null || ObjectiveCurrent(objective) < ObjectiveTarget(objective)) return false;
             BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
             if (game.grid.RemainingObstacles(PrefabRunPersistence.ObstacleType(kind)) != 0) return false;

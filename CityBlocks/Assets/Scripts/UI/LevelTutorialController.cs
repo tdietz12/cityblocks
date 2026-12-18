@@ -102,7 +102,7 @@ namespace UI
                 return;
             }
 
-            LevelAnalytics.TutorialStepShown(session.Definition.levelNumber, index, stepPrefab.name);
+            LevelAnalytics.TutorialStepShown(session.StableId, index, stepPrefab.name);
 
             Transform parent = stepContainer != null ? stepContainer : transform;
             currentStepInstance = Instantiate(stepPrefab, parent);
@@ -165,7 +165,7 @@ namespace UI
             if (isTutorialActive && session != null && session.Definition != null)
             {
                 int stepsTotal = session.Definition.tutorialSteps != null ? session.Definition.tutorialSteps.Count : 0;
-                LevelAnalytics.TutorialCompleted(session.Definition.levelNumber, stepsTotal,
+                LevelAnalytics.TutorialCompleted(session.StableId, stepsTotal,
                     Mathf.RoundToInt(Time.realtimeSinceStartup - tutorialStartTime));
             }
             isTutorialActive = false;

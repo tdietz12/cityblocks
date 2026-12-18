@@ -78,7 +78,7 @@ namespace UI
             isTutorialActive = true;
             _entryDismissed = false;
             session.SetTutorialProgress(_entryIndex, currentStepIndex, false);
-            LevelAnalytics.TutorialStepShown(session.Definition.levelNumber, AnalyticsStepIndex(), prefab.name);
+            LevelAnalytics.TutorialStepShown(session.StableId, AnalyticsStepIndex(), prefab.name);
             UpdateQueueTutorialVisibility();
         }
 
@@ -117,7 +117,7 @@ namespace UI
             }
             _completionReported = true;
             if (session.ActiveRun != null) session.ActiveRun.tutorialGuidanceCompleted = true;
-            LevelAnalytics.TutorialCompleted(session.Definition.levelNumber, total, Mathf.RoundToInt(Time.realtimeSinceStartup - tutorialStartTime));
+            LevelAnalytics.TutorialCompleted(session.StableId, total, Mathf.RoundToInt(Time.realtimeSinceStartup - tutorialStartTime));
             session.CompleteLevelTutorial();
             session.SaveRun();
         }

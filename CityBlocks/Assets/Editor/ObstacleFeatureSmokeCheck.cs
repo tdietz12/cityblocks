@@ -11,11 +11,10 @@ public static class ObstacleFeatureSmokeCheck
     [MenuItem("Tools/City Blocks/Verify Obstacles")]
     public static void Run()
     {
-        LevelDefinition definition = AssetDatabase.LoadAssetAtPath<LevelDefinition>(
-            "Assets/Resources/Levels/Level003.asset");
+        LevelDefinition definition = LevelCatalog.Definition?.GetById(3);
         string error = definition == null ? "asset missing" : null;
         if (definition == null || !definition.IsValid(out error))
-            throw new System.Exception("Level003 invalid: " + error);
+            throw new System.Exception("Level ID 3 invalid: " + error);
 
         Scene original = SceneManager.GetActiveScene();
         Scene testScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);

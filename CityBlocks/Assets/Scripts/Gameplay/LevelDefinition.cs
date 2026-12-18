@@ -70,7 +70,8 @@ namespace Gameplay
 
     public partial class LevelDefinition : ScriptableObject, ISerializationCallbackReceiver
     {
-        [Min(1)] public int levelNumber = 1;
+        // Legacy import/compatibility metadata only. Campaign position and stable ID belong to the catalog.
+        [HideInInspector] public int levelNumber = 1;
         public LevelDifficulty difficulty;
         [Range(3, 7)] public int columns = 4;
         [Range(3, 7)] public int rows = 6;
@@ -341,9 +342,9 @@ namespace Gameplay
                 return false;
             }
 
-            if (levelNumber < 1 || columns < 3 || columns > 7 || rows < 3 || rows > 7)
+            if (columns < 3 || columns > 7 || rows < 3 || rows > 7)
             {
-                error = "Level number or board size is outside the supported range.";
+                error = "Board size is outside the supported range.";
                 return false;
             }
 

@@ -134,7 +134,7 @@ namespace CityBlocks.LevelSimulation
         private static string N(double? value) => value.HasValue ? value.Value.ToString("R", CultureInfo.InvariantCulture) : "N/A";
         internal static string SummaryCsv(SimulationBatchRecord batch)
         {
-            var text = new StringBuilder("level,batch_status,policy,requested,recorded,before_continue_samples,before_continue_win_pct,ci_low_pct,ci_high_pct,eventual_samples,completion_within_caps_pct,eventual_ci_low_pct,eventual_ci_high_pct,before_win_moves_samples,before_win_mean_moves,before_win_median_moves,before_win_p90_moves,all_win_moves_samples,all_win_mean_moves,all_win_median_moves,all_win_p90_moves,mean_continues,mean_continues_winners,continues_0,continues_1,continues_2,continues_3plus,notional_coins_all_recorded,capped_incomplete,errors,cancelled,duplicate_traces,delete_uses,levelup_uses,lookahead_uses,extra_turns_uses,note\n");
+            var text = new StringBuilder("level,batch_status,policy,requested,recorded,before_continue_samples,before_continue_win_pct,ci_low_pct,ci_high_pct,eventual_samples,completion_within_caps_pct,eventual_ci_low_pct,eventual_ci_high_pct,before_win_moves_samples,before_win_mean_moves,before_win_median_moves,before_win_p90_moves,all_win_moves_samples,all_win_mean_moves,all_win_median_moves,all_win_p90_moves,mean_continues,mean_continues_winners,continues_0,continues_1,continues_2,continues_3plus,notional_coins_all_recorded,capped_incomplete,errors,cancelled,duplicate_traces,delete_uses,levelup_uses,lookahead_uses,extra_turns_uses,note,campaign_position\n");
             bool bounded = batch.definition.moveLimit > 0;
             foreach (string policy in batch.settings.policies)
 {
@@ -150,13 +150,14 @@ N(b.Samples), N(b.HasSamples ? (double?)(b.Value * 100) : null), N(b.HasSamples 
                 row.Add(N(s.Capped)); row.Add(N(s.Errors)); row.Add(N(s.Cancelled)); row.Add(N(s.DuplicateTraces));
                 foreach (int n in s.BoosterUses) row.Add(N(n));
                 row.Add(Csv("Before coin continues uses the stated inventory; completion rates include placement-capped incomplete runs, exclude tool errors/cancellation. Moves are success-only. Wilson intervals assume independent trials; repeated deterministic traces reduce evidence diversity. Virtual resources only."));
+                row.Add(batch.definition.catalogMetadataVersion == 1 && batch.definition.campaignPosition > 0 ? N(batch.definition.campaignPosition) : "N/A");
                 text.AppendLine(string.Join(",", row));
             }
             return text.ToString();
         }
         internal static string RunsCsv(SimulationBatchRecord batch)
         {
-            var text = new StringBuilder("level,batch_status,policy,run_index,environment_seed,policy_seed,before_continue_outcome,final_outcome,finish_reason,placements,decisions,score,highest_level,moves_remaining,continues,notional_coins,continue_moves_granted,continue_moves_used,booster_moves_granted,booster_moves_used,peak_settled_occupancy,minimum_legal_columns,merge_events,maximum_chain,maximum_batch,search_nodes,cache_hits,budget_limited_decisions,timed_out_decisions,decision_ms,elapsed_ms,unfinished_objectives,error,initial_hash,final_hash,trace_complete\n");
+            var text = new StringBuilder("level,batch_status,policy,run_index,environment_seed,policy_seed,before_continue_outcome,final_outcome,finish_reason,placements,decisions,score,highest_level,moves_remaining,continues,notional_coins,continue_moves_granted,continue_moves_used,booster_moves_granted,booster_moves_used,peak_settled_occupancy,minimum_legal_columns,merge_events,maximum_chain,maximum_batch,search_nodes,cache_hits,budget_limited_decisions,timed_out_decisions,decision_ms,elapsed_ms,unfinished_objectives,error,initial_hash,final_hash,trace_complete,campaign_position\n");
             bool bounded = batch.definition.moveLimit > 0;
             foreach (var r in batch.runs)
 {
@@ -166,6 +167,7 @@ bounded ? N(r.continues) : "N/A", bounded ? r.notionalCoins.ToString(CultureInfo
                     bounded ? N(r.boosterMovesGranted) : "N/A", bounded ? N(r.boosterMovesUsed) : "N/A", N(r.peakOccupancy), N(r.minimumLegalColumns), N(r.mergeEvents), N(r.maximumChain), N(r.maximumBatch),
                     r.searchNodes.ToString(CultureInfo.InvariantCulture), r.cacheHits.ToString(CultureInfo.InvariantCulture), N(r.budgetLimitedDecisions), N(r.timedOutDecisions), N(r.decisionMilliseconds), N(r.elapsedMilliseconds),
                     Csv(string.Join("; ", r.unfinishedObjectives)), Csv(r.error), Csv(r.initialHash), Csv(r.finalHash), r.traceComplete ? "true" : "false" };
+                values.Add(batch.definition.catalogMetadataVersion == 1 && batch.definition.campaignPosition > 0 ? N(batch.definition.campaignPosition) : "N/A");
                 text.AppendLine(string.Join(",", values));
             }
             return text.ToString();

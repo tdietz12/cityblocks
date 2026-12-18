@@ -8,6 +8,8 @@ namespace Gameplay
     public partial class LevelSession : MonoBehaviour
     {
         public LevelDefinition Definition { get; private set; }
+        public int StableId => LevelCatalog.GetId(Definition);
+        public int CampaignPosition => LevelCatalog.GetPosition(Definition);
         public LevelProgressData Progress { get; private set; }
         public int MovesRemaining { get; private set; }
         public int AttemptNumber { get; private set; }
@@ -36,31 +38,34 @@ namespace Gameplay
             int index = ContinuesUsed + 1;
             if (offeredContinueIndex == index) return; // already reported for this failure
             offeredContinueIndex = index;
-            LevelAnalytics.ContinueOffered(Definition.levelNumber, AttemptNumber, AttemptId, index, movesOffered, CloudServices.PlayerWallet.Coins);
+            LevelAnalytics.ContinueOffered(StableId, AttemptNumber, AttemptId, index, movesOffered, CloudServices.PlayerWallet.Coins);
         }
 
         private void ReportContinueDeclined(string choice)
         {
             if (!awaitingFailureDecision || offeredContinueIndex <= 0 || Definition == null) return;
-            LevelAnalytics.ContinueDeclined(Definition.levelNumber, AttemptNumber, AttemptId, offeredContinueIndex, choice, CloudServices.PlayerWallet.Coins);
+            LevelAnalytics.ContinueDeclined(StableId, AttemptNumber, AttemptId, offeredContinueIndex, choice, CloudServices.PlayerWallet.Coins);
             offeredContinueIndex = 0;
         }
 
         public void Initialize(LevelDefinition definition, GameController gameController)
         {
             if (definition == null) return;
+            int stableId = LevelCatalog.GetId(definition);
+            if (stableId <= 0 || LevelCatalog.GetPosition(definition) <= 0)
+                throw new System.InvalidOperationException("Add this level asset to the Level Catalog before starting it.");
             Definition = definition;
             game = gameController;
             Progress = LevelProgressStore.Load();
 
             LevelRunData run = Progress.activeRun;
-            bool resume = run != null && run.levelNumber == definition.levelNumber;
+            bool resume = run != null && run.levelNumber == stableId;
             if (!resume)
             {
                 run = new LevelRunData
                 {
-                    levelNumber = definition.levelNumber,
-                    attemptNumber = Progress.BeginAttempt(definition.levelNumber),
+                    levelNumber = stableId,
+                    attemptNumber = Progress.BeginAttempt(stableId),
                     attemptId = System.Guid.NewGuid().ToString("N"),
                     movesRemaining = definition.moveLimit,
                     board = new List<Vector3>(),
@@ -90,7 +95,7 @@ namespace Gameplay
             }
             if (run.attemptNumber <= 0)
             {
-                run.attemptNumber = Progress.BeginAttempt(definition.levelNumber);
+                run.attemptNumber = Progress.BeginAttempt(StableId);
                 LevelProgressStore.Save(Progress);
             }
             if (string.IsNullOrEmpty(run.attemptId))
@@ -139,8 +144,8 @@ namespace Gameplay
             }
             BoardCameraFitter.Fit(Camera.main, definition.columns, definition.rows, game.grid.WorldOffset, game.grid.PieceScale.x);
             // Analytics before binding the HUD: binding can auto-start the tutorial, whose events should follow level_start.
-            if (resume) LevelAnalytics.LevelResumed(definition.levelNumber, AttemptNumber, AttemptId, MovesRemaining);
-            else LevelAnalytics.LevelStarted(definition.levelNumber, AttemptNumber, AttemptId);
+            if (resume) LevelAnalytics.LevelResumed(StableId, AttemptNumber, AttemptId, MovesRemaining);
+            else LevelAnalytics.LevelStarted(StableId, AttemptNumber, AttemptId);
             rulesUI = FindAnyObjectByType<LevelRulesUI>(FindObjectsInactive.Include);
             if (rulesUI != null) rulesUI.Bind(this, game);
             initialized = true;
@@ -191,16 +196,21 @@ namespace Gameplay
 
         public void Retry()
         {
-            if (ContinueBusy || HasPendingCoinContinue) return;
+            if (ContinueBusy || HasPendingCoinContinue || Definition == null) return;
+            if (!Progress.IsUnlocked(CampaignPosition))
+            {
+                Debug.LogWarning("This level moved beyond your unlocked campaign position. Return to the menu instead of starting a new attempt.");
+                return;
+            }
             string fromState= awaitingFailureDecision ? "fail"
                 : game != null && game.state == GameController.GameState.win ? "win" : "playing";
             ReportContinueDeclined("retry");
             if (awaitingFailureDecision) FinalizeFailure();
-            if (Definition != null) LevelAnalytics.LevelRestarted(Definition.levelNumber, AttemptNumber, AttemptId, fromState);
+            LevelAnalytics.LevelRestarted(StableId, AttemptNumber, AttemptId, fromState);
             Progress.activeRun = null;
             LevelProgressStore.Save(Progress);
             finished = true;
-            LevelFlow.StartLevel(Definition.levelNumber);
+            LevelFlow.StartById(StableId);
         }
 
         /// <param name="currency">How the continue was paid for: "iap" today; "coins" once coin continues exist.</param>
@@ -208,10 +218,11 @@ namespace Gameplay
         {
             if (!awaitingFailureDecision || finished || extraMoves <= 0) return false;
             Progress = LevelProgressStore.Load();
+            game.grid.BindObstacleProgress(Progress.activeRun);
             MovesRemaining += extraMoves;
             ContinuesUsed++;
             if (Progress.activeRun != null) Progress.activeRun.continuesUsed = ContinuesUsed;
-            LevelAnalytics.ContinuePurchased(Definition.levelNumber, AttemptNumber, AttemptId, ContinuesUsed, currency, extraMoves);
+            LevelAnalytics.ContinuePurchased(StableId, AttemptNumber, AttemptId, ContinuesUsed, currency, extraMoves);
             offeredContinueIndex = 0;
             awaitingFailureDecision = false;
             pendingFailedObjective = null;
@@ -234,11 +245,11 @@ namespace Gameplay
 
         public void Complete()
         {
-            LevelAnalytics.LevelCompleted(Definition.levelNumber, AttemptNumber, AttemptId, MovesRemaining, game.score, ContinuesUsed);
-            LevelDefinition next = LevelCatalog.Next(Definition.levelNumber);
-            Progress.Complete(Definition.levelNumber, next != null ? next.levelNumber : 0);
+            LevelAnalytics.LevelCompleted(StableId, AttemptNumber, AttemptId, MovesRemaining, game.score, ContinuesUsed);
+            LevelDefinition next = LevelCatalog.NextInOrder(Definition);
+            Progress.Complete(StableId, LevelCatalog.GetPosition(next));
             LevelProgressStore.Save(Progress);
-            CloudServices.LevelWinRewardQueue.Enqueue(Definition.levelNumber);
+            CloudServices.LevelWinRewardQueue.Enqueue(StableId);
             finished = true;
             game.state = GameController.GameState.win;
             if (rulesUI != null) rulesUI.ShowWin();
@@ -257,7 +268,7 @@ namespace Gameplay
         private void FinalizeFailure()
         {
             if (!awaitingFailureDecision || finished) return;
-            LevelAnalytics.LevelFailed(Definition.levelNumber, AttemptNumber, AttemptId,
+            LevelAnalytics.LevelFailed(StableId, AttemptNumber, AttemptId,
                 string.IsNullOrEmpty(pendingFailedObjective) ? "unknown" : pendingFailedObjective,
                 game != null ? game.score : 0, ContinuesUsed);
             awaitingFailureDecision = false;
@@ -271,9 +282,9 @@ namespace Gameplay
         {
             if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue || Definition == null ||
                 game == null || game.state != GameController.GameState.win) return;
-            LevelDefinition next = LevelCatalog.Next(Definition.levelNumber);
+            LevelDefinition next = LevelCatalog.NextInOrder(Definition);
             if (next == null) return;
-            NavigateAfterWin(() => LevelFlow.StartLevel(next.levelNumber), false);
+            NavigateAfterWin(() => LevelFlow.StartById(LevelCatalog.GetId(next)), false);
         }
 
         private void NavigateAfterWin(System.Action continuation, bool returningToMenu)
@@ -287,7 +298,7 @@ namespace Gameplay
                     CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu : CloudServices.NoAdsDiagnostics.Placement.AfterWin,
                     winning ? CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
             }
-            TryNavigateAfterWin(ref winNavigationStarted, showAd, Definition != null ? Definition.levelNumber : 0,
+            TryNavigateAfterWin(ref winNavigationStarted, showAd, StableId,
                 returningToMenu, continuation, UnityAdsProvider.ShowAfterWin);
         }
 
@@ -343,7 +354,7 @@ namespace Gameplay
                 return;
             }
             if (!initialized || finished) return;
-            LevelAnalytics.LevelQuit(Definition.levelNumber, AttemptNumber, AttemptId, MovesRemaining);
+            LevelAnalytics.LevelQuit(StableId, AttemptNumber, AttemptId, MovesRemaining);
 
             // User requirement: if exiting from a level back to main menu, do not save progress in the level.
             if (Progress != null && Progress.activeRun != null)

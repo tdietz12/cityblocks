@@ -36,8 +36,10 @@ namespace UI
             if (button == null) return;
             bool unlocked = LevelProgressStore.Load().completedLevels.Contains(endlessUnlockLevel);
             button.interactable = unlocked;
+            int requiredPosition = LevelCatalog.GetPosition(LevelCatalog.GetById(endlessUnlockLevel));
             if (label != null)
-                label.text = unlocked ? "Endless Mode" : "Endless Mode\nClear Level " + endlessUnlockLevel;
+                label.text = unlocked ? "Endless Mode" : requiredPosition > 0
+                    ? "Endless Mode\nClear Level " + requiredPosition : "Endless Mode\nRequired level unavailable";
         }
 
         public void ButtonPress()

@@ -213,7 +213,7 @@ namespace UI
         private static string CurrentLevelName()
         {
             var session = LevelFlow.ActiveSession;
-            return session == null ? string.Empty : "Level " + session.Definition.levelNumber;
+            return session == null ? string.Empty : "Level " + session.CampaignPosition;
         }
     }
 }

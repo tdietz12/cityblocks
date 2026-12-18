@@ -143,11 +143,11 @@ namespace Gameplay
             if (record == null) throw new InvalidOperationException("Missing saved queue record.");
             GameObject prefab = definition.PieceCatalog.Resolve(record.prefabId);
             if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out string error))
-                throw new InvalidOperationException("Level " + definition.levelNumber + ": unknown/invalid saved queue ID '" + record.prefabId + "'. " + error + " Saved progress has not been reset.");
-            if (!piece.CanEnterQueue) throw new InvalidOperationException("Level " + definition.levelNumber + ": fixed unbreakable prefab '" + prefab.name + "' cannot enter the queue.");
+                throw new InvalidOperationException("Level asset '" + definition.name + "': unknown/invalid saved queue ID '" + record.prefabId + "'. " + error + " Saved progress has not been reset.");
+            if (!piece.CanEnterQueue) throw new InvalidOperationException("Level asset '" + definition.name + "': fixed unbreakable prefab '" + prefab.name + "' cannot enter the queue.");
             if (record.orderedEntryIndex < -1 || record.orderedEntryIndex >= definition.OrderedQueue.Count ||
                 (record.orderedEntryIndex >= 0 && definition.OrderedQueue[record.orderedEntryIndex].prefab != prefab))
-                throw new InvalidOperationException("Saved ordered-entry identity does not match level " + definition.levelNumber + ". Saved progress has not been reset.");
+                throw new InvalidOperationException("Saved ordered-entry identity does not match level asset '" + definition.name + "'. Saved progress has not been reset.");
             return prefab;
         }
     }

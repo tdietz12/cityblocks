@@ -117,7 +117,7 @@ namespace Gameplay
         {
             if (_orderedQueue == null || _weightedQueue == null)
             {
-                error = "Level " + levelNumber + ": queue collections are missing.";
+                error = "Level asset '" + name + "': queue collections are missing.";
                 return false;
             }
             for (int index = 0; index < _orderedQueue.Count; index++)
@@ -126,13 +126,13 @@ namespace Gameplay
                 if (!ValidatePiece(entry == null ? null : entry.prefab, "ordered queue entry " + index, true, out error)) return false;
                 if (entry.tutorialSteps == null)
                 {
-                    error = "Level " + levelNumber + ": tutorial list is missing at ordered entry " + index;
+                    error = "Level asset '" + name + "': tutorial list is missing at ordered entry " + index;
                     return false;
                 }
                 for (int step = 0; step < entry.tutorialSteps.Count; step++)
                     if (entry.tutorialSteps[step] == null)
                     {
-                        error = "Level " + levelNumber + ": missing tutorial prefab at entry " + index + ", step " + step;
+                        error = "Level asset '" + name + "': missing tutorial prefab at entry " + index + ", step " + step;
                         return false;
                     }
             }
@@ -144,14 +144,14 @@ namespace Gameplay
                 if (!ValidatePiece(entry == null ? null : entry.prefab, "weighted queue entry " + index, true, out error)) return false;
                 if (!keys.Add(entry.prefab) || float.IsNaN(entry.weight) || float.IsInfinity(entry.weight) || entry.weight < 0f)
                 {
-                    error = "Level " + levelNumber + ": duplicate key or invalid weight at weighted queue entry " + index + " ('" + entry.prefab.name + "').";
+                    error = "Level asset '" + name + "': duplicate key or invalid weight at weighted queue entry " + index + " ('" + entry.prefab.name + "').";
                     return false;
                 }
                 total += entry.weight;
             }
             if (total <= 0d)
             {
-                error = "Level " + levelNumber + ": weighted queue needs at least one positive weight.";
+                error = "Level asset '" + name + "': weighted queue needs at least one positive weight.";
                 return false;
             }
             error = null;
@@ -179,7 +179,7 @@ namespace Gameplay
 
         private bool ValidatePiece(GameObject prefab, string location, bool queued, out string error)
         {
-            string prefix = "Level " + levelNumber + ", " + location + ": ";
+            string prefix = "Level asset '" + name + "', " + location + ": ";
             if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out error))
             {
                 error = prefix + error;
@@ -208,30 +208,30 @@ namespace Gameplay
         {
             if (!UsesPrefabDefinition)
             {
-                error = "Level " + levelNumber + ": unsupported prefab format " + _formatVersion;
+                error = "Level asset '" + name + "': unsupported prefab format " + _formatVersion;
                 return false;
             }
-            if (levelNumber < 1 || columns < 3 || columns > 7 || rows < 3 || rows > 7 || moveLimit < 0 || !Enum.IsDefined(typeof(LevelDifficulty), difficulty))
+            if (columns < 3 || columns > 7 || rows < 3 || rows > 7 || moveLimit < 0 || !Enum.IsDefined(typeof(LevelDifficulty), difficulty))
             {
-                error = "Level number, difficulty, dimensions, or move limit is invalid.";
+                error = "Difficulty, dimensions, or move limit is invalid.";
                 return false;
             }
             if (_pieceCatalog == null)
             {
-                error = "Level " + levelNumber + ": missing piece catalog.";
+                error = "Level asset '" + name + "': missing piece catalog.";
                 return false;
             }
             if (!_pieceCatalog.IsValid(out error)) return false;
             if (_prefabGrid == null || _prefabGrid.Count != rows)
             {
-                error = "Level " + levelNumber + ": prefab grid row count does not match dimensions.";
+                error = "Level asset '" + name + "': prefab grid row count does not match dimensions.";
                 return false;
             }
             for (int row = 0; row < rows; row++)
             {
                 if (_prefabGrid[row] == null || _prefabGrid[row].cells == null || _prefabGrid[row].cells.Length != columns)
                 {
-                    error = "Level " + levelNumber + ": prefab grid width is invalid at row " + row;
+                    error = "Level asset '" + name + "': prefab grid width is invalid at row " + row;
                     return false;
                 }
                 for (int column = 0; column < columns; column++)
@@ -240,14 +240,14 @@ namespace Gameplay
             if (!ValidatePrefabQueue(out error)) return false;
             if (objectives == null || objectives.Count == 0)
             {
-                error = "Level " + levelNumber + ": at least one objective is required.";
+                error = "Level asset '" + name + "': at least one objective is required.";
                 return false;
             }
             foreach (LevelObjective objective in objectives)
             {
                 if (objective == null || !Enum.IsDefined(typeof(LevelObjectiveType), objective.type))
                 {
-                    error = "Level " + levelNumber + ": missing or unsupported objective.";
+                    error = "Level asset '" + name + "': missing or unsupported objective.";
                     return false;
                 }
                 if (objective.type == LevelObjectiveType.ReachTowerLevel)
@@ -255,7 +255,7 @@ namespace Gameplay
                     if (!ValidatePiece(objective.towerPrefab, "Reach Tower objective", false, out error)) return false;
                     if (objective.towerPrefab.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.Tower)
                     {
-                        error = "Level " + levelNumber + ": Reach Tower requires a numbered tower prefab, not an obstacle.";
+                        error = "Level asset '" + name + "': Reach Tower requires a numbered tower prefab, not an obstacle.";
                         return false;
                     }
                 }
@@ -263,7 +263,7 @@ namespace Gameplay
                 {
                     if (objective.target < 1)
                     {
-                        error = "Level " + levelNumber + ": score target must be positive.";
+                        error = "Level asset '" + name + "': score target must be positive.";
                         return false;
                     }
                 }
@@ -272,19 +272,19 @@ namespace Gameplay
                     BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
                     if (objective.useRemovalTarget && (objective.target < 1 || (!HasRandomSource(kind) && objective.target > RequiredRemovalCount(kind))))
                     {
-                        error = "Level " + levelNumber + ": " + objective.type + " target must be positive and available from starting/ordered pieces or a positive-weight random source.";
+                        error = "Level asset '" + name + "': " + objective.type + " target must be positive and available from starting/ordered pieces or a positive-weight random source.";
                         return false;
                     }
                     if (!objective.useRemovalTarget && HasRandomSource(kind))
                     {
-                        error = "Level " + levelNumber + ": " + objective.type + " requires a target because its weighted random source has no finite total.";
+                        error = "Level asset '" + name + "': " + objective.type + " requires a target because its weighted random source has no finite total.";
                         return false;
                     }
                 }
             }
             if (firstWinRewards == null || !firstWinRewards.IsValid)
             {
-                error = "Level " + levelNumber + ": first-win rewards are missing or negative.";
+                error = "Level asset '" + name + "': first-win rewards are missing or negative.";
                 return false;
             }
             error = null;

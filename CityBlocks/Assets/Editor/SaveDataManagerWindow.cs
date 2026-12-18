@@ -104,6 +104,25 @@ namespace EditorTools
             );
         }
 
+        public static LevelProgressData CreateResetProgress(LevelCatalogDefinition catalog, LevelProgressData existing,
+            int targetPosition, bool markPreviousCompleted, bool completeTutorial, bool resetPowerUps, bool clearPlayerPrefsAndStreaks)
+        {
+            if (catalog == null || !catalog.IsValid(out _)) throw new InvalidOperationException("A valid Level Catalog is required.");
+            targetPosition = Mathf.Clamp(targetPosition, 1, catalog.Count);
+            var data = new LevelProgressData { highestUnlockedLevel = targetPosition, levelTutorialComplete = completeTutorial };
+            if (markPreviousCompleted)
+                for (int position = 1; position < targetPosition; position++)
+                    data.completedLevels.Add(catalog.GetId(catalog.GetByPosition(position)));
+            if (!resetPowerUps && existing != null && existing.powerUps != null) data.powerUps = existing.powerUps;
+            if (!clearPlayerPrefsAndStreaks && existing != null)
+            {
+                data.adsRemoved = existing.adsRemoved;
+                data.hasMadePurchase = existing.hasMadePurchase;
+                if (existing.processedPurchaseIds != null) data.processedPurchaseIds = new List<string>(existing.processedPurchaseIds);
+            }
+            return data;
+        }
+
         public static LevelProgressData ResetPlayerToLevel(
             int targetLevel,
             bool markPreviousCompleted = true,
@@ -113,51 +132,12 @@ namespace EditorTools
             bool clearPlayerPrefsAndStreaks = false,
             bool showDialog = false)
         {
-            int minLevel = 1;
-            int maxLevel = 100;
-            if (LevelCatalog.Levels != null && LevelCatalog.Levels.Count > 0)
-            {
-                minLevel = LevelCatalog.Levels[0].levelNumber;
-                maxLevel = LevelCatalog.Levels[LevelCatalog.Levels.Count - 1].levelNumber;
-            }
-
-            targetLevel = Mathf.Clamp(targetLevel, minLevel, maxLevel);
-
+            if (!LevelCatalog.IsReady(out string catalogError)) throw new InvalidOperationException(catalogError);
+            targetLevel = Mathf.Clamp(targetLevel, 1, LevelCatalog.Definition.Count);
             PrepareLocalPlayerReset();
             LevelProgressData existing = LevelProgressStore.Load();
-            LevelProgressData data = new LevelProgressData();
-            data.highestUnlockedLevel = targetLevel;
-            data.completedLevels = new List<int>();
-
-            if (markPreviousCompleted)
-            {
-                for (int lvl = minLevel; lvl < targetLevel; lvl++)
-                {
-                    data.completedLevels.Add(lvl);
-                }
-            }
-
-            data.levelTutorialComplete = completeTutorial;
-            data.activeRun = null;
-
-            if (!resetPowerUps && existing != null && existing.powerUps != null)
-            {
-                data.powerUps = existing.powerUps;
-            }
-            else
-            {
-                data.powerUps = new PowerUpInventory();
-            }
-
-            if (!clearPlayerPrefsAndStreaks && existing != null)
-            {
-                data.adsRemoved = existing.adsRemoved;
-                data.hasMadePurchase = existing.hasMadePurchase;
-                if (existing.processedPurchaseIds != null)
-                {
-                    data.processedPurchaseIds = new List<string>(existing.processedPurchaseIds);
-                }
-            }
+            LevelProgressData data = CreateResetProgress(LevelCatalog.Definition, existing, targetLevel,
+                markPreviousCompleted, completeTutorial, resetPowerUps, clearPlayerPrefsAndStreaks);
 
             if (!LevelProgressStore.TrySave(data))
                 throw new IOException("Could not save the selected player level. Check the Console for the file error.");
@@ -218,7 +198,7 @@ namespace EditorTools
                     $"• Highest Unlocked: Level {targetLevel}\n" +
                     $"• Completed Levels: {completedText}\n" +
                     $"• Tutorial Complete: {data.levelTutorialComplete}\n" +
-                    $"• Endless Mode: {(data.completedLevels.Contains(3) ? "Unlocked" : "Locked (requires Level 3)")}",
+                    $"• Endless Mode: {(data.completedLevels.Contains(3) ? "Unlocked" : "Locked (requires " + (LevelCatalog.GetPosition(LevelCatalog.GetById(3)) > 0 ? "Level " + LevelCatalog.GetPosition(LevelCatalog.GetById(3)) : "unavailable level") + ")")}",
                     "OK"
                 );
             }
@@ -230,16 +210,22 @@ namespace EditorTools
         private const string ForceDailyModalOnPlayKey = "CityBlocks.Debug.ForceDailyModalOnPlay";
         private const string TestLevelOnPlayKey = "CityBlocks.Debug.TestLevelOnPlay";
 
+        public static int GetTestPosition(LevelDefinition definition, LevelCatalogDefinition catalog)
+        {
+            if (definition == null) throw new InvalidOperationException("Select a level definition.");
+            if (!definition.IsValid(out string validationError)) throw new InvalidOperationException(validationError);
+            if (catalog == null || !catalog.IsValid(out _)) throw new InvalidOperationException("Open the Level Catalog and resolve its validation errors first.");
+            int position = catalog.GetPosition(definition);
+            if (position <= 0 || catalog.GetId(definition) <= 0)
+                throw new InvalidOperationException("This asset is not in the playable Level Catalog. Open the catalog and add it before testing.");
+            return position;
+        }
+
         public static void TestLevel(LevelDefinition definition)
         {
             if (EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Stop Play Mode and wait for compilation before testing a level.");
-            if (definition == null)
-                throw new InvalidOperationException("Select a level definition.");
-            if (!definition.IsValid(out string validationError))
-                throw new InvalidOperationException(validationError);
-            if (LevelCatalog.Get(definition.levelNumber) != definition)
-                throw new InvalidOperationException("This definition is not the playable catalog entry for Level " + definition.levelNumber + ". Check its Resources/Levels location and duplicate level numbers.");
+            int position = GetTestPosition(definition, LevelCatalog.Definition);
             foreach (string requiredScene in new[] { MainMenuScenePath, "Assets/Scenes/EndlessMode.unity" })
             {
                 bool enabled = false;
@@ -250,15 +236,16 @@ namespace EditorTools
             if (!UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             AssetDatabase.SaveAssetIfDirty(definition);
+            AssetDatabase.SaveAssetIfDirty(LevelCatalog.Definition);
+            AssetDatabase.SaveAssetIfDirty(LevelCatalog.Definition.Identities);
             if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().path != MainMenuScenePath)
                 UnityEditor.SceneManagement.EditorSceneManager.OpenScene(MainMenuScenePath);
-            ResetPlayerToLevel(definition.levelNumber,
-                markPreviousCompleted: definition.levelNumber > 1,
-                completeTutorial: definition.levelNumber > 1,
+            ResetPlayerToLevel(position,
+                markPreviousCompleted: position > 1,
+                completeTutorial: position > 1,
                 clearEndlessSave: false);
             SessionState.EraseBool(ForceDailyModalOnPlayKey);
-            SessionState.SetInt(TestLevelOnPlayKey, definition.levelNumber);
-            SessionState.SetInt(LevelFlow.EditorObjectivePreviewKey, definition.levelNumber);
+            SessionState.SetInt(TestLevelOnPlayKey, position);
             // This callback survives either Play Mode reload setting via SessionState.
             EditorApplication.EnterPlaymode();
         }
@@ -321,8 +308,6 @@ namespace EditorTools
             if (state == PlayModeStateChange.EnteredEditMode)
             {
                 SessionState.EraseInt(TestLevelOnPlayKey);
-                SessionState.EraseInt(LevelFlow.EditorObjectivePreviewKey);
-                LevelFlow.FinishObjectivePreview();
                 return;
             }
             if (state != PlayModeStateChange.EnteredPlayMode) return;
@@ -336,9 +321,9 @@ namespace EditorTools
                 if (!Application.isPlaying) return;
                 if (testLevel > 0)
                 {
-                    // A new Level 1 player may already have auto-entered the tutorial in Start().
-                    if (!LevelFlow.IsLevelMode && !LevelFlow.StartLevel(testLevel))
-                        Debug.LogError("[SaveDataEditorMenu] Could not start test Level " + testLevel + ".");
+                    // A new first-position player may already have auto-entered its puzzle in Start().
+                    if (!LevelFlow.IsLevelMode && !LevelFlow.StartAtPosition(testLevel))
+                        Debug.LogError("[SaveDataEditorMenu] Could not start test Level " + testLevel + ": " + LevelFlow.LastError);
                     return;
                 }
                 RefreshActiveUI();
@@ -442,7 +427,10 @@ public static void RefreshActiveUI()
                 string cloudMessage = "";
                 if (resetReward)
                 {
-                    cloudMessage = await CityBlocks.EditorTools.LevelRewardResetAdmin.ResetAsync(playerId, level, keyId, secret);
+                    if (!LevelCatalog.IsReady(out string catalogError)) throw new InvalidOperationException(catalogError);
+                    LevelDefinition selected = LevelCatalog.GetByPosition(Mathf.Clamp(level, 1, LevelCatalog.Definition.Count));
+                    int stableId = LevelCatalog.GetId(selected);
+                    cloudMessage = await CityBlocks.EditorTools.LevelRewardResetAdmin.ResetAsync(playerId, stableId, keyId, secret);
                     if (this == null) return;
                     if (CurrentRewardResetPlayerId() != playerId)
                         throw new InvalidOperationException("The active player changed during the reset. Local progression was not changed.");
@@ -534,14 +522,10 @@ public static void RefreshActiveUI()
             EditorGUILayout.LabelField("Set player progression to a specific level, or reset the player completely.", EditorStyles.miniLabel);
             EditorGUILayout.Space(8);
 
-            // Level Catalog bounds
+            // One-based campaign-position bounds; stable identity magnitude is irrelevant.
             int minLevel = 1;
-            int maxLevel = 100;
-            if (LevelCatalog.Levels != null && LevelCatalog.Levels.Count > 0)
-            {
-                minLevel = LevelCatalog.Levels[0].levelNumber;
-                maxLevel = LevelCatalog.Levels[LevelCatalog.Levels.Count - 1].levelNumber;
-            }
+            int maxLevel = LevelCatalog.Definition != null ? Mathf.Max(1, LevelCatalog.Definition.Count) : 1;
+            if (!LevelCatalog.IsReady(out string catalogError)) EditorGUILayout.HelpBox(catalogError, MessageType.Error);
 
             // Current Player State Box
             DrawCurrentStateBox();
@@ -726,13 +710,16 @@ public static void RefreshActiveUI()
 
             EditorGUILayout.LabelField("Tutorial Status:", data.levelTutorialComplete ? "Completed" : "Not Completed (will launch tutorial)");
 
+            int activePosition = data.GetContinuePosition(LevelCatalog.Definition);
             string activeRunSummary = data.activeRun != null && data.activeRun.levelNumber > 0
-                ? $"Level {data.activeRun.levelNumber} (in progress)"
+                ? activePosition > 0 ? $"Level {activePosition} (in progress)" : $"Unavailable level ID {data.activeRun.levelNumber} (saved data retained)"
                 : "None";
             EditorGUILayout.LabelField("Active Run:", activeRunSummary);
 
             bool endlessUnlocked = data.completedLevels != null && data.completedLevels.Contains(3);
-            EditorGUILayout.LabelField("Endless Mode:", endlessUnlocked ? "Unlocked" : "Locked (requires Level 3 clear)");
+            int requiredPosition = LevelCatalog.GetPosition(LevelCatalog.GetById(3));
+            EditorGUILayout.LabelField("Endless Mode:", endlessUnlocked ? "Unlocked" : requiredPosition > 0
+                ? $"Locked (requires Level {requiredPosition} clear)" : "Locked (required level unavailable)");
 
             EditorGUILayout.Space(2);
             EditorGUILayout.LabelField($"Power-Ups:  Del: {data.powerUps.deleteUses} | Look: {data.powerUps.deleteRowUses} | LvlUp: {data.powerUps.levelUpUses} | Extra: {data.powerUps.extraTurnsUses}", EditorStyles.miniLabel);

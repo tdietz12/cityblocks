@@ -74,9 +74,11 @@ namespace Gameplay
     [Serializable]
     public class LevelProgressData
     {
+        // Wire-compatible fields: frontier is a position; completions/run/counters are stable IDs.
         public int highestUnlockedLevel = 1;
         public List<int> completedLevels = new List<int>();
         public LevelRunData activeRun;
+        public List<LevelRunData> unavailableRuns = new List<LevelRunData>();
         public bool levelTutorialComplete;
         public PowerUpInventory powerUps = new PowerUpInventory();
         public bool adsRemoved;
@@ -84,28 +86,64 @@ namespace Gameplay
         public List<LevelAttemptCounter> levelAttempts = new List<LevelAttemptCounter>();
         public List<string> processedPurchaseIds = new List<string>();
 
-        public int BeginAttempt(int levelNumber)
+        public int BeginAttempt(int stableId)
         {
             if (levelAttempts == null) levelAttempts = new List<LevelAttemptCounter>();
-            LevelAttemptCounter counter = levelAttempts.Find(item => item.levelNumber == levelNumber);
+            LevelAttemptCounter counter = levelAttempts.Find(item => item.levelNumber == stableId);
             if (counter == null)
             {
-                counter = new LevelAttemptCounter { levelNumber = levelNumber };
+                counter = new LevelAttemptCounter { levelNumber = stableId };
                 levelAttempts.Add(counter);
             }
             return ++counter.attemptNumber;
         }
 
-        public bool IsUnlocked(int levelNumber)
+        public bool IsUnlocked(int campaignPosition)
         {
-            return levelNumber > 0 && levelNumber <= highestUnlockedLevel;
+            return campaignPosition > 0 && campaignPosition <= highestUnlockedLevel;
         }
 
-        public void Complete(int levelNumber, int nextLevelNumber)
+        public int GetFrontierPosition(LevelCatalogDefinition catalog)
         {
-            if (!completedLevels.Contains(levelNumber)) completedLevels.Add(levelNumber);
-            if (nextLevelNumber > 0)
-                highestUnlockedLevel = Mathf.Max(highestUnlockedLevel, nextLevelNumber);
+            return catalog != null && catalog.Count > 0 ? Mathf.Clamp(highestUnlockedLevel, 1, catalog.Count) : 0;
+        }
+
+        public int GetContinuePosition(LevelCatalogDefinition catalog)
+        {
+            if (catalog == null) return 0;
+            if (activeRun != null) return catalog.GetPosition(catalog.GetById(activeRun.levelNumber));
+            return GetFrontierPosition(catalog);
+        }
+
+        public bool CanStartPosition(LevelCatalogDefinition catalog, int position, bool resumeExisting = false)
+        {
+            LevelDefinition definition = catalog != null ? catalog.GetByPosition(position) : null;
+            if (definition == null) return false;
+            int id = catalog.GetId(definition);
+            if (id <= 0) return false;
+            if (activeRun != null && activeRun.pendingContinueIndex > 0 && activeRun.levelNumber != id) return false;
+            // Never implicitly replace an unavailable saved run with another puzzle.
+            if (activeRun != null && catalog.GetById(activeRun.levelNumber) == null) return false;
+            return IsUnlocked(position) || (resumeExisting && activeRun != null && activeRun.levelNumber == id);
+        }
+
+        public bool ArchiveUnavailableRun(LevelCatalogDefinition catalog)
+        {
+            if (catalog == null || activeRun == null || catalog.GetById(activeRun.levelNumber) != null ||
+                activeRun.pendingContinueIndex > 0) return false;
+            if (unavailableRuns == null) unavailableRuns = new List<LevelRunData>();
+            unavailableRuns.Add(activeRun); // Preserve board/attempt/continue data; never map it onto another level.
+            activeRun = null;
+            return true;
+        }
+
+        public void Complete(int stableId, int nextCampaignPosition)
+        {
+            if (stableId <= 0) throw new ArgumentOutOfRangeException(nameof(stableId));
+            if (completedLevels == null) completedLevels = new List<int>();
+            if (!completedLevels.Contains(stableId)) completedLevels.Add(stableId);
+            if (nextCampaignPosition > 0)
+                highestUnlockedLevel = Mathf.Max(highestUnlockedLevel, nextCampaignPosition);
             activeRun = null;
         }
     }

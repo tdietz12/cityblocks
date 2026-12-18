@@ -43,6 +43,7 @@ namespace Gameplay
                 data.highestUnlockedLevel = Mathf.Max(1, data.highestUnlockedLevel);
                 cachedHighestUnlockedLevel = data.highestUnlockedLevel;
                 if (data.completedLevels == null) data.completedLevels = new System.Collections.Generic.List<int>();
+                if (data.unavailableRuns == null) data.unavailableRuns = new System.Collections.Generic.List<LevelRunData>();
                 if (data.levelAttempts == null) data.levelAttempts = new System.Collections.Generic.List<LevelAttemptCounter>();
                 if (data.processedPurchaseIds == null) data.processedPurchaseIds = new System.Collections.Generic.List<string>();
                 if (data.activeRun != null && data.activeRun.levelNumber <= 0)

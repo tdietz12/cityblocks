@@ -115,7 +115,7 @@ namespace Editor
             if (chosen != null)
             {
                 if (!BoardPieceDefinition.TryGet(chosen, out BoardPieceDefinition piece, out string error)) { RejectAssignment(error); return; }
-                if (queued && !piece.CanEnterQueue) { RejectAssignment("Level " + levelDef.levelNumber + ": fixed unbreakable prefab '" + chosen.name + "' cannot enter either queue."); return; }
+                if (queued && !piece.CanEnterQueue) { RejectAssignment("Level asset '" + levelDef.name + "': fixed unbreakable prefab '" + chosen.name + "' cannot enter either queue."); return; }
                 if (numberedOnly && piece.Kind != BoardPieceKind.Tower) { RejectAssignment("Reach Tower requires a numbered tower prefab."); return; }
                 if (queued && property.propertyPath.Contains("_weightedQueue"))
                     for (int index = 0; index < _weightList.serializedProperty.arraySize; index++)
@@ -137,7 +137,9 @@ namespace Editor
         private void DrawPrefabInspector()
         {
             EditorGUILayout.LabelField("Level Information", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(levelNumberProp);
+            int campaignPosition = LevelCatalog.GetPosition(levelDef);
+            EditorGUILayout.LabelField("Campaign Position", campaignPosition > 0 ? "Level " + campaignPosition : "Not in Level Catalog");
+            if (GUILayout.Button("Open Level Catalog")) EditorTools.LevelCatalogMigration.OpenCatalog();
             EditorGUILayout.PropertyField(difficultyProp);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("_pieceCatalog"), new GUIContent("Piece catalog"));
             EditorGUILayout.Space(6);

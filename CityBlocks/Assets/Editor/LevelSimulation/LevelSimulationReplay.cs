@@ -18,6 +18,7 @@ namespace CityBlocks.LevelSimulation
     [Serializable] internal sealed class SimulationDefinitionRecord
     {
         public int number, columns, rows, moveLimit;
+        public int catalogMetadataVersion, campaignPosition;
         public string sourceGuid, fingerprint;
         public List<SimulationPieceRecord> board = new List<SimulationPieceRecord>();
         public List<SimulationPieceRecord> ordered = new List<SimulationPieceRecord>();
@@ -70,7 +71,8 @@ public long notionalCoins;
         internal static SimulationDefinitionRecord CaptureDefinition(LevelSimulationDefinition d)
         {
             var record = new SimulationDefinitionRecord { number = d.LevelNumber, columns = d.Columns, rows = d.Rows,
-                moveLimit = d.MoveLimit, sourceGuid = d.SourceGuid, fingerprint = d.Fingerprint };
+                moveLimit = d.MoveLimit, sourceGuid = d.SourceGuid, fingerprint = d.Fingerprint,
+                catalogMetadataVersion = 1, campaignPosition = d.CampaignPosition };
             for (int c = 0; c < d.Columns; c++) for (int r = 0; r < d.Rows; r++)
                 if (d.StartingAt(c, r) != null) record.board.Add(SimulationPieceRecord.Capture(d.StartingAt(c, r), c, r));
             foreach (var p in d.Ordered) record.ordered.Add(SimulationPieceRecord.Capture(p));
@@ -96,7 +98,11 @@ public long notionalCoins;
             { if (w?.piece == null) throw new ArgumentException("Missing captured weighted source."); weighted.Add(new SimulationWeight(w.piece.ToPiece(), w.weight)); }
             var goals = new List<SimulationObjective>(); foreach (var g in record.objectives)
             { if (g == null) throw new ArgumentException("Missing captured objective."); goals.Add(new SimulationObjective((LevelObjectiveType)g.type, g.target, g.useTarget)); }
-            var d = new LevelSimulationDefinition(record.number, record.moveLimit, board, ordered, weighted, goals, record.sourceGuid);
+            if (record.catalogMetadataVersion < 0 || record.catalogMetadataVersion > 1 || record.campaignPosition < 0 ||
+                (record.catalogMetadataVersion == 0 && record.campaignPosition != 0))
+                throw new ArgumentException("Unsupported captured catalog metadata.");
+            var d = new LevelSimulationDefinition(record.number, record.moveLimit, board, ordered, weighted, goals, record.sourceGuid,
+                record.catalogMetadataVersion == 1 ? record.campaignPosition : 0);
             if (d.Fingerprint != record.fingerprint) throw new ArgumentException("Captured level fingerprint does not match its data.");
             return d;
         }

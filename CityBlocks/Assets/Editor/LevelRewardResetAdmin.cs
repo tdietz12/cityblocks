@@ -57,17 +57,17 @@ namespace CityBlocks.EditorTools
             var read = await admin.CloudSaveData.GetProtectedItems(projectId, development.Id, playerId.Trim(), new List<string> { JournalKey });
             if (!read.IsSuccessful) throw new InvalidOperationException("Cannot read claim history (HTTP " + read.StatusCode + "). No data changed.");
             var item = read.Data.Results.FirstOrDefault(i => i.Key == JournalKey);
-            if (item == null) return "No claim history yet; Level " + levelNumber + " is already eligible (development).";
+            if (item == null) return "No claim history yet; stable level ID " + levelNumber + " is already eligible (development).";
             string value = item.Value?.ToString() ?? "";
             // Original Bootstrap marker predates the journal: no first-win receipts exist yet.
-            if (!value.TrimStart().StartsWith("{")) return "Level " + levelNumber + " has no recorded reward claim (development).";
+            if (!value.TrimStart().StartsWith("{")) return "Stable level ID " + levelNumber + " has no recorded reward claim (development).";
             string updated = ResetClaimJson(value, levelNumber, out bool changed);
-            if (!changed) return "Level " + levelNumber + " is already eligible (development).";
+            if (!changed) return "Stable level ID " + levelNumber + " is already eligible (development).";
             if (string.IsNullOrEmpty(item.WriteLock)) throw new InvalidOperationException("Claim history has no write lock; reset refused.");
             var body = new Unity.Services.Apis.Admin.CloudSave.SetItemBody(JournalKey, updated, item.WriteLock);
             var write = await admin.CloudSaveData.SetProtectedItem(projectId, development.Id, playerId.Trim(), body);
             if (!write.IsSuccessful) throw new InvalidOperationException("Reward reset failed (HTTP " + write.StatusCode + "). Claim history may have changed; reload and retry. No local progression reset performed.");
-            return "Level " + levelNumber + " reward eligibility reset in development. Balances and other claims unchanged.";
+            return "Stable level ID " + levelNumber + " reward eligibility reset in development. Balances and other claims unchanged.";
         }
     }
 }

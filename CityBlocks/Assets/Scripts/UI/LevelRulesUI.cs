@@ -92,7 +92,7 @@ namespace UI
         private int tutorialStep;
         private bool isBound;
         private bool listenersRegistered;
-        private bool _tutorialAfterObjectivePreview;
+        private bool _showingEntryObjectives;
         private int _lastMovesRemaining = -1;
         private string _lastDeleteText;
         private string _lastLevelUpText;
@@ -176,7 +176,7 @@ namespace UI
 
         public void AdvanceResultPresentation(float delta)
         {
-            if (_deferredResult == 0) return;
+            if (_deferredResult == 0 || _showingEntryObjectives) return;
             if (game != null)
             {
                 bool valid = _deferredResult == 1 ? game.state == GameController.GameState.win :
@@ -234,6 +234,7 @@ namespace UI
         public void InitializeEndlessMode()
         {
             session = null;
+            _showingEntryObjectives = false;
             BindObjectiveCards(null);
             EnsureGameControllerReference();
 
@@ -296,19 +297,9 @@ namespace UI
                 buyExtraMovesButton.gameObject.SetActive(hasOffer);
             }
 
-            _tutorialAfterObjectivePreview = LevelFlow.StartWithObjectivePreview && ShouldShowTutorial();
-            if (LevelFlow.StartWithObjectivePreview && game != null) game.state = GameController.GameState.start;
-            if (ShouldShowTutorial() && !LevelFlow.StartWithObjectivePreview)
-            {
-                SetPanelActive(startPanel, false);
-                SetPanelActive(playPanel, true);
-                if (game != null) game.state = GameController.GameState.play;
-                ShowTutorialStep();
-            }
-            else
-            {
-                UpdatePlayOrStartPanels();
-            }
+            _showingEntryObjectives = session != null;
+            if (_showingEntryObjectives && game != null) game.state = GameController.GameState.start;
+            UpdatePlayOrStartPanels();
 
             if (playButtonLabel != null) playButtonLabel.text = "PLAY";
 
@@ -359,15 +350,16 @@ namespace UI
         /// </summary>
         public void StartGame()
         {
-            LevelFlow.FinishObjectivePreview();
-            if (game != null) game.state = GameController.GameState.play;
+            bool enteringLevel = _showingEntryObjectives;
+            _showingEntryObjectives = false;
             SetPanelActive(startPanel, false);
+            // A restored failed run still needs its loss/continue decision after the objectives.
+            if (enteringLevel && session != null && session.AwaitingFailureDecision)
+                return;
+
+            if (game != null) game.state = GameController.GameState.play;
             SetPanelActive(playPanel, true);
-            if (_tutorialAfterObjectivePreview)
-            {
-                _tutorialAfterObjectivePreview = false;
-                ShowTutorialStep();
-            }
+            if (enteringLevel && ShouldShowTutorial()) ShowTutorialStep();
             Refresh();
         }
 
@@ -509,7 +501,7 @@ namespace UI
             if (startLevelLabel != null)
             {
                 LevelDefinition definition = session != null ? session.Definition : null;
-                string text = "LEVEL " + (definition != null ? definition.levelNumber : Mathf.Max(1, game.level));
+                string text = "LEVEL " + (session != null ? session.CampaignPosition : Mathf.Max(1, game.level));
                 if (definition != null && definition.difficulty == LevelDifficulty.Hard)
                     text += "\nHard";
                 else if (definition != null && definition.difficulty == LevelDifficulty.VeryHard)
@@ -625,7 +617,7 @@ namespace UI
 
             if (nextLevelButton != null && session != null)
             {
-                nextLevelButton.interactable = LevelCatalog.Next(session.Definition.levelNumber) != null;
+                nextLevelButton.interactable = LevelCatalog.NextInOrder(session.Definition) != null;
             }
 
             Refresh();
@@ -696,14 +688,14 @@ namespace UI
             if (!session.HasPendingCoinContinue && CloudServices.PlayerWallet.Coins < LevelSession.CoinContinueCost(session.ContinuesUsed + 1))
             {
                 LevelAnalytics.InsufficientFunds("coins", LevelSession.CoinContinueCost(session.ContinuesUsed + 1) - CloudServices.PlayerWallet.Coins,
-                    "continue", "Level " + session.Definition.levelNumber);
+                    "continue", "Level " + session.CampaignPosition);
                 OpenContinueStore(); return;
             }
             await session.BuyCoinContinueAsync();
             if (this == null || session == null) return;
             if (session.AwaitingFailureDecision && !session.HasPendingCoinContinue && session.ContinueInsufficient)
             {
-                LevelAnalytics.InsufficientFunds("coins", session.ContinueShortfall, "continue", "Level " + session.Definition.levelNumber);
+                LevelAnalytics.InsufficientFunds("coins", session.ContinueShortfall, "continue", "Level " + session.CampaignPosition);
                 OpenContinueStore();
             }
             RefreshContinueControls();

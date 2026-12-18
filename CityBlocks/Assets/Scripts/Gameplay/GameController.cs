@@ -410,7 +410,7 @@ namespace Gameplay
         {
             if (CanRequestPowerUp(type)) return true;
             if (!CloudServices.ConnectivityService.IsOnline)
-                LevelAnalytics.BoosterBlockedOffline(LevelAnalytics.BoosterId(type), LevelFlow.ActiveSession != null ? LevelFlow.ActiveSession.Definition.levelNumber : level, LevelFlow.ActiveSession == null);
+                LevelAnalytics.BoosterBlockedOffline(LevelAnalytics.BoosterId(type), LevelFlow.ActiveSession != null ? LevelFlow.ActiveSession.StableId : level, LevelFlow.ActiveSession == null);
             return false;
         }
 
@@ -978,7 +978,7 @@ namespace Gameplay
         {
             string id = LevelAnalytics.BoosterId(powerUp);
             bool endless = LevelFlow.ActiveSession == null;
-            int currentLevel = endless ? level : LevelFlow.ActiveSession.Definition.levelNumber;
+            int currentLevel = endless ? level : LevelFlow.ActiveSession.StableId;
             int attempt = endless ? EndlessAttemptNumber : LevelFlow.ActiveSession.AttemptNumber;
             string attemptId = endless ? "" : LevelFlow.ActiveSession.AttemptId;
             // Called right after PowerUpStore.TryUse, so this is the balance after the use.

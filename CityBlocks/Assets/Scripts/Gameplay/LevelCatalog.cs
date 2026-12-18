@@ -5,45 +5,59 @@ namespace Gameplay
 {
     public static class LevelCatalog
     {
-        private static List<LevelDefinition> levels;
+        public const string AssetPath = "Assets/Resources/LevelCatalog.asset";
+        private static LevelCatalogDefinition _catalog;
+        private static bool _validated;
+        private static bool _valid;
+        private static string _error;
+        private static readonly LevelDefinition[] Empty = new LevelDefinition[0];
 
-        public static IReadOnlyList<LevelDefinition> Levels
+        public static LevelCatalogDefinition Definition
         {
             get
             {
-                if (levels == null) Load();
-                return levels;
-            }
-        }
-
-        public static LevelDefinition Get(int number)
-        {
-            foreach (LevelDefinition level in Levels)
-                if (level.levelNumber == number) return level;
-            return null;
-        }
-
-        public static LevelDefinition Next(int number)
-        {
-            foreach (LevelDefinition level in Levels)
-                if (level.levelNumber > number) return level;
-            return null;
-        }
-
-        private static void Load()
-        {
-            levels = new List<LevelDefinition>();
-            HashSet<int> numbers = new HashSet<int>();
-            foreach (LevelDefinition level in Resources.LoadAll<LevelDefinition>("Levels"))
-            {
-                if (!level.IsValid(out string error) || !numbers.Add(level.levelNumber))
+                if (_catalog == null)
                 {
-                    Debug.LogError("Invalid level definition " + level.name + ": " + (error ?? "duplicate level number"));
-                    continue;
+#if UNITY_EDITOR
+                    _catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<LevelCatalogDefinition>(AssetPath);
+#else
+                    _catalog = Resources.Load<LevelCatalogDefinition>("LevelCatalog");
+#endif
                 }
-                levels.Add(level);
+                return _catalog;
             }
-            levels.Sort((a, b) => a.levelNumber.CompareTo(b.levelNumber));
+        }
+
+        public static IReadOnlyList<LevelDefinition> Levels => Definition != null ? Definition.Levels : Empty;
+        public static bool IsReady(out string error)
+        {
+            if (!_validated)
+            {
+                _valid = Definition != null && Definition.IsValid(out _error);
+                if (Definition == null) _error = "Level Catalog is missing. Import the existing levels using Tools / City Blocks / Levels / Import Legacy Level Catalog.";
+                _validated = true;
+            }
+            error = _error;
+            return _valid;
+        }
+
+        public static LevelDefinition GetByPosition(int position) => IsReady(out _) ? Definition.GetByPosition(position) : null;
+        public static LevelDefinition GetById(int id) => IsReady(out _) ? Definition.GetById(id) : null;
+        public static int GetPosition(LevelDefinition definition) => Definition != null ? Definition.GetPosition(definition) : 0;
+        public static int GetId(LevelDefinition definition) => Definition != null ? Definition.GetId(definition) : 0;
+        public static LevelDefinition NextInOrder(LevelDefinition definition) => IsReady(out _) ? Definition.NextInOrder(definition) : null;
+
+        // Transitional identity adapters. Step 2 converts every caller explicitly.
+        public static LevelDefinition Get(int stableId) => GetById(stableId);
+        public static LevelDefinition Next(int stableId) => NextInOrder(GetById(stableId));
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void Invalidate()
+        {
+            _catalog = null;
+            _validated = false;
+            _valid = false;
+            _error = null;
         }
     }
 }

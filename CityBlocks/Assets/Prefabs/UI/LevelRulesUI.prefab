@@ -3308,6 +3308,7 @@ MonoBehaviour:
   _startFallingIcon: {fileID: 0}
   _buildingBadgeSprite: {fileID: 0}
   _startPanelCard: {fileID: 0}
+  _startModalEdgePadding: 16
   _startButtons: []
   _sentenceFontSize: 22
   _sentenceIconSize: 56
@@ -3354,11 +3355,6 @@ MonoBehaviour:
   verticalPadding: 18
   _rowPulseDuration: 0.16
   _rowPulseScale: 1.25
-  _completionParticleCount: 16
-  _completionBurstDuration: 0.4
-  _completionBurstRadius: 78
-  _completionParticleSize: 12
-  _completionBurstColor: {r: 1, g: 0.88, b: 0.35, a: 1}
 --- !u!1 &2374040967001314226
 GameObject:
   m_ObjectHideFlags: 0
@@ -7317,7 +7313,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 0.58, g: 0.58, b: 0.58, a: 0.78}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -7540,6 +7536,7 @@ MonoBehaviour:
   _buildingBadgeSprite: {fileID: 21300000, guid: 4eb76da1b6526435e9f4585cf52d1d30,
     type: 3}
   _startPanelCard: {fileID: 5994007065564427226}
+  _startModalEdgePadding: 16
   _startButtons:
   - {fileID: 9011329195103850016}
   - {fileID: 323592756247944785}
@@ -7588,11 +7585,6 @@ MonoBehaviour:
   verticalPadding: 18
   _rowPulseDuration: 0.16
   _rowPulseScale: 1.25
-  _completionParticleCount: 16
-  _completionBurstDuration: 0.4
-  _completionBurstRadius: 78
-  _completionParticleSize: 12
-  _completionBurstColor: {r: 1, g: 0.88, b: 0.35, a: 1}
 --- !u!1 &5614092731840665626
 GameObject:
   m_ObjectHideFlags: 0
@@ -8956,7 +8948,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 0.58, g: 0.58, b: 0.58, a: 0.78}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:
@@ -10965,7 +10957,7 @@ MonoBehaviour:
     m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
     m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
     m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
-    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_DisabledColor: {r: 0.58, g: 0.58, b: 0.58, a: 0.78}
     m_ColorMultiplier: 1
     m_FadeDuration: 0.1
   m_SpriteState:

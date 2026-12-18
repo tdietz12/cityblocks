@@ -24,6 +24,37 @@ private static readonly List<string> Logs = new List<string>();
         }
         private static void Check(bool value, string label)
         { _assertions++; Logs.Add(label + "=" + value); if (!value) throw new InvalidOperationException(label); }
+        public static void VerifyUnassistedHeadline()
+        {
+            var report = new SimulationBatchRecord { settings = new SimulationBatchSettingsRecord { runs = 4 } };
+            report.runs.Add(new SimulationRunRecord { policy = "None", beforeContinueOutcome = "won", outcome = "won", placements = 8 });
+            report.runs.Add(new SimulationRunRecord { policy = "None", beforeContinueOutcome = "moves_limit", outcome = "won", continues = 1, placements = 18 });
+            report.runs.Add(new SimulationRunRecord { policy = "None", beforeContinueOutcome = "capped", outcome = "capped", placements = 15 });
+            report.runs.Add(new SimulationRunRecord { policy = "None", beforeContinueOutcome = "cancelled", outcome = "cancelled" });
+            report.runs.Add(new SimulationRunRecord { policy = "SearchSelected", beforeContinueOutcome = "won", outcome = "won", placements = 3 });
+            var baseline = LevelSimulationReport.Summarize(report, "None");
+            string headline = LevelDifficultySimulatorWindow.UnassistedHeadline(baseline);
+            if (headline != "Completion rate without power-ups: 33.3%") throw new InvalidOperationException("Unexpected unassisted result: " + headline);
+            string moves = LevelDifficultySimulatorWindow.UnassistedAverageMovesHeadline(baseline);
+            if (moves != "Average moves: 8.0") throw new InvalidOperationException("Unexpected unassisted average: " + moves);
+            if (!LevelDifficultySimulatorWindow.UnassistedHeadline(null).EndsWith("not measured", StringComparison.Ordinal) ||
+                !LevelDifficultySimulatorWindow.UnassistedAverageMovesHeadline(null).EndsWith("not measured", StringComparison.Ordinal))
+                throw new InvalidOperationException("A missing baseline must not show a percentage or an average.");
+            if (!LevelDifficultySimulatorWindow.UnassistedHeadline(new SimulationPolicySummary()).EndsWith("no eligible attempts yet", StringComparison.Ordinal))
+                throw new InvalidOperationException("A baseline with no eligible attempts must not show a percentage.");
+            report.runs.RemoveAt(0);
+            baseline = LevelSimulationReport.Summarize(report, "None");
+            if (!LevelDifficultySimulatorWindow.UnassistedHeadline(baseline).EndsWith("0.0%", StringComparison.Ordinal) ||
+                !LevelDifficultySimulatorWindow.UnassistedAverageMovesHeadline(baseline).EndsWith("no unassisted wins yet", StringComparison.Ordinal))
+                throw new InvalidOperationException("An eligible baseline with no wins must show 0.0% and no average.");
+        }
+        public static void StartVerificationNow()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || _window != null)
+                throw new InvalidOperationException("Start verification in Edit Mode without another verification window open.");
+            SessionState.EraseString(Key + ".Result");
+            Begin();
+        }
         public static void ScheduleVerification()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) throw new InvalidOperationException("Use Edit Mode after compilation.");
@@ -36,7 +67,13 @@ private static readonly List<string> Logs = new List<string>();
             {
                 _window = ScriptableObject.CreateInstance<LevelDifficultySimulatorWindow>();
                 SessionState.SetInt(Key + ".WindowId", _window.GetInstanceID());
-_window.titleContent = new GUIContent("Difficulty — Synthetic Verification"); _window.position = new Rect(60, 60, 1100, 760); _window.ShowUtility();
+                _window.titleContent = new GUIContent("Difficulty — Synthetic Verification");
+                _window.ShowUtility();
+                _window.position = new Rect(new Vector2(60, 60), LevelDifficultySimulatorWindow.PreferredWindowSize);
+                var defaults = _window.ReadOptions();
+                Check(defaults.Policies.Count == 1 && defaults.Policies[0] == BotPolicyMode.None, "fresh settings use one policy: No power-ups");
+                Check(defaults.Search.Horizon == 2, "fresh settings use a placement horizon of two");
+                Check(_window.position.height > _window.position.width, "verification uses a tall window: " + _window.position.size);
                 Check(!_window.HasSelectedLevel && !_window.CanRun && !_window.Running && _window.DisplayReport == null, "fresh window empty and Run disabled");
                 Check(!_window.StartSelectedRun() && !_window.Running && _window.DisplayReport == null, "no-selection start cannot run a batch");
                 var invalid = ScriptableObject.CreateInstance<LevelDefinition>(); invalid.hideFlags = HideFlags.HideAndDontSave;

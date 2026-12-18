@@ -260,7 +260,7 @@ namespace UI
                         sentenceChanged = true;
                     }
                 }
-                else if (showProgress && objective.type == LevelObjectiveType.RemoveAllBreakables)
+                else if (showProgress && removal)
                 {
                     rows[i].label.text = Mathf.Max(0, target - current).ToString();
                 }

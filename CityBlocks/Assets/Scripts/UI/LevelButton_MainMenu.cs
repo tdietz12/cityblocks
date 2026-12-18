@@ -25,12 +25,16 @@ namespace UI
             LevelProgressData progress = LevelProgressStore.Load();
             if (!progress.levelTutorialComplete && progress.completedLevels.Count == 0)
             {
-                int firstLevel = progress.activeRun != null ? progress.activeRun.levelNumber : 1;
-                if (LevelFlow.StartLevel(firstLevel))
-                    LevelAnalytics.LevelSelected(firstLevel, progress.highestUnlockedLevel, "auto_first_launch");
+                bool started = progress.activeRun != null ? LevelFlow.Continue() : LevelFlow.StartAtPosition(1);
+                if (started)
+                {
+                    int position = progress.activeRun != null ? progress.GetContinuePosition(LevelCatalog.Definition) : 1;
+                    LevelAnalytics.LevelSelected(LevelCatalog.GetId(LevelCatalog.GetByPosition(position)), progress.highestUnlockedLevel, "auto_first_launch");
+                }
+                else RefreshButton();
                 return;
             }
-            else if (!progress.levelTutorialComplete && progress.completedLevels.Contains(1))
+            else if (!progress.levelTutorialComplete && progress.completedLevels.Contains(LevelCatalog.GetId(LevelCatalog.GetByPosition(1))))
             {
                 progress.levelTutorialComplete = true;
                 LevelProgressStore.Save(progress);
@@ -52,61 +56,67 @@ namespace UI
         public void RefreshButton()
         {
             LevelProgressData progress = LevelProgressStore.Load();
-            int target = GetLatestUnlockedLevel(progress);
+            string text = GetButtonLabel(progress, LevelCatalog.Definition, out bool interactable);
+            if (_freshStartId > 0 && progress.activeRun != null && progress.activeRun.levelNumber == _freshStartId &&
+                progress.activeRun.attemptId == _freshStartAttemptId)
+                text = "Start fresh?\nTap again to confirm";
+            if (label != null) label.text = text;
+            if (button != null) button.interactable = interactable;
+        }
 
-            bool active = progress.activeRun != null && progress.activeRun.levelNumber == target;
-            bool completed = progress.completedLevels.Contains(target);
-            LevelDefinition def = LevelCatalog.Get(target);
-
-            string text = "Level " + target;
-            if (active)
+        public static string GetButtonLabel(LevelProgressData progress, LevelCatalogDefinition catalog, out bool interactable)
+        {
+            interactable = false;
+            if (catalog == null || !catalog.IsValid(out _) || progress == null) return "Levels unavailable";
+            int position = progress.GetContinuePosition(catalog);
+            if (position <= 0 && progress.activeRun != null)
             {
-                text += "\nContinue";
+                interactable = progress.activeRun.pendingContinueIndex <= 0;
+                return interactable ? "Saved level unavailable\nStart fresh" : "Saved level unavailable\nPending continue";
             }
-            else if (completed)
-            {
-                text += "\nDone";
-            }
-            else if (def != null && def.difficulty == LevelDifficulty.Hard)
-            {
-                text += "\nHard";
-            }
-            else if (def != null && def.difficulty == LevelDifficulty.VeryHard)
-            {
-                text += "\nVery Hard";
-            }
-
-            if (label != null)
-                label.text = text;
-
-            if (button != null)
-                button.interactable = progress.IsUnlocked(target);
+            LevelDefinition definition = catalog.GetByPosition(position);
+            int id = catalog.GetId(definition);
+            bool active = progress.activeRun != null && progress.activeRun.levelNumber == id;
+            bool completed = progress.completedLevels != null && progress.completedLevels.Contains(id);
+            interactable = progress.CanStartPosition(catalog, position, true);
+            string text = "Level " + position;
+            if (active) text += "\nContinue";
+            else if (completed) text += "\nDone";
+            else if (definition != null && definition.difficulty == LevelDifficulty.Hard) text += "\nHard";
+            else if (definition != null && definition.difficulty == LevelDifficulty.VeryHard) text += "\nVery Hard";
+            return text;
         }
 
         public static int GetLatestUnlockedLevel(LevelProgressData progress)
         {
-            if (progress == null) return 1;
-            int target = progress.highestUnlockedLevel;
-            if (progress.activeRun != null && progress.activeRun.levelNumber > 0)
-            {
-                target = progress.activeRun.levelNumber;
-            }
-
-            if (LevelCatalog.Levels != null && LevelCatalog.Levels.Count > 0)
-            {
-                int minLevel = LevelCatalog.Levels[0].levelNumber;
-                int maxLevel = LevelCatalog.Levels[LevelCatalog.Levels.Count - 1].levelNumber;
-                target = Mathf.Clamp(target, minLevel, maxLevel);
-            }
-            return Mathf.Max(1, target);
+            return progress != null ? progress.GetContinuePosition(LevelCatalog.Definition) :
+                LevelCatalog.Definition != null && LevelCatalog.Definition.Count > 0 ? 1 : 0;
         }
+
+        private int _freshStartId;
+        private string _freshStartAttemptId;
 
         public void ButtonPress()
         {
             LevelProgressData progress = LevelProgressStore.Load();
-            int target = GetLatestUnlockedLevel(progress);
-            if (LevelFlow.StartLevel(target))
-                LevelAnalytics.LevelSelected(target, progress.highestUnlockedLevel, "level_button");
+            int position = GetLatestUnlockedLevel(progress);
+            if (position <= 0 && progress.activeRun != null)
+            {
+                if (_freshStartId != progress.activeRun.levelNumber || _freshStartAttemptId != progress.activeRun.attemptId)
+                {
+                    _freshStartId = progress.activeRun.levelNumber;
+                    _freshStartAttemptId = progress.activeRun.attemptId;
+                    RefreshButton();
+                    return;
+                }
+                if (!LevelFlow.StartFreshAtFrontier()) Debug.LogWarning(LevelFlow.LastError);
+                _freshStartId = 0;
+                _freshStartAttemptId = null;
+                return;
+            }
+            if (LevelFlow.Continue())
+                LevelAnalytics.LevelSelected(LevelCatalog.GetId(LevelCatalog.GetByPosition(position)), progress.highestUnlockedLevel, "level_button");
+            else Debug.LogWarning(LevelFlow.LastError);
         }
     }
 }

@@ -97,7 +97,7 @@ public bool CanOfferCoinContinue => initialized && !finished && awaitingFailureD
                 offeredContinueIndex = 0; awaitingFailureDecision = false; pendingFailedObjective = null;
                 game.state = GameController.GameState.play;
                 ContinueFeedback = null;
-                LevelAnalytics.ContinuePurchased(Definition.levelNumber, AttemptNumber, AttemptId, index, "coins", CoinContinueMoves, response.BalanceAfter);
+                LevelAnalytics.ContinuePurchased(StableId, AttemptNumber, AttemptId, index, "coins", CoinContinueMoves, response.BalanceAfter);
                 LevelAnalytics.CoinsSpent((int)response.Cost, "continue", response.BalanceAfter);
                 if (rulesUI != null) { rulesUI.HideLoss(); rulesUI.Refresh(); }
                 return true;

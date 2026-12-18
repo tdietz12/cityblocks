@@ -112,37 +112,11 @@ namespace EditorTests
                 // Explicit Clear is the same boundary used by result close/navigation; also check authored OnDisable source below.
                 controller.Clear();
                 Check(controller.ActiveRingCount == 0, ref checks, "Close cleanup");
-                CheckIntent(ref checks);
-                string flow = File.ReadAllText("Assets/Scripts/Gameplay/LevelFlow.cs");
                 string rules = File.ReadAllText("Assets/Scripts/UI/LevelRulesUI.cs");
-                string tooling = File.ReadAllText("Assets/Editor/SaveDataManagerWindow.cs");
-                Check(flow.IndexOf("ConsumeEditorObjectivePreview(requestedLevel)", StringComparison.Ordinal) < flow.IndexOf("ActiveSession.Initialize", StringComparison.Ordinal), ref checks, "Intent consumed before UI/session initialization");
-                Check(tooling.Contains("SessionState.SetInt(LevelFlow.EditorObjectivePreviewKey, definition.levelNumber)"), ref checks, "Test helper arms separate retained key");
-                Check(tooling.Contains("SessionState.EraseInt(LevelFlow.EditorObjectivePreviewKey)"), ref checks, "Exit Edit Mode clears unused intent");
-                Check(rules.Contains("ShouldShowTutorial() && !LevelFlow.StartWithObjectivePreview"), ref checks, "Tutorial skipped only for test preview");
-                Check(rules.Contains("_tutorialAfterObjectivePreview = false;\n                ShowTutorialStep();"), ref checks, "PLAY consumes deferred tutorial once");
                 Check(rules.IndexOf("if (game != null && game.HasPendingScoreFeedback)", rules.IndexOf("public void ShowWin()", StringComparison.Ordinal), StringComparison.Ordinal) < rules.IndexOf("_winCelebration.Trigger()", StringComparison.Ordinal), ref checks, "Victory respects pending score feedback");
                 Debug.Log("Win Celebration: " + checks + " isolated checks passed. Preview images in system temporary folder.");
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
-        }
-        private static void CheckIntent(ref int checks)
-        {
-            string key = Gameplay.LevelFlow.EditorObjectivePreviewKey;
-            int previous = SessionState.GetInt(key,0);
-            try
-            {
-                SessionState.SetInt(key,12);
-                Check(!Gameplay.LevelFlow.ConsumeEditorObjectivePreview(1), ref checks, "Different level cannot consume intent");
-                Check(SessionState.GetInt(key,0)==12, ref checks, "Wrong-level route keeps exact intent");
-                Check(Gameplay.LevelFlow.ConsumeEditorObjectivePreview(12), ref checks, "Exact selected level consumes intent");
-                Check(!Gameplay.LevelFlow.ConsumeEditorObjectivePreview(12), ref checks, "Intent is one shot");
-                SessionState.SetInt(key,1);
-                Check(Gameplay.LevelFlow.ConsumeEditorObjectivePreview(1), ref checks, "First-tutorial auto route consumes before bind");
-                SessionState.EraseInt(key);
-                Check(!Gameplay.LevelFlow.ConsumeEditorObjectivePreview(1), ref checks, "Cancelled and ordinary launches do not preview");
-            }
-            finally { if(previous>0)SessionState.SetInt(key,previous);else SessionState.EraseInt(key); }
         }
         private static void Check(bool condition, ref int checks, string description)
         {
