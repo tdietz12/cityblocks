@@ -85,7 +85,7 @@ MonoBehaviour:
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 20
+  moveLimit: 25
   objectives:
   - type: 0
     target: 5

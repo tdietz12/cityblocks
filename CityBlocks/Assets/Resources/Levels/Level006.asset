@@ -35,11 +35,6 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
   _orderedQueue:
   - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
       type: 3}
@@ -66,7 +61,7 @@ MonoBehaviour:
   levelNumber: 5
   difficulty: 0
   columns: 4
-  rows: 5
+  rows: 4
   grid: []
   unavailableCells: []
   startingBlocks: []
