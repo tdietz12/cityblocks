@@ -87,7 +87,7 @@
             "rewards": {
                 "coins": 50,
                 "deleteUses": 0,
-                "levelUpUses": 0,
+                "levelUpUses": 1,
                 "lookAheadUses": 0,
                 "extraTurnsUses": 0
             }
@@ -996,6 +996,36 @@
             "levelNumber": 100,
             "rewards": {
                 "coins": 100,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 101,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 102,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 103,
+            "rewards": {
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,

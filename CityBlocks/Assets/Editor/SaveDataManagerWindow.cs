@@ -722,7 +722,14 @@ public static void RefreshActiveUI()
                 ? $"Locked (requires Level {requiredPosition} clear)" : "Locked (required level unavailable)");
 
             EditorGUILayout.Space(2);
-            EditorGUILayout.LabelField($"Power-Ups:  Del: {data.powerUps.deleteUses} | Look: {data.powerUps.deleteRowUses} | LvlUp: {data.powerUps.levelUpUses} | Extra: {data.powerUps.extraTurnsUses}", EditorStyles.miniLabel);
+            if (CloudServices.PlayerWallet.HasValue)
+            {
+                EditorGUILayout.LabelField($"Power-Ups (cloud): Del: {PowerUpStore.Uses(GameController.PowerUpType.delete)} | " +
+                    $"Look: {PowerUpStore.Uses(GameController.PowerUpType.lookAhead)} | " +
+                    $"LvlUp: {PowerUpStore.Uses(GameController.PowerUpType.levelUp)} | " +
+                    $"Extra: {PowerUpStore.Uses(GameController.PowerUpType.extraTurns)}", EditorStyles.miniLabel);
+            }
+            else EditorGUILayout.LabelField("Power-Ups (cloud): No wallet snapshot yet.", EditorStyles.miniLabel);
 
             EditorGUILayout.EndVertical();
         }

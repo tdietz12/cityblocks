@@ -74,6 +74,7 @@ MonoBehaviour:
     useRemovalTarget: 0
   tutorialSteps: []
   showAdAfterWin: 0
+  returnToMainMenuAfterCompletion: 0
   firstWinRewards:
     coins: 20
     deleteUses: 0

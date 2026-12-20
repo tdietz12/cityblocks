@@ -108,10 +108,11 @@ namespace CityBlocks.EditorTests
                             Check(level == 16 && returning == menu, "Wrong completed level or destination attribution.");
                             pending = finish;
                         };
-                        Check(navigate(ref started, winning && flag, 16, menu, () => destinations++, request),
+                        bool expectAd = flag && (menu || winning);
+                        Check(navigate(ref started, expectAd, 16, menu, () => destinations++, request),
                             "First transition was rejected.");
-                        Check(started && requests == (winning && flag ? 1 : 0), "Incorrect per-level win policy.");
-                        Check(destinations == (winning && flag ? 0 : 1), "Transition did not wait only for a flagged win.");
+                        Check(started && requests == (expectAd ? 1 : 0), "Incorrect per-level exit policy.");
+                        Check(destinations == (expectAd ? 0 : 1), "Transition waited for an ad on the wrong exit.");
                         Check(!navigate(ref started, true, 17, !menu, () => destinations++, request),
                             "Repeated/cross-destination tap started a second transition.");
                         pending?.Invoke(); pending?.Invoke();
@@ -177,11 +178,19 @@ namespace CityBlocks.EditorTests
             string provider = File.ReadAllText("Assets/Scripts/Gameplay/UnityAdsProvider.cs");
             Check(ui.Contains("nextLevelButton.onClick.AddListener(NextLevel)") && ui.Contains("session.NextLevel();"),
                 "Next button is not wired to the guarded session path.");
-            Check(session.Contains("winning && Definition != null && Definition.showAdAfterWin") &&
+            Check(ui.Contains("lossMenuButton.onClick.AddListener(ReturnToMenu)") && ui.Contains("session.ReturnToMenu();") &&
+                File.ReadAllText("Assets/Scripts/UI/BackButton.cs").Contains("LevelFlow.ActiveSession.ReturnToMenu();"),
+                "Loss and fallback Back buttons must use the campaign menu path.");
+            Check(session.Contains("bool eligibleExit = returningToMenu || (game != null && game.state == GameController.GameState.win);") &&
+                session.Contains("eligibleExit && Definition != null && Definition.showAdAfterWin") &&
                 session.Contains("game == null || game.state != GameController.GameState.win) return;"),
-                "Completed-level policy or winning-state guard changed.");
-            Check(session.Contains("if (next == null) return;") &&
-                session.Contains("NavigateAfterWin(() => LevelFlow.StartLevel(next.levelNumber), false);") &&
+                "Menu-return policy or Next Level winning-state guard changed.");
+            Check(File.ReadAllText("Assets/Editor/LevelDefinitionEditor.Prefabs.cs").Contains(
+                "PropertyField(showAdAfterWinProp, new GUIContent(\"Show Ad After Completion\","),
+                "Level inspector must relabel the existing serialized checkbox.");
+            Check(session.Contains("if (Definition.returnToMainMenuAfterCompletion)") &&
+                session.Contains("if (next == null) return;") &&
+                session.Contains("NavigateAfterWin(() => LevelFlow.StartById(LevelCatalog.GetId(next)), false);") &&
                 session.Contains("NavigateAfterWin(LevelFlow.GoToMenu, true);"), "Next/Menu routing or final-level guard missing.");
             Check(provider.Contains("ShowAfterWin(levelNumber, continuation, true);") &&
                 provider.Contains("instance.placementName = returningToMenu ? PlacementReturnToMenu : PlacementAfterWin;"),

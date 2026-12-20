@@ -12,15 +12,20 @@ namespace CloudServices
         private static LevelWinRewardQueue instance;
         private static PendingClaims pending;
 
-        [Serializable] private class Entry { public string playerId; public int level; }
+        [Serializable] private class Entry
+        {
+            public string playerId;
+            public int level;
+            [NonSerialized] public float retryAt;
+        }
         [Serializable] private class PendingClaims { public List<Entry> entries = new List<Entry>(); }
         [Serializable] private class WalletOwner { public string playerId; }
 
+        public static event Action<int, LevelWinRewardResult> ClaimReported;
         private bool sending;
-        private float retryAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { instance = null; pending = null; }
+        private static void ResetStatics() { instance = null; pending = null; ClaimReported = null; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
@@ -39,53 +44,57 @@ namespace CloudServices
             if (levelNumber < 1) return;
             Load();
             string owner = KnownPlayerId();
-            if (!pending.entries.Exists(e => e.level == levelNumber && e.playerId == owner))
+            var existing = pending.entries.Find(e => e.level == levelNumber && e.playerId == owner);
+            if (existing != null)
             {
-                pending.entries.Add(new Entry { playerId = owner, level = levelNumber });
-                Save(); // Persist before sending so a quit/network interruption cannot lose the win.
+                existing.retryAt = 0f;
+                return;
             }
-            if (instance != null) instance.retryAt = 0f;
+            pending.entries.Add(new Entry { playerId = owner, level = levelNumber });
+            Save(); // Persist before sending so a quit/network interruption cannot lose the win.
         }
 
         private void OnEnable()
         {
             ConnectivityService.OnlineChanged += OnOnlineChanged;
-            AccountService.KindChanged += OnAccountChanged;
             Load();
         }
-        private void OnDisable()
+        private void OnDisable() => ConnectivityService.OnlineChanged -= OnOnlineChanged;
+        private void OnOnlineChanged(bool online) { if (online) ResetRetryTimes(); }
+        private void OnApplicationPause(bool paused) { if (!paused) ResetRetryTimes(); }
+        private static void ResetRetryTimes()
         {
-            ConnectivityService.OnlineChanged -= OnOnlineChanged;
-            AccountService.KindChanged -= OnAccountChanged;
+            if (pending != null) foreach (var entry in pending.entries) entry.retryAt = 0f;
         }
-        private void OnOnlineChanged(bool online) { if (online) retryAt = 0f; }
-        private void OnAccountChanged(string kind) => retryAt = 0f;
-        private void OnApplicationPause(bool paused) { if (!paused) retryAt = 0f; }
 
         private void Update()
         {
-            if (sending || Time.realtimeSinceStartup < retryAt || pending == null || pending.entries.Count == 0 ||
+            if (sending || pending == null || pending.entries.Count == 0 || !AccountDeletionService.CanMutate ||
                 !CloudBootstrap.IsSignedIn || !ConnectivityService.IsOnline) return;
-            _ = FlushAsync();
-        }
-
-        private async Task FlushAsync()
-        {
-            if (!AccountDeletionService.CanMutate || sending) return;
-            sending = true;
-            bool processed = false;
-            try
+            string owner = AccountService.PlayerId;
+            if (string.IsNullOrEmpty(owner)) return;
+            // An install that has never signed in can earn levels offline. Bind those wins before sending.
+            if (pending.entries.Exists(e => string.IsNullOrEmpty(e.playerId)))
             {
-                string owner = AccountService.PlayerId;
-                if (string.IsNullOrEmpty(owner)) return;
-                // An install that has never signed in can earn levels offline. Assign those to its first account.
                 foreach (var e in pending.entries) if (string.IsNullOrEmpty(e.playerId)) e.playerId = owner;
                 Save();
-                var entry = pending.entries.Find(e => e.playerId == owner);
-                if (entry == null) return; // Never submit another player's queued wins under this account.
+            }
+            var entry = FindReadyClaim(owner, Time.realtimeSinceStartup);
+            if (entry != null) _ = FlushAsync(entry, owner);
+        }
 
+        private static Entry FindReadyClaim(string owner, float now) =>
+            pending.entries.Find(e => e.playerId == owner && e.retryAt <= now);
+
+        private async Task FlushAsync(Entry entry, string owner)
+        {
+            sending = true;
+            long session = AccountService.SessionRevision;
+            string environment = CloudBootstrap.EnvironmentName;
+            try
+            {
                 LevelWinRewardResult response = await CloudFunctions.AwardLevelRewardsAsync(entry.level);
-                if (this == null || !AccountDeletionService.CanMutate || AccountService.PlayerId != owner) return;
+                if (this == null || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return;
                 if (response == null)
                 {
                     ConnectivityService.ReportCloudResult(false, "level_reward");
@@ -94,23 +103,27 @@ namespace CloudServices
                 ConnectivityService.ReportCloudResult(true, "level_reward");
                 if (response.Status == "not_initialized")
                 {
-                    await PlayerWallet.RefreshAsync(); // Bootstrap prepares the journal; next retry claims the win.
+                    if (await PlayerWallet.RefreshAsync()) entry.retryAt = Time.realtimeSinceStartup + 1f;
                     return;
                 }
                 if (response.Status == "applied" || response.Status == "already_claimed")
                 {
-                    pending.entries.Remove(entry);
-                    Save();
-                    processed = true;
                     if (response.Status == "applied") LogGrants(response);
-                    await PlayerWallet.RefreshAsync();
+                    // Confirm the award to the modal, then update the same wallet the Store and next level read.
+                    ClaimReported?.Invoke(entry.level, response);
+                    if (await PlayerWallet.RefreshAfterMutationAsync(owner, session, environment) && this != null)
+                    {
+                        pending.entries.Remove(entry);
+                        Save();
+                    }
                     Debug.Log("[LevelRewards] Level " + entry.level + ": " + response.Status);
                 }
-                else if (response.Status == "invalid")
+                else
                 {
-                    Debug.LogWarning("[LevelRewards] Level " + entry.level + " is not in the deployed catalog; retained for retry after deployment.");
+                    ClaimReported?.Invoke(entry.level, response);
+                    if (response.Status == "invalid")
+                        Debug.LogWarning("[LevelRewards] Level " + entry.level + " is not in the deployed catalog; retained for retry after deployment.");
                 }
-                // pending is retained: never re-credit locally or assume that the server grant failed.
             }
             catch (Exception exception)
             {
@@ -118,8 +131,9 @@ namespace CloudServices
             }
             finally
             {
+                // Back off only this entry so a retired or undeployed level cannot starve later wins.
+                if (entry.retryAt <= Time.realtimeSinceStartup) entry.retryAt = Time.realtimeSinceStartup + RetrySeconds;
                 sending = false;
-                retryAt = processed ? 0f : Time.realtimeSinceStartup + RetrySeconds;
             }
         }
 

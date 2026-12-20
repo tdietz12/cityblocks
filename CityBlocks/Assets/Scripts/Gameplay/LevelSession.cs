@@ -282,6 +282,11 @@ namespace Gameplay
         {
             if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue || Definition == null ||
                 game == null || game.state != GameController.GameState.win) return;
+            if (Definition.returnToMainMenuAfterCompletion)
+            {
+                ReturnToMenu();
+                return;
+            }
             LevelDefinition next = LevelCatalog.NextInOrder(Definition);
             if (next == null) return;
             NavigateAfterWin(() => LevelFlow.StartById(LevelCatalog.GetId(next)), false);
@@ -289,20 +294,20 @@ namespace Gameplay
 
         private void NavigateAfterWin(System.Action continuation, bool returningToMenu)
         {
-            bool winning = game != null && game.state == GameController.GameState.win;
-            bool showAd = winning && Definition != null && Definition.showAdAfterWin;
+            bool eligibleExit = returningToMenu || (game != null && game.state == GameController.GameState.win);
+            bool showAd = eligibleExit && Definition != null && Definition.showAdAfterWin;
             if (!showAd && CloudServices.NoAdsDiagnostics.Enabled)
             {
                 _ = PowerUpStore.AdsRemoved; // Observe cached sources only; never request ads for an unflagged level.
                 CloudServices.NoAdsDiagnostics.RecordDecision(returningToMenu ?
                     CloudServices.NoAdsDiagnostics.Placement.ReturnToMenu : CloudServices.NoAdsDiagnostics.Placement.AfterWin,
-                    winning ? CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
+                    eligibleExit ? CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning);
             }
             TryNavigateAfterWin(ref winNavigationStarted, showAd, StableId,
                 returningToMenu, continuation, UnityAdsProvider.ShowAfterWin);
         }
 
-        // Shared by both win exits. Injected callbacks also allow verification without native ads or scene loads.
+        // Shared by menu exits and Next Level. Injected callbacks also allow verification without native ads or scene loads.
         internal static bool TryNavigateAfterWin(ref bool started, bool showAd, int levelNumber, bool returningToMenu,
             System.Action continuation, System.Action<int, System.Action, bool> requestAd)
         {

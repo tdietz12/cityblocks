@@ -11044,6 +11044,7 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7117214477636756825}
+  - {fileID: 3724319822135030040}
   - {fileID: 3316583978700806625}
   - {fileID: 6000407254750814311}
   - {fileID: 5901820344111833231}
@@ -11056,7 +11057,6 @@ RectTransform:
   - {fileID: 1263583571280538942}
   - {fileID: 8834661366558031008}
   - {fileID: 6263742034210825382}
-  - {fileID: 3724319822135030040}
   - {fileID: 7338858041524172344}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -12752,6 +12752,11 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 8566587590973405823}
     m_Modifications:
+    - target: {fileID: 1502509782087265815, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4122670321775241626, guid: 6d3ef60d1857847259162ab142d6d143,
         type: 3}
       propertyPath: m_Pivot.x
@@ -12854,8 +12859,38 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4596234012429410027, guid: 6d3ef60d1857847259162ab142d6d143,
         type: 3}
+      propertyPath: m_fontSize
+      value: 154.6715
+      objectReference: {fileID: 0}
+    - target: {fileID: 4596234012429410027, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_fontColor.a
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4596234012429410027, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_fontSizeBase
+      value: 154.6715
+      objectReference: {fileID: 0}
+    - target: {fileID: 4596234012429410027, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
       propertyPath: m_TextStyleHashCode
       value: -1183493901
+      objectReference: {fileID: 0}
+    - target: {fileID: 5033337289612451535, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 970.37036
+      objectReference: {fileID: 0}
+    - target: {fileID: 8890246600038794579, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 970.37036
+      objectReference: {fileID: 0}
+    - target: {fileID: 9038820819527727733, guid: 6d3ef60d1857847259162ab142d6d143,
+        type: 3}
+      propertyPath: m_BlocksRaycasts
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 9089858558470067078, guid: 6d3ef60d1857847259162ab142d6d143,
         type: 3}

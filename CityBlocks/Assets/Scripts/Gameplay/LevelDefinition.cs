@@ -86,6 +86,8 @@ namespace Gameplay
         public List<LevelObjective> objectives = new List<LevelObjective>();
         [HideInInspector] public List<GameObject> tutorialSteps = new List<GameObject>();
         public bool showAdAfterWin = true;
+        [Tooltip("Return to the main menu from the win screen instead of offering the next level.")]
+        public bool returnToMainMenuAfterCompletion = true;
 
         [Header("First Win Rewards")]
         [Tooltip("Granted once per player for the first win of this level; replays do not grant these rewards. Export and deploy reward configuration after editing.")]

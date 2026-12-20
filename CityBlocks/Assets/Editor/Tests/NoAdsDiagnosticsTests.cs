@@ -106,17 +106,19 @@ namespace CityBlocks.EditorTests
                 int returnStart = sessionSource.IndexOf("public void ReturnToMenu()", StringComparison.Ordinal);
                 int returnEnd = sessionSource.IndexOf("public void ExitToMenu()", returnStart, StringComparison.Ordinal);
                 string returnBody = sessionSource.Substring(returnStart, returnEnd - returnStart);
-                Check(returnBody.Contains("if (game != null && game.state == GameController.GameState.win && Definition.showAdAfterWin)\n                UnityAdsProvider.ShowBeforeReturningToMenu(Definition.levelNumber, LevelFlow.GoToMenu);"),
-                    "Original ad eligibility or provider path changed.");
-                Check(Count(returnBody, "LevelFlow.GoToMenu();") == 1 && Count(returnBody, "UnityAdsProvider.ShowBeforeReturningToMenu(") == 1,
-                    "Menu navigation/provider routing duplicated.");
-                int diagnosticGate = returnBody.IndexOf("if (CloudServices.NoAdsDiagnostics.Enabled)", StringComparison.Ordinal);
-                Check(diagnosticGate >= 0 && diagnosticGate < returnBody.IndexOf("_ = PowerUpStore.AdsRemoved;", StringComparison.Ordinal) &&
-                    diagnosticGate < returnBody.IndexOf("NoAdsDiagnostics.RecordDecision", StringComparison.Ordinal), "Release caller evaluates extra entitlement facts or emits diagnostics.");
-                Check(returnBody.Contains("Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning") &&
-                    !returnBody.Contains("Decision.NoAdsSuppressed"), "Caller policy bypass incorrectly labelled as suppression.");
+                int navigationStart = sessionSource.IndexOf("private void NavigateAfterWin(", StringComparison.Ordinal);
+                int navigationEnd = sessionSource.IndexOf("internal static bool TryNavigateAfterWin(", navigationStart, StringComparison.Ordinal);
+                string navigationBody = sessionSource.Substring(navigationStart, navigationEnd - navigationStart);
+                Check(Count(returnBody, "NavigateAfterWin(LevelFlow.GoToMenu, true);") == 1 &&
+                    Count(navigationBody, "returningToMenu, continuation, UnityAdsProvider.ShowAfterWin);") == 1,
+                    "Menu navigation must use the shared ad-provider route exactly once.");
+                int diagnosticGate = navigationBody.IndexOf("if (!showAd && CloudServices.NoAdsDiagnostics.Enabled)", StringComparison.Ordinal);
+                Check(diagnosticGate >= 0 && diagnosticGate < navigationBody.IndexOf("_ = PowerUpStore.AdsRemoved;", StringComparison.Ordinal) &&
+                    diagnosticGate < navigationBody.IndexOf("NoAdsDiagnostics.RecordDecision", StringComparison.Ordinal), "Release caller evaluates extra entitlement facts or emits diagnostics.");
+                Check(navigationBody.Contains("eligibleExit ? CloudServices.NoAdsDiagnostics.Decision.LevelPolicyDisabled : CloudServices.NoAdsDiagnostics.Decision.NotWinning") &&
+                    !navigationBody.Contains("Decision.NoAdsSuppressed"), "Caller policy bypass incorrectly labelled as suppression.");
                 foreach (string forbidden in new[] { "Advertisement.", "RequestInterstitialAfterWin", "RefreshAsync", "EnsureSignedInAsync", "SignInAsync", "RecoverGameCenterAsync", "Redeem", "ConfirmPurchase", "PlayerPrefs", "showAdAfterWin =" })
-                    Check(!returnBody.Contains(forbidden), "Caller diagnostic adds an unauthorized operation: " + forbidden);
+                    Check(!returnBody.Contains(forbidden) && !navigationBody.Contains(forbidden), "Caller diagnostic adds an unauthorized operation: " + forbidden);
             }
             finally
             {

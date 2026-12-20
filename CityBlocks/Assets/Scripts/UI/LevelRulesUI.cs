@@ -70,6 +70,10 @@ namespace UI
         [SerializeField] private WinCelebrationController _winCelebration;
         [SerializeField] private Button nextLevelButton;
         [SerializeField] private Button winMenuButton;
+        private CloudServices.LevelWinRewardResult _winReward;
+        private RectTransform _winRewardGrid;
+        private TMP_Text _winRewardStatus;
+        private readonly TMP_Text[] _winRewardTiles = new TMP_Text[6];
         [SerializeField] private GameObject lossPanel;
         [SerializeField] private Button retryButton;
         [SerializeField] private Button lossMenuButton;
@@ -156,10 +160,12 @@ namespace UI
 
         private void OnEnable()
         {
+            CloudServices.LevelWinRewardQueue.ClaimReported += OnWinRewardReported;
             if (game != null) { BindScorePresentation(); BindObstaclePresentation(); }
         }
         private void OnDisable()
         {
+            CloudServices.LevelWinRewardQueue.ClaimReported -= OnWinRewardReported;
             _deferredResult = 0;
             if (_scoreFeedback != null) _scoreFeedback.onDisplayedScoreChanged -= Refresh;
             if (_obstacleProgressGrid != null) _obstacleProgressGrid.onObstacleProgressChanged -= Refresh;
@@ -274,6 +280,7 @@ namespace UI
         /// </summary>
         public void Bind(LevelSession levelSession, GameController gameController)
         {
+            _winReward = null;
             session = levelSession;
             game = gameController;
             BindScorePresentation();
@@ -371,6 +378,7 @@ namespace UI
             if (game != null && game.IsPowerUpRequestPending) return;
             if (game != null) game.state = GameController.GameState.start;
             SetPanelActive(playPanel, false);
+            SetStartButtonLayout(showBack: true);
             SetPanelActive(startPanel, true);
             if (playButtonLabel != null) playButtonLabel.text = "RESUME";
 
@@ -611,16 +619,128 @@ namespace UI
                 QueueResultPresentation(1);
                 return;
             }
+            RefreshWinRewards();
+            if (nextLevelButton != null && session != null)
+            {
+                if (winMenuButton != null) winMenuButton.gameObject.SetActive(false);
+                nextLevelButton.interactable = true;
+                nextLevelButton.gameObject.SetActive(true);
+                var next = (RectTransform)nextLevelButton.transform;
+                next.anchoredPosition = new Vector2(0f, next.anchoredPosition.y);
+                var label = nextLevelButton.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = "CONTINUE";
+            }
+
             SetPanelActive(winPanel, true);
             if (_winCelebration != null) _winCelebration.Trigger();
             SetPanelActive(playPanel, false);
-
-            if (nextLevelButton != null && session != null)
-            {
-                nextLevelButton.interactable = LevelCatalog.NextInOrder(session.Definition) != null;
-            }
-
             Refresh();
+        }
+
+        private void OnWinRewardReported(int levelId, CloudServices.LevelWinRewardResult result)
+        {
+            if (session == null || game == null || game.state != GameController.GameState.win ||
+                session.StableId != levelId || _winReward?.Status == "applied") return;
+            _winReward = result;
+            if (winPanel != null && winPanel.activeSelf) RefreshWinRewards();
+        }
+
+        private void RefreshWinRewards()
+        {
+            if (game == null || !EnsureWinRewardTiles()) return;
+            int count = 0;
+            SetWinRewardTile(ref count, "Points", game.score, false);
+            string status = "";
+            switch (_winReward?.Status)
+            {
+                case "applied":
+                    AddWinGrant(ref count, "COINS", "Coins");
+                    AddWinGrant(ref count, "PU_DELETE", "Delete");
+                    AddWinGrant(ref count, "PU_LEVELUP", "Level Up");
+                    AddWinGrant(ref count, "PU_LOOKAHEAD", "Look Ahead");
+                    AddWinGrant(ref count, "PU_EXTRATURNS", "Extra Turns");
+                    if (count == 1) status = "No first-win rewards for this level.";
+                    break;
+                case "already_claimed": status = "First-win rewards already claimed."; break;
+                case "invalid": status = "Rewards unavailable. Your win is saved for retry."; break;
+            }
+            _winRewardStatus.text = status;
+            for (int i = count; i < _winRewardTiles.Length; i++)
+                _winRewardTiles[i].transform.parent.gameObject.SetActive(false);
+        }
+
+        private void AddWinGrant(ref int count, string key, string label)
+        {
+            if (_winReward.Granted != null && _winReward.Granted.TryGetValue(key, out long amount) && amount > 0)
+                SetWinRewardTile(ref count, label, amount, true);
+        }
+
+        private void SetWinRewardTile(ref int count, string label, long amount, bool showPlus)
+        {
+            TMP_Text tile = _winRewardTiles[count++];
+            tile.text = $"<size=23>{(showPlus ? "+" : "")}{amount:N0}</size>\n{label}";
+            tile.transform.parent.gameObject.SetActive(true);
+        }
+
+        private bool EnsureWinRewardTiles()
+        {
+            if (_winRewardGrid != null) return true;
+            if (winPanel == null || nextLevelButton == null || winMenuButton == null ||
+                nextLevelButton.transform.parent is not RectTransform card || winMenuButton.transform.parent != card ||
+                card.GetComponent<UnityEngine.UI.Image>() is not UnityEngine.UI.Image background ||
+                card.GetComponentInChildren<TMP_Text>(true) is not TMP_Text title || title.transform.parent != card) return false;
+
+            card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 318f);
+            title.rectTransform.anchoredPosition = new Vector2(title.rectTransform.anchoredPosition.x, 117f);
+            foreach (RectTransform button in new[] { (RectTransform)nextLevelButton.transform, (RectTransform)winMenuButton.transform })
+                button.anchoredPosition = new Vector2(button.anchoredPosition.x, -114f);
+
+            _winRewardGrid = new GameObject("WinRewardTiles", typeof(RectTransform), typeof(UnityEngine.UI.GridLayoutGroup)).GetComponent<RectTransform>();
+            _winRewardGrid.gameObject.layer = card.gameObject.layer;
+            _winRewardGrid.SetParent(card, false);
+            _winRewardGrid.sizeDelta = new Vector2(290f, 130f);
+            _winRewardGrid.anchoredPosition = new Vector2(0f, 19f);
+            var layout = _winRewardGrid.GetComponent<UnityEngine.UI.GridLayoutGroup>();
+            layout.cellSize = new Vector2(90f, 60f);
+            layout.spacing = new Vector2(8f, 8f);
+            layout.constraint = UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 3;
+            layout.childAlignment = TextAnchor.UpperCenter;
+            for (int i = 0; i < _winRewardTiles.Length; i++)
+            {
+                var tile = new GameObject("RewardTile", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                tile.layer = card.gameObject.layer;
+                tile.transform.SetParent(_winRewardGrid, false);
+                var image = tile.GetComponent<UnityEngine.UI.Image>();
+                image.sprite = background.sprite;
+                image.type = background.type;
+                image.color = new Color(0.13f, 0.20f, 0.30f, 1f);
+                image.raycastTarget = false;
+                var text = CreateWinRewardText(tile.transform, title, "Value", 13f);
+                text.rectTransform.anchorMin = Vector2.zero;
+                text.rectTransform.anchorMax = Vector2.one;
+                text.rectTransform.offsetMin = new Vector2(3f, 0f);
+                text.rectTransform.offsetMax = new Vector2(-3f, 0f);
+                _winRewardTiles[i] = text;
+            }
+            _winRewardStatus = CreateWinRewardText(card, title, "RewardStatus", 13f);
+            _winRewardStatus.color = title.color;
+            _winRewardStatus.rectTransform.sizeDelta = new Vector2(290f, 30f);
+            _winRewardStatus.rectTransform.anchoredPosition = new Vector2(0f, -65f);
+            return true;
+        }
+
+        private static TMP_Text CreateWinRewardText(Transform parent, TMP_Text template, string objectName, float fontSize)
+        {
+            var text = new GameObject(objectName, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            text.gameObject.layer = parent.gameObject.layer;
+            text.transform.SetParent(parent, false);
+            text.font = template.font;
+            text.fontSize = fontSize;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
         }
 
         /// <summary>
@@ -725,11 +845,17 @@ namespace UI
         public void ActivatePreview() => ActivateLookAhead();
 
         /// <summary>
-        /// Loads the next campaign level.
+        /// Continues from a campaign win to the next level or the main menu.
         /// </summary>
         public void NextLevel()
         {
-            if (session == null) return;
+            if (session == null || session.Definition == null || game == null || game.state != GameController.GameState.win) return;
+            if (session.Definition.returnToMainMenuAfterCompletion || LevelCatalog.NextInOrder(session.Definition) == null)
+            {
+                ReturnToMenu();
+                return;
+            }
+
             if (_winCelebration != null) _winCelebration.Clear();
             session.NextLevel();
         }
@@ -856,9 +982,24 @@ namespace UI
             if (powerUpPanel_LevelUp != null) powerUpPanel_LevelUp.SetActive(false);
         }
 
+        private float? _playButtonWithBackX;
+
+        private void SetStartButtonLayout(bool showBack)
+        {
+            if (startBackButton != null) startBackButton.gameObject.SetActive(showBack);
+            if (playButton == null) return;
+
+            var rect = (RectTransform)playButton.transform;
+            Vector2 position = rect.anchoredPosition;
+            _playButtonWithBackX ??= position.x;
+            position.x = showBack ? _playButtonWithBackX.Value : 0f;
+            rect.anchoredPosition = position;
+        }
+
         private void UpdatePlayOrStartPanels()
         {
             bool isPlaying = game != null && game.state == GameController.GameState.play;
+            SetStartButtonLayout(showBack: !_showingEntryObjectives);
             SetPanelActive(startPanel, !isPlaying);
             SetPanelActive(playPanel, isPlaying);
         }

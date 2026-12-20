@@ -203,15 +203,18 @@ namespace CloudServices
         }
 
         /// <summary>Discard pre-redemption Bootstrap work, then fetch a fresh wallet for the exact purchase session.</summary>
-        internal static async Task<bool> RefreshAfterPurchaseAsync(string owner, long session)
+        internal static Task<bool> RefreshAfterPurchaseAsync(string owner, long session) =>
+            RefreshAfterMutationAsync(owner, session, CloudBootstrap.EnvironmentName);
+
+        internal static async Task<bool> RefreshAfterMutationAsync(string owner, long session, string environment)
         {
-            if (!ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName)) return false;
+            if (!ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return false;
             revision++;
             var previous = refreshTask;
             if (previous != null && !previous.IsCompleted) await previous;
-            if (!ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName)) return false;
+            if (!ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return false;
             bool refreshed = await RefreshAsync();
-            return refreshed && ApplePurchaseRecovery.SessionMatches(owner, session, CloudBootstrap.EnvironmentName);
+            return refreshed && ApplePurchaseRecovery.SessionMatches(owner, session, environment);
         }
 
         private static async Task<bool> RefreshInternalAsync()

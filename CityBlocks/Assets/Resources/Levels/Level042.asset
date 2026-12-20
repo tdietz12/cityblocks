@@ -19,33 +19,34 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
   - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 0}
     - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
     - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
-  - cells:
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
+    - {fileID: 0}
   - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
@@ -69,10 +70,10 @@ MonoBehaviour:
   - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
       type: 3}
     weight: 1
-  levelNumber: 40
+  levelNumber: 39
   difficulty: 1
-  columns: 4
-  rows: 7
+  columns: 5
+  rows: 6
   grid: []
   unavailableCells: []
   startingBlocks: []
@@ -87,7 +88,7 @@ MonoBehaviour:
       type: 3}
     useRemovalTarget: 0
   - type: 1
-    target: 380
+    target: 375
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []

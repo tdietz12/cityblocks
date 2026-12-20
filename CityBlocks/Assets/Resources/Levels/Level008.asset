@@ -76,7 +76,8 @@ MonoBehaviour:
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []
-  showAdAfterWin: 1
+  showAdAfterWin: 0
+  returnToMainMenuAfterCompletion: 1
   firstWinRewards:
     coins: 20
     deleteUses: 0

@@ -192,7 +192,9 @@ namespace Editor
             EditorGUILayout.PropertyField(moveLimitProp);
             _objectiveList.DoLayoutList();
             EditorGUILayout.HelpBox("A removal target counts pieces removed even when others remain. Without a target, all starting and ordered pieces of that type must be removed.", MessageType.Info);
-            EditorGUILayout.PropertyField(showAdAfterWinProp);
+            EditorGUILayout.PropertyField(showAdAfterWinProp, new GUIContent("Show Ad After Completion",
+                "Check for an interstitial when returning to the main menu from this level, or when advancing after a win."));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(LevelDefinition.returnToMainMenuAfterCompletion)));
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("First Win Rewards", EditorStyles.boldLabel);
             using (new EditorGUI.DisabledScope(true)) EditorGUILayout.IntField("Coins (difficulty)", (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.VeryHard ? 100 : (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.Hard ? 50 : 20);

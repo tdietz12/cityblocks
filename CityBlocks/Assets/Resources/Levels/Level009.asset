@@ -49,19 +49,19 @@ MonoBehaviour:
   _weightedQueue:
   - prefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
       type: 3}
-    weight: 9
-  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
-      type: 3}
-    weight: 7
-  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
-      type: 3}
-    weight: 5
+    weight: 2
   - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
       type: 3}
     weight: 1
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 2
   - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
       type: 3}
     weight: 1
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 2
   levelNumber: 7
   difficulty: 0
   columns: 3
@@ -80,6 +80,7 @@ MonoBehaviour:
     useRemovalTarget: 0
   tutorialSteps: []
   showAdAfterWin: 0
+  returnToMainMenuAfterCompletion: 1
   firstWinRewards:
     coins: 20
     deleteUses: 0

@@ -12,6 +12,10 @@ namespace UI
             {
                 rulesUI.ReturnToMenu();
             }
+            else if (LevelFlow.ActiveSession != null)
+            {
+                LevelFlow.ActiveSession.ReturnToMenu();
+            }
             else
             {
                 LevelFlow.GoToMenu();

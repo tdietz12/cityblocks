@@ -89,20 +89,20 @@ MonoBehaviour:
   randomMaximumLevel: 6
   moveLimit: 30
   objectives:
+  - type: 1
+    target: 2000
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
   - type: 2
     target: 5
     towerPrefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
       type: 3}
-    useRemovalTarget: 0
-  - type: 1
-    target: 2000
-    towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []
   showAdAfterWin: 0
   firstWinRewards:
     coins: 20
     deleteUses: 0
-    levelUpUses: 0
+    levelUpUses: 1
     lookAheadUses: 0
     extraTurnsUses: 0

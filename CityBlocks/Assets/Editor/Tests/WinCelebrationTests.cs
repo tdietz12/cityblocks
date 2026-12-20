@@ -118,6 +118,67 @@ namespace EditorTests
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
         }
+
+        [MenuItem("Tools/City Blocks/Tests/Win Reward Tile Checks")]
+        public static void RunRewardTiles()
+        {
+            int checks = 0;
+            var scene = EditorSceneManager.NewPreviewScene();
+            try
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/LevelRulesUI.prefab");
+                CheckRewardTiles((GameObject)PrefabUtility.InstantiatePrefab(prefab, scene), ref checks);
+                foreach (var sceneUi in UnityEngine.Object.FindObjectsByType<global::UI.LevelRulesUI>(FindObjectsInactive.Include))
+                    if (sceneUi.gameObject.scene.path == "Assets/Scenes/EndlessMode.unity")
+                    {
+                        var copy = UnityEngine.Object.Instantiate(sceneUi.gameObject);
+                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(copy, scene);
+                        CheckRewardTiles(copy, ref checks);
+                    }
+                Debug.Log("Win Reward Tiles: " + checks + " isolated checks passed.");
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        private static void CheckRewardTiles(GameObject root, ref int checks)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var ui = root.GetComponent<global::UI.LevelRulesUI>();
+            var gameObject = new GameObject("WinRewardTestGame");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(gameObject, root.scene);
+            gameObject.SetActive(false);
+            var game = gameObject.AddComponent<Gameplay.GameController>();
+            game.score = 2450;
+            var type = ui.GetType();
+            type.GetField("game", hidden).SetValue(ui, game);
+            type.GetField("session", hidden).SetValue(ui, gameObject.AddComponent<Gameplay.LevelSession>());
+            var refresh = type.GetMethod("RefreshWinRewards", hidden);
+            refresh.Invoke(ui, null);
+            var tiles = (TMPro.TMP_Text[])type.GetField("_winRewardTiles", hidden).GetValue(ui);
+            var status = (TMPro.TMP_Text)type.GetField("_winRewardStatus", hidden).GetValue(ui);
+            Check(tiles[0] != null && tiles[0].text.Contains(2450.ToString("N0")) && tiles[0].text.Contains("Points") && status.text.Contains("pending"), ref checks, "Points and pending reward text");
+            var result = new CloudServices.LevelWinRewardResult { Status = "applied" };
+            foreach (string key in new[] { "COINS", "PU_DELETE", "PU_LEVELUP", "PU_LOOKAHEAD", "PU_EXTRATURNS" }) result.Granted[key] = 1;
+            type.GetField("_winReward", hidden).SetValue(ui, result);
+            refresh.Invoke(ui, null);
+            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[3].text.Contains("Level Up") && status.text == "", ref checks, "All confirmed rewards fit the tile set");
+            var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
+            grid.parent.parent.gameObject.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(grid);
+            var card = (RectTransform)grid.parent;
+            var corners = new Vector3[4];
+            foreach (var text in tiles)
+            {
+                var rect = (RectTransform)text.transform.parent;
+                rect.GetWorldCorners(corners);
+                Check(rect.rect.width > 0 && !text.raycastTarget && corners.All(c => card.rect.Contains((Vector2)card.InverseTransformPoint(c))), ref checks, "Positive, non-blocking tile within the win card");
+            }
+            result.Status = "already_claimed";
+            refresh.Invoke(ui, null);
+            Check(tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf) && status.text.Contains("already claimed"), ref checks, "Replay does not advertise previously granted rewards");
+        }
+
         private static void Check(bool condition, ref int checks, string description)
         {
             if(!condition)throw new InvalidOperationException("Win celebration check failed: " + description);

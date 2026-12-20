@@ -33,6 +33,14 @@ namespace CityBlocks.EditorTests
                 var first = JObject.Parse(PlayerPrefs.GetString(queueKey));
                 Check(((JArray)first["entries"]).Count == 2, "Repeated wins must deduplicate per player/level.");
                 Check((string)first["entries"][0]["playerId"] == "queue-test-A", "Offline wins must retain their last known player ID.");
+                var select = typeof(CloudServices.LevelWinRewardQueue).GetMethod("FindReadyClaim", BindingFlags.Static | BindingFlags.NonPublic);
+                object firstClaim = select.Invoke(null, new object[] { "queue-test-A", 0f });
+                var retryAt = firstClaim.GetType().GetField("retryAt");
+                var level = firstClaim.GetType().GetField("level");
+                retryAt.SetValue(firstClaim, 30f);
+                object nextClaim = select.Invoke(null, new object[] { "queue-test-A", 1f });
+                Check(nextClaim != null && (int)level.GetValue(nextClaim) == 11, "A backed-off claim must not block the next level.");
+                Check(ReferenceEquals(select.Invoke(null, new object[] { "queue-test-A", 30f }), firstClaim), "A backed-off claim must remain eligible to retry.");
                 field.SetValue(null, null); // Simulate restart reading the persisted queue.
                 PlayerPrefs.SetString(walletKey, "{\"playerId\":\"queue-test-B\"}");
                 CloudServices.LevelWinRewardQueue.Enqueue(10);
@@ -42,7 +50,7 @@ namespace CityBlocks.EditorTests
                 CloudServices.LevelWinRewardQueue.Enqueue(0);
                 Check(((JArray)JObject.Parse(PlayerPrefs.GetString(queueKey))["entries"]).Count == 3, "Invalid levels must not enqueue.");
                 SessionState.SetBool("LevelWinRewardQueueTests.Passed", true);
-                Debug.Log("[LevelWinRewardQueueTests] 5 persistence checks passed; no cloud calls made.");
+                Debug.Log("[LevelWinRewardQueueTests] 7 persistence and retry checks passed; no cloud calls made.");
             }
             finally
             {
