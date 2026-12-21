@@ -99,10 +99,10 @@ namespace EditorTools
                     try
                     {
                         int count = RenameLevelFiles(catalog, count => EditorUtility.DisplayDialog("Rename Level Files",
-                            $"Rename {count} level or tutorial files to match the current catalog order? Files stay in their folders. Shared tutorial prefabs, stable IDs and Unity references are unchanged. File renames are not recorded in Unity Undo.",
+                            $"Rename {count} level or tutorial files to match the current catalog order and append Notes to level asset names? Files stay in their folders. Shared tutorial prefabs, stable IDs and Unity references are unchanged. File renames are not recorded in Unity Undo.",
                             "Rename Files", "Cancel"));
                         if (count >= 0)
-                            _renameStatus = count == 0 ? "Level and tutorial file names already match the catalog order." : $"Renamed {count} level or tutorial files.";
+                            _renameStatus = count == 0 ? "File names already match the catalog order and level notes." : $"Renamed {count} level or tutorial files.";
                         _editError = null;
                     }
                     catch (Exception exception) { _editError = exception.Message; }
@@ -132,7 +132,14 @@ namespace EditorTools
                 if (!seen.Add(source))
                     throw new InvalidOperationException($"Catalog position {position} repeats '{source}'. Remove the duplicate before renaming.");
 
-                AddMove(level, source, LevelFileStem(position) + ".asset");
+                string notes = (level.Notes ?? string.Empty).Trim();
+                const string invalidFilenameCharacters = "<>:\"/\\|?*";
+                char[] suffix = notes.ToCharArray();
+                for (int i = 0; i < suffix.Length; i++)
+                    if (char.IsControl(suffix[i]) || invalidFilenameCharacters.IndexOf(suffix[i]) >= 0)
+                        suffix[i] = '_';
+                notes = new string(suffix).TrimEnd(' ', '.');
+                AddMove(level, source, LevelFileStem(position) + (notes.Length == 0 ? "" : " - " + notes) + ".asset");
                 if (level.OrderedQueue != null)
                     foreach (PrefabQueueEntry entry in level.OrderedQueue) CollectTutorials(entry?.tutorialSteps, position);
                 CollectTutorials(level.tutorialSteps, position);

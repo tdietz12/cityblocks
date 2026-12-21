@@ -9,6 +9,7 @@ namespace Editor
     public partial class LevelDefinitionEditor : UnityEditor.Editor
     {
         private LevelDefinition levelDef;
+        private SerializedProperty _notesProp;
         private SerializedProperty levelNumberProp;
         private SerializedProperty difficultyProp;
         private SerializedProperty columnsProp;
@@ -42,8 +43,9 @@ namespace Editor
                 SerializedProperty property = sourceObject.GetIterator();
                 while (property.Next(true))
                 {
-                    // Only copy top-level setup fields, never Unity metadata or the level identity.
-                    if (property.depth != 0 || property.name.StartsWith("m_", StringComparison.Ordinal) || property.name == "levelNumber") continue;
+                    // Only copy top-level setup fields, never Unity metadata or per-level naming metadata.
+                    if (property.depth != 0 || property.name.StartsWith("m_", StringComparison.Ordinal) ||
+                        property.name == "levelNumber" || property.name == "_notes") continue;
                     destinationObject.CopyFromSerializedProperty(property);
                 }
                 Undo.SetCurrentGroupName("Paste Level Setup");
@@ -59,6 +61,7 @@ namespace Editor
         private void OnEnable()
         {
             levelDef = (LevelDefinition)target;
+            _notesProp = serializedObject.FindProperty("_notes");
             levelNumberProp = serializedObject.FindProperty("levelNumber");
             difficultyProp = serializedObject.FindProperty("difficulty");
             columnsProp = serializedObject.FindProperty("columns");
@@ -71,8 +74,10 @@ namespace Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
+            EditorGUILayout.PropertyField(_notesProp);
             if (!levelDef.UsesPrefabDefinition)
             {
+                serializedObject.ApplyModifiedProperties();
                 EditorGUILayout.HelpBox("This level uses the legacy format. Use Tools / City Blocks / Levels / Migrate All Levels to Prefabs. Existing data is preserved until migration passes validation.", MessageType.Info);
                 return;
             }

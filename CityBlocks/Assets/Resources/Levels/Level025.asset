@@ -18,47 +18,24 @@ MonoBehaviour:
   - cells:
     - {fileID: 0}
     - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
     - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
   - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
@@ -82,25 +59,25 @@ MonoBehaviour:
   - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
       type: 3}
     weight: 1
-  levelNumber: 22
+  levelNumber: 24
   difficulty: 1
-  columns: 7
-  rows: 6
+  columns: 4
+  rows: 5
   grid: []
   unavailableCells: []
   startingBlocks: []
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 5
+  moveLimit: 0
   objectives:
   - type: 0
-    target: 5
-    towerPrefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
+    target: 6
+    towerPrefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
       type: 3}
     useRemovalTarget: 0
   - type: 1
-    target: 10000
+    target: 300
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []

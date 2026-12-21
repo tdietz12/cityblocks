@@ -714,6 +714,7 @@ namespace UI
                 var image = tile.GetComponent<UnityEngine.UI.Image>();
                 image.sprite = background.sprite;
                 image.type = background.type;
+                image.pixelsPerUnitMultiplier = 8f;
                 image.color = new Color(0.13f, 0.20f, 0.30f, 1f);
                 image.raycastTarget = false;
                 var text = CreateWinRewardText(tile.transform, title, "Value", 13f);

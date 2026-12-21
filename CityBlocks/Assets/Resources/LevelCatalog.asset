@@ -14,10 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Gameplay.LevelCatalogDefinition
   _levels:
   - {fileID: 11400000, guid: a6975a9bac614dedbf9fbd8d157ba2b6, type: 2}
-  - {fileID: 11400000, guid: 46958acdc33f74c5d89660aefe30b93c, type: 2}
   - {fileID: 11400000, guid: 7c01e35e090b487f8229788d27f40513, type: 2}
   - {fileID: 11400000, guid: c4d0beb828d94382a2aa29ba11ab21a4, type: 2}
-  - {fileID: 11400000, guid: cf9cf59ece4774dfaa216b9c9106279e, type: 2}
   - {fileID: 11400000, guid: 572300fc57e74efc8e1456d58b08e5b8, type: 2}
   - {fileID: 11400000, guid: 011d40c55ba34eb38c3ba839b3658d6b, type: 2}
   - {fileID: 11400000, guid: 4c384c3ed8624e31995c9fbcaac69ec9, type: 2}

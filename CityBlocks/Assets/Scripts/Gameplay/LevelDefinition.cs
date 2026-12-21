@@ -72,6 +72,9 @@ namespace Gameplay
     {
         // Legacy import/compatibility metadata only. Campaign position and stable ID belong to the catalog.
         [HideInInspector] public int levelNumber = 1;
+        [SerializeField, Tooltip("Optional suffix for this asset's filename when Rename Level Files by Position is run in the catalog.")]
+        private string _notes = string.Empty;
+        public string Notes => _notes;
         public LevelDifficulty difficulty;
         [Range(3, 7)] public int columns = 4;
         [Range(3, 7)] public int rows = 6;
