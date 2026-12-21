@@ -72,7 +72,6 @@ namespace UI
         [SerializeField] private Button winMenuButton;
         private CloudServices.LevelWinRewardResult _winReward;
         private RectTransform _winRewardGrid;
-        private TMP_Text _winRewardStatus;
         private readonly TMP_Text[] _winRewardTiles = new TMP_Text[6];
         [SerializeField] private GameObject lossPanel;
         [SerializeField] private Button retryButton;
@@ -650,21 +649,14 @@ namespace UI
             if (game == null || !EnsureWinRewardTiles()) return;
             int count = 0;
             SetWinRewardTile(ref count, "Points", game.score, false);
-            string status = "";
-            switch (_winReward?.Status)
+            if (_winReward?.Status == "applied")
             {
-                case "applied":
-                    AddWinGrant(ref count, "COINS", "Coins");
-                    AddWinGrant(ref count, "PU_DELETE", "Delete");
-                    AddWinGrant(ref count, "PU_LEVELUP", "Level Up");
-                    AddWinGrant(ref count, "PU_LOOKAHEAD", "Look Ahead");
-                    AddWinGrant(ref count, "PU_EXTRATURNS", "Extra Turns");
-                    if (count == 1) status = "No first-win rewards for this level.";
-                    break;
-                case "already_claimed": status = "First-win rewards already claimed."; break;
-                case "invalid": status = "Rewards unavailable. Your win is saved for retry."; break;
+                AddWinGrant(ref count, "COINS", "Coins");
+                AddWinGrant(ref count, "PU_DELETE", "Delete");
+                AddWinGrant(ref count, "PU_LEVELUP", "Level Up");
+                AddWinGrant(ref count, "PU_LOOKAHEAD", "Look Ahead");
+                AddWinGrant(ref count, "PU_EXTRATURNS", "Extra Turns");
             }
-            _winRewardStatus.text = status;
             for (int i = count; i < _winRewardTiles.Length; i++)
                 _winRewardTiles[i].transform.parent.gameObject.SetActive(false);
         }
@@ -724,10 +716,6 @@ namespace UI
                 text.rectTransform.offsetMax = new Vector2(-3f, 0f);
                 _winRewardTiles[i] = text;
             }
-            _winRewardStatus = CreateWinRewardText(card, title, "RewardStatus", 13f);
-            _winRewardStatus.color = title.color;
-            _winRewardStatus.rectTransform.sizeDelta = new Vector2(290f, 30f);
-            _winRewardStatus.rectTransform.anchoredPosition = new Vector2(0f, -65f);
             return true;
         }
 

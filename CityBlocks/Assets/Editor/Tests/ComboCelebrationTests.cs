@@ -122,6 +122,9 @@ namespace CityBlocks.EditorTests
                 // 4. Advance animation to mid-pop and verify banner, square ring expansion, and upward rising motion
                 Call(feedback, "Advance", 0.25f);
                 Check((bool)Property(celebration, "IsCelebrating"), "Celebration should be active at 0.3s into celebration");
+                var backdrop = celebration.GetComponent<UnityEngine.UI.Image>();
+                Check(backdrop != null && backdrop.color.a == 0f && backdrop.raycastTarget && group.blocksRaycasts,
+                    "Streak celebration must block taps without darkening the board");
                 Check(bannerRoot.localScale.x > 0.7f, "Headline banner must animate in");
                 Check(firstRing.sizeDelta.x > ringWidthEarly + 200f && Mathf.Abs(firstRing.sizeDelta.x - firstRing.sizeDelta.y) < 0.01f,
                     "Expanding square ring must expand rapidly outward with 1:1 square proportions");

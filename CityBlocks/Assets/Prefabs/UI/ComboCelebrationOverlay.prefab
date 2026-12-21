@@ -324,7 +324,7 @@ MonoBehaviour:
   _fadeInDuration: 0.18
   _popDuration: 0.28
   _fadeOutDuration: 0.3
-  _backdropPeakAlpha: 0.58
+  _backdropPeakAlpha: 0
   _headlineOvershootScale: 1.08
   _screenHorizontalPadding: 16
   _ringBurstCount: 28

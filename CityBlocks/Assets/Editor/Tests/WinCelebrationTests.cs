@@ -35,10 +35,10 @@ namespace EditorTests
                 foreach (string property in new[] { "winPanel", "lossPanel", "endlessLossPanel" })
                 {
                     var root = (GameObject)ui.FindProperty(property).objectReferenceValue;
-                    var dim = root.transform.Find("ResultBackdrop").GetComponent<UnityEngine.UI.Image>();
-                    Check(dim.color == new Color(.05f,.04f,.08f,.58f), ref checks, property + " combo dim color");
-                    Check(dim.transform.GetSiblingIndex() == 0 && dim.raycastTarget, ref checks, property + " dim behind buttons");
-                    Check(dim.rectTransform.anchorMin == Vector2.zero && dim.rectTransform.anchorMax == Vector2.one && dim.rectTransform.sizeDelta == Vector2.zero,
+                    var backdrop = root.transform.Find("ResultBackdrop").GetComponent<UnityEngine.UI.Image>();
+                    Check(backdrop.color.a == 0f, ref checks, property + " does not darken the board");
+                    Check(backdrop.transform.GetSiblingIndex() == 0 && backdrop.raycastTarget, ref checks, property + " input shield behind buttons");
+                    Check(backdrop.rectTransform.anchorMin == Vector2.zero && backdrop.rectTransform.anchorMax == Vector2.one && backdrop.rectTransform.sizeDelta == Vector2.zero,
                         ref checks, property + " full viewport");
                     Check(root.GetComponent<CanvasGroup>() != null, ref checks, property + " inherits fade");
                     Check(property == "winPanel" || root.GetComponent<global::UI.WinCelebrationController>() == null, ref checks, property + " no victory on loss");
@@ -155,14 +155,15 @@ namespace EditorTests
             var refresh = type.GetMethod("RefreshWinRewards", hidden);
             refresh.Invoke(ui, null);
             var tiles = (TMPro.TMP_Text[])type.GetField("_winRewardTiles", hidden).GetValue(ui);
-            var status = (TMPro.TMP_Text)type.GetField("_winRewardStatus", hidden).GetValue(ui);
-            Check(tiles[0] != null && tiles[0].text.Contains(2450.ToString("N0")) && tiles[0].text.Contains("Points") && status.text.Contains("pending"), ref checks, "Points and pending reward text");
+            var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
+            Check(tiles[0] != null && tiles[0].text.Contains(2450.ToString("N0")) && tiles[0].text.Contains("Points") &&
+                tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf), ref checks, "Points only before rewards are confirmed");
+            Check(grid.parent.Find("RewardStatus") == null, ref checks, "No reward status message on the win card");
             var result = new CloudServices.LevelWinRewardResult { Status = "applied" };
             foreach (string key in new[] { "COINS", "PU_DELETE", "PU_LEVELUP", "PU_LOOKAHEAD", "PU_EXTRATURNS" }) result.Granted[key] = 1;
             type.GetField("_winReward", hidden).SetValue(ui, result);
             refresh.Invoke(ui, null);
-            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[3].text.Contains("Level Up") && status.text == "", ref checks, "All confirmed rewards fit the tile set");
-            var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
+            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[3].text.Contains("Level Up"), ref checks, "All confirmed rewards fit the tile set");
             grid.parent.parent.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(grid);
@@ -176,7 +177,8 @@ namespace EditorTests
             }
             result.Status = "already_claimed";
             refresh.Invoke(ui, null);
-            Check(tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf) && status.text.Contains("already claimed"), ref checks, "Replay does not advertise previously granted rewards");
+            Check(tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf) && card.Find("RewardStatus") == null,
+                ref checks, "Replay neither advertises previously granted rewards nor shows a status message");
         }
 
         private static void Check(bool condition, ref int checks, string description)

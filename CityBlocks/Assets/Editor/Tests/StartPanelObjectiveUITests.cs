@@ -37,9 +37,9 @@ namespace EditorTests
                 start.GetComponent<CanvasGroup>().alpha = 1f;
                 var objectiveCard = start.GetComponentInChildren<global::UI.ObjectiveCardUI>(true);
                 var card = (RectTransform)start.transform.Find("Panel");
-                var dim = start.transform.Find("StartBackdrop").GetComponent<UnityEngine.UI.Image>();
-                Check(dim.transform.GetSiblingIndex() == 0 && dim.raycastTarget, ref checks, "Backdrop shields behind foreground");
-                Check(dim.color == new Color(.05f, .04f, .08f, .58f), ref checks, "Combo backdrop treatment");
+                var backdrop = start.transform.Find("StartBackdrop").GetComponent<UnityEngine.UI.Image>();
+                Check(backdrop.transform.GetSiblingIndex() == 0 && backdrop.raycastTarget, ref checks, "Backdrop shields behind foreground");
+                Check(backdrop.color.a == 0f, ref checks, "Match start does not darken the board");
                 definition.objectives = new List<LevelObjective>
                 {
                     new LevelObjective { type = LevelObjectiveType.ReachTowerLevel, target = 12 },
