@@ -153,7 +153,7 @@ GameObject:
   - component: {fileID: 6913208435682977930}
   - component: {fileID: 2268035089456229236}
   m_Layer: 5
-  m_Name: Level007_Tutorial1
+  m_Name: Level008_Tutorial1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

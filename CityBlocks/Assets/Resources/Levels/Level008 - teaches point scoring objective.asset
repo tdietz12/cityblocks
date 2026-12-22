@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
-  m_Name: Level007 - teaches point scoring objective
+  m_Name: Level008 - teaches point scoring objective
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   _formatVersion: 1
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
