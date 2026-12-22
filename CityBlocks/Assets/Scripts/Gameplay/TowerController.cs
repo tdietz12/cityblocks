@@ -55,19 +55,36 @@ namespace Gameplay
 
         [Header("Level Badge")]
         [SerializeField] private UnityEngine.UI.Image _levelColorPanel;
-        [Tooltip("Dark panel colors indexed by the level's ones digit (0–9). The number stays white.")]
-        [SerializeField] private Color[] _levelDigitColors =
+        public enum LevelTextColor { White, Black }
+
+        [System.Serializable]
+        private struct LevelDigitColor
         {
-            new Color32(55, 68, 84, 255),
-            new Color32(117, 87, 22, 255),
-            new Color32(139, 51, 47, 255),
-            new Color32(137, 69, 22, 255),
-            new Color32(76, 98, 31, 255),
-            new Color32(25, 101, 70, 255),
-            new Color32(23, 97, 110, 255),
-            new Color32(38, 73, 132, 255),
-            new Color32(91, 56, 133, 255),
-            new Color32(127, 45, 96, 255)
+            [Tooltip("Badge panel color for this digit.")]
+            public Color panelColor;
+            [Tooltip("Color of the level number drawn on the panel.")]
+            public LevelTextColor textColor;
+
+            public LevelDigitColor(Color32 panel, LevelTextColor text = LevelTextColor.White)
+            {
+                panelColor = panel;
+                textColor = text;
+            }
+        }
+
+        [Tooltip("Panel and number colors indexed by the level's ones digit (0–9).")]
+        [SerializeField] private LevelDigitColor[] _levelDigitColors =
+        {
+            new LevelDigitColor(new Color32(55, 68, 84, 255)),
+            new LevelDigitColor(new Color32(117, 87, 22, 255)),
+            new LevelDigitColor(new Color32(139, 51, 47, 255)),
+            new LevelDigitColor(new Color32(137, 69, 22, 255)),
+            new LevelDigitColor(new Color32(76, 98, 31, 255)),
+            new LevelDigitColor(new Color32(25, 101, 70, 255)),
+            new LevelDigitColor(new Color32(23, 97, 110, 255)),
+            new LevelDigitColor(new Color32(38, 73, 132, 255)),
+            new LevelDigitColor(new Color32(91, 56, 133, 255)),
+            new LevelDigitColor(new Color32(127, 45, 96, 255))
         };
 
         private float _badgeMaximumFontSize;
@@ -96,15 +113,18 @@ namespace Gameplay
 
         private void RefreshLevelBadge(int towerLevel)
         {
+            int digit = Mathf.Abs(towerLevel % 10);
+            bool hasDigitColor = _levelDigitColors != null && digit < _levelDigitColors.Length;
             if (levelText != null)
             {
                 levelText.text = towerLevel.ToString();
-                levelText.color = Color.white;
+                levelText.color = hasDigitColor && _levelDigitColors[digit].textColor == LevelTextColor.Black
+                    ? Color.black
+                    : Color.white;
                 FitLevelNumberToBox();
             }
-            int digit = Mathf.Abs(towerLevel % 10);
-            if (_levelColorPanel != null && _levelDigitColors != null && digit < _levelDigitColors.Length)
-                _levelColorPanel.color = _levelDigitColors[digit];
+            if (_levelColorPanel != null && hasDigitColor)
+                _levelColorPanel.color = _levelDigitColors[digit].panelColor;
         }
 
         private void Update()

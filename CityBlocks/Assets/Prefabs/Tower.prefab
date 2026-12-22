@@ -35,7 +35,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0.22, y: 0.22}
+  m_SizeDelta: {x: 0.26, y: 0.26}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &6632401327037052410
 CanvasRenderer:
@@ -92,8 +92,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 0.16
-  m_fontSizeBase: 0.16
+  m_fontSize: 0.18
+  m_fontSizeBase: 0.18
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -273,16 +273,26 @@ MonoBehaviour:
   _queueAdvanceDuration: 0.2
   _levelColorPanel: {fileID: 1441860336874167033}
   _levelDigitColors:
-  - {r: 0.21568628, g: 0.26666668, b: 0.32941177, a: 1}
-  - {r: 0.45882353, g: 0.34117648, b: 0.08627451, a: 1}
-  - {r: 0.54509807, g: 0.2, b: 0.18431373, a: 1}
-  - {r: 0.5372549, g: 0.27058825, b: 0.08627451, a: 1}
-  - {r: 0.29803923, g: 0.38431373, b: 0.12156863, a: 1}
-  - {r: 0.09803922, g: 0.39607844, b: 0.27450982, a: 1}
-  - {r: 0.09019608, g: 0.38039216, b: 0.43137255, a: 1}
-  - {r: 0.14901961, g: 0.28627452, b: 0.5176471, a: 1}
-  - {r: 0.35686275, g: 0.21960784, b: 0.52156866, a: 1}
-  - {r: 0.49803922, g: 0.1764706, b: 0.3764706, a: 1}
+  - panelColor: {r: 0.14117646, g: 0.73934644, b: 0.83137256, a: 1}
+    textColor: 0
+  - panelColor: {r: 0.83137256, g: 0.6473203, b: 0.14117646, a: 1}
+    textColor: 1
+  - panelColor: {r: 0.14117646, g: 0.32522866, b: 0.83137256, a: 1}
+    textColor: 0
+  - panelColor: {r: 0.6013072, g: 0.83137256, b: 0.14117646, a: 1}
+    textColor: 1
+  - panelColor: {r: 0.37124178, g: 0.14117646, b: 0.83137256, a: 1}
+    textColor: 0
+  - panelColor: {r: 0.18718949, g: 0.83137256, b: 0.14117646, a: 1}
+    textColor: 1
+  - panelColor: {r: 0.7853595, g: 0.14117646, b: 0.83137256, a: 1}
+    textColor: 0
+  - panelColor: {r: 0.14117646, g: 0.83137256, b: 0.50928104, a: 1}
+    textColor: 1
+  - panelColor: {r: 0.83137256, g: 0.14117646, b: 0.46326807, a: 1}
+    textColor: 0
+  - panelColor: {r: 0.14117646, g: 0.73934644, b: 0.83137256, a: 1}
+    textColor: 1
 --- !u!1 &6940232365303135751
 GameObject:
   m_ObjectHideFlags: 0
