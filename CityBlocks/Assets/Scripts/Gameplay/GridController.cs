@@ -40,6 +40,14 @@ namespace Gameplay
         private TowerController _mergeOwner;
         internal bool CanAnimate(TowerController tower) => _mergeOwner == null || _mergeOwner == tower;
 
+        internal bool TryBeginOrdinaryMerge(TowerController tower)
+        {
+            if (!CanAnimate(tower) || HasPendingMovement(tower)) return false;
+            // Unity's tower update order must not let an end of a settled match steal its middle.
+            // Only ready direct competitors can defer this request, and ties keep the old order.
+            return !tower.HasLargerCompetingMerge() && TryBeginMerge(tower);
+        }
+
         internal bool TryBeginMerge(TowerController tower)
         {
             if (_mergeOwner != null && _mergeOwner != tower) return false;

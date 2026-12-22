@@ -134,7 +134,7 @@ namespace CityBlocks.EditorTests
                 for (int columns = 3; columns <= 7; columns++) for (int rows = 3; rows <= 7; rows++)
                 {
                     Set(grid, "totalColumns", columns); Set(grid, "totalRows", rows + 1); camera.aspect = aspect;
-                    fitter.Invoke(null, new object[] { camera, columns, rows, Vector3.zero });
+                    fitter.Invoke(null, new object[] { camera, columns, rows, Vector3.zero, 1f });
                     Call(counter, "Reposition");
                     Rect bounds = layer.rect;
                     Vector2 half = new Vector2((float)Get(counter, "_textHalfWidth"), counterRect.rect.height * 0.5f) * (float)Get(feedback, "_pulseScale");

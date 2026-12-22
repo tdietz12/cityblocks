@@ -182,6 +182,9 @@ private static void ReplayAndExport()
     var d = Definition(1, queue: new[] { T(1), T(1), T(9) }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 2) });
     var batch = Complete(d, Options(2)); string json = LevelSimulationReplay.ToJson(batch);
     var copy = LevelSimulationReplay.FromJson(json); var replay = new LevelSimulationReplay(copy, 0);
+    var oldRules = JsonUtility.FromJson<SimulationBatchRecord>(json);
+    oldRules.simulatorVersion = "numeric-engine-v2-merge-first";
+    Reject(() => LevelSimulationReplay.ValidateBatch(oldRules), "old merge-rule captures are not replayed with new rules");
     Check(copy.definition.fingerprint == d.Fingerprint && copy.runs.Count == 2, "captured definition and runs survive JSON");
     var fractional = Definition(weights: new[] { new SimulationWeight(T(1), (double)0.1f), new SimulationWeight(T(2), (double)0.2f) });
     var weightsRecord = JsonUtility.FromJson<SimulationDefinitionRecord>(JsonUtility.ToJson(LevelSimulationReplay.CaptureDefinition(fractional)));

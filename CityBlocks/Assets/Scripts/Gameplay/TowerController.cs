@@ -140,7 +140,7 @@ namespace Gameplay
             if (IsAnimating || grid == null || !grid.CanAnimate(this)) return;
             if (_placementPending && grid.TryBeginMerge(this)) StartCoroutine(RunMotion(PlaceAtFullColumn()));
             else if (drop) StartCoroutine(RunMotion(Drop()));
-            else if (merge && !grid.HasPendingMovement(this) && grid.TryBeginMerge(this))
+            else if (merge && grid.TryBeginOrdinaryMerge(this))
                 StartCoroutine(RunMotion(Merge()));
             else if (!merge) transform.position = grid.WorldPosition(col, row);
         }
@@ -512,11 +512,43 @@ namespace Gameplay
 
         private void AddMatchingNeighbour(List<TowerController> matches, int column, int targetRow)
         {
-            if (!grid.IsAvailable(column, targetRow)) return;
+            TowerController neighbour = GetMatchingNeighbour(column, targetRow);
+            if (neighbour != null) matches.Add(neighbour);
+        }
+
+        private TowerController GetMatchingNeighbour(int column, int targetRow)
+        {
+            if (!grid.IsAvailable(column, targetRow)) return null;
             GameObject other = grid.grid[column, targetRow];
-            if (other == null || other == gameObject) return;
+            if (other == null || other == gameObject) return null;
             TowerController neighbour = other.GetComponent<TowerController>();
-            if (neighbour.enabled && !neighbour.IsAnimating && neighbour.level == level) matches.Add(neighbour);
+            return neighbour.isActiveAndEnabled && !neighbour.IsAnimating && neighbour.level == level ? neighbour : null;
+        }
+
+        internal bool HasLargerCompetingMerge()
+        {
+            TowerController below = GetMatchingNeighbour(col, row - 1);
+            TowerController above = GetMatchingNeighbour(col, row + 1);
+            TowerController left = GetMatchingNeighbour(col - 1, row);
+            TowerController right = GetMatchingNeighbour(col + 1, row);
+            int matches = CountMatches(below, above, left, right);
+            return IsLargerPendingMerge(below, matches) || IsLargerPendingMerge(above, matches) ||
+                   IsLargerPendingMerge(left, matches) || IsLargerPendingMerge(right, matches);
+        }
+
+        private static bool IsLargerPendingMerge(TowerController candidate, int ownMatches)
+        {
+            if (candidate == null || !candidate.merge || candidate.drop || candidate._placementPending) return false;
+            int c = candidate.col;
+            int r = candidate.row;
+            return CountMatches(candidate.GetMatchingNeighbour(c, r - 1), candidate.GetMatchingNeighbour(c, r + 1),
+                candidate.GetMatchingNeighbour(c - 1, r), candidate.GetMatchingNeighbour(c + 1, r)) > ownMatches;
+        }
+
+        private static int CountMatches(TowerController below, TowerController above, TowerController left, TowerController right)
+        {
+            return (below != null ? 1 : 0) + (above != null ? 1 : 0) +
+                   (left != null ? 1 : 0) + (right != null ? 1 : 0);
         }
 }
 }

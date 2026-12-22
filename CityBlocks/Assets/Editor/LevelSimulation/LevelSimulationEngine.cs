@@ -6,7 +6,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v2-merge-first";
+        internal const string Version = "numeric-engine-v3-local-merge-priority";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
 {
             var s = new LevelSimulationState(d, seed);
@@ -140,7 +140,8 @@ if (a.Kind == SimulationActionKind.Continue)
                 for (int c = 0; c < s.Definition.Columns; c++) for (int r = 0; r < s.Definition.Rows; r++)
                 {
                     var p = s.Board[c, r]; if (p == null || !p.MergeRequested) continue;
-                    if (next == null || p.Identity < next.Identity) { next = p; nc = c; nr = r; }
+                    if ((next == null || p.Identity < next.Identity) && !HasLargerCompetingMerge(s, c, r, p.Level))
+                    { next = p; nc = c; nr = r; }
                 }
                 if (next == null) return;
                 next.MergeRequested = false; MergeChain(s, nc, nr, next);
@@ -148,6 +149,36 @@ if (a.Kind == SimulationActionKind.Continue)
             s.Outcome = SimulationOutcome.Error;
             throw new InvalidOperationException("Simulation settlement operation cap reached.");
         }
+
+        private static readonly (int c, int r)[] NeighbourOffsets = { (0, -1), (0, 1), (-1, 0), (1, 0) };
+
+        private static SimulationCell MatchingNeighbour(LevelSimulationState s, int c, int r, int level)
+        {
+            if (c < 0 || c >= s.Definition.Columns || r < 0 || r >= s.Definition.Rows) return null;
+            var other = s.Board[c, r];
+            return other?.Piece.Kind == BoardPieceKind.Tower && other.Level == level ? other : null;
+        }
+
+        private static int CountMatches(LevelSimulationState s, int c, int r, int level)
+        {
+            int count = 0;
+            foreach (var offset in NeighbourOffsets)
+                if (MatchingNeighbour(s, c + offset.c, r + offset.r, level) != null) count++;
+            return count;
+        }
+
+        private static bool HasLargerCompetingMerge(LevelSimulationState s, int c, int r, int level)
+        {
+            int matches = CountMatches(s, c, r, level);
+            foreach (var offset in NeighbourOffsets)
+            {
+                int x = c + offset.c, y = r + offset.r;
+                if (MatchingNeighbour(s, x, y, level)?.MergeRequested == true && CountMatches(s, x, y, level) > matches)
+                    return true;
+            }
+            return false;
+        }
+
         private static void MergeChain(LevelSimulationState s, int c, int r, SimulationCell p, List<List<(int c, int r)>> batches = null)
         {
             if (batches == null) batches = new List<List<(int c, int r)>>();
@@ -167,12 +198,10 @@ if (a.Kind == SimulationActionKind.Continue)
         private static void Merge(LevelSimulationState s, int c, int r, SimulationCell p, List<List<(int c, int r)>> batches)
 {
             var matches = new List<(int c, int r)>();
-            foreach (var offset in new[] { (0, -1), (0, 1), (-1, 0), (1, 0) })
+            foreach (var offset in NeighbourOffsets)
             {
-                int x = c + offset.Item1, y = r + offset.Item2;
-                if (x < 0 || x >= s.Definition.Columns || y < 0 || y >= s.Definition.Rows) continue;
-                var other = s.Board[x, y];
-                if (other?.Piece.Kind == BoardPieceKind.Tower && other.Level == p.Level) matches.Add((x, y));
+                int x = c + offset.c, y = r + offset.r;
+                if (MatchingNeighbour(s, x, y, p.Level) != null) matches.Add((x, y));
             }
             if (matches.Count == 0) return;
             var footprint = new List<(int c, int r)>(matches) { (c, r) };

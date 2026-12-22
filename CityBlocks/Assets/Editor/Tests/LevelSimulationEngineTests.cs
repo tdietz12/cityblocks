@@ -56,6 +56,38 @@ namespace CityBlocks.EditorTests
             MoreRules();
             return "PASS: " + Assertions + " synthetic numeric assertions; no published levels or services used.";
         }
+        internal static SimulationPiece[,] CenteredCascadeBoard(int columns = 3, int middle = 1)
+        {
+            var board = new SimulationPiece[columns, 5];
+            for (int c = middle - 1; c <= middle + 1; c += 2)
+            {
+                board[c, 0] = Tower(1);
+                board[c, 1] = Falling;
+                board[c, 2] = Tower(3);
+                board[c, 3] = Falling;
+                board[c, 4] = Tower(5);
+            }
+            return board;
+        }
+
+        public static string RunCenteredCascade()
+        {
+            Assertions = 0;
+            var s = Place(Make(CenteredCascadeBoard(), queue: new[] { Tower(1), Tower(4), Tower(2) }));
+            var opening= s.LastMerges[0];
+            Check(opening.Column == 1 && opening.Row == 0 && opening.ResultLevel == 3 && opening.Absorbed == 2,
+                "the opening creates a center tier 3");
+            var cascade = s.LastMerges[1];
+            Check(cascade.Column == 1 && cascade.Row == 0 && cascade.ResultLevel == 5 && cascade.Absorbed == 2 && cascade.Points == 100,
+                $"tier-3 cascade should absorb both sides at center; got column {cascade.Column}, row {cascade.Row}, tier {cascade.ResultLevel}, absorbed {cascade.Absorbed}, score {cascade.Points}");
+            Check(s.LastMerges.Count == 3 && s.Board[0, 0] == null && s.Board[2, 0] == null && s.Board[1, 0]?.Level == 7 &&
+                s.FallingRemoved == 4 && s.Score == 340, "both centered cascades settle and count one batch each");
+            s = Place(Make(CenteredCascadeBoard(5, 3)), 3);
+            Check(s.LastMerges.Count == 3 && s.LastMerges[1].Column == 3 && s.LastMerges[1].Absorbed == 2 &&
+                s.Board[3, 0]?.Level == 7, "the local match wins even when offset from the board center");
+            return "PASS: " + Assertions + " centered cascade assertions.";
+        }
+
         public static string RunMergeOrder()
         {
             Assertions = 0;

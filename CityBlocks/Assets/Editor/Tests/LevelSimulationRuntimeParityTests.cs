@@ -24,13 +24,62 @@ namespace CityBlocks.EditorTests
         private static void Check(bool value, string label)
         { Assertions++; if (!value) throw new InvalidOperationException(CurrentCase + ": " + label); }
         private static void Field(object target, string name, object value) => target.GetType().GetField(name, Flags).SetValue(target, value);
+
+        public static string RunMergeOwnershipEditMode()
+        {
+            Assertions = 0;
+            CurrentCase = "settled runtime merge arbitration in Edit Mode";
+            var root = new GameObject("Synthetic merge ownership", typeof(Transform)) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                var gridObject = new GameObject("Inactive grid");
+                gridObject.transform.SetParent(root.transform);
+                gridObject.SetActive(false);
+                var grid = gridObject.AddComponent<GridController>();
+                var cells = new GameObject[7, 4];
+                Field(grid, "grid", cells); Field(grid, "totalColumns", 7); Field(grid, "totalRows", 4);
+                TowerController CreateTower(int column, int row, int level)
+                {
+                    var obj = new GameObject("Fixture tower"); obj.transform.SetParent(root.transform);
+                    var tower = obj.AddComponent<TowerController>();
+                    tower.col = column; tower.row = row; tower.level = level;
+                    Field(tower, "grid", grid); Field(tower, "merge", true); cells[column, row] = obj;
+                    return tower;
+                }
+                bool Claim(TowerController tower) => (bool)typeof(GridController).GetMethod("TryBeginOrdinaryMerge", Flags).Invoke(grid, new object[] { tower });
+                void Release(TowerController tower) => typeof(GridController).GetMethod("EndMerge", Flags).Invoke(grid, new object[] { tower });
+                var left = CreateTower(3, 0, 3); var middle = CreateTower(4, 0, 3); var right = CreateTower(5, 0, 3);
+                var other = CreateTower(0, 0, 5); CreateTower(1, 0, 5);
+                Check(!Claim(left) && !Claim(right), "both smaller ends defer regardless of which asks first");
+                Check((bool)typeof(TowerController).GetField("merge", Flags).GetValue(left) &&
+                    (bool)typeof(TowerController).GetField("merge", Flags).GetValue(right), "deferring keeps both requests pending");
+                Check(Claim(other), "unrelated equal pair is not delayed by a larger match elsewhere"); Release(other);
+                Field(right, "drop", true);
+                Check(!Claim(left) && !Claim(middle), "do not resolve during a pending drop");
+                Field(right, "drop", false);
+                Check(Claim(middle) && !Claim(right), "middle acquires exclusive ownership once settled"); Release(middle);
+                Field(middle, "merge", false);
+                Check(Claim(right), "passive middle does not defer a ready side"); Release(right);
+                Field(middle, "merge", true);
+                right.level = 4;
+                Check(Claim(left), "equal-sized claim keeps first-caller behavior"); Release(left);
+                var above = CreateTower(4, 1, 3);
+                Check(!Claim(above) && Claim(middle), "the same rule applies to a directly competing vertical neighbor"); Release(middle);
+                Check(Claim(right), "a no-match request can still acquire and clear normally"); Release(right);
+                return "PASS: " + Assertions + " runtime ownership assertions in Edit Mode.";
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null)
         {
             _catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
             _level = ScriptableObject.CreateInstance<LevelDefinition>(); _level.hideFlags = HideFlags.HideAndDontSave;
-            _level.columns = 3; _level.rows = 3; _level.moveLimit = 20;
-            var rows = new List<PrefabGridRow>(); for (int r = 0; r < 3; r++) rows.Add(new PrefabGridRow(3));
-            for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) if (board[c, r] != null) rows[r].cells[c] = Resolve(board[c, r]);
+            _level.columns = board.GetLength(0); _level.rows = board.GetLength(1); _level.moveLimit = 20;
+            var rows = new List<PrefabGridRow>();
+            for (int r = 0; r < _level.rows; r++) rows.Add(new PrefabGridRow(_level.columns));
+            for (int c = 0; c < _level.columns; c++) for (int r = 0; r < _level.rows; r++)
+                if (board[c, r] != null) rows[r].cells[c] = Resolve(board[c, r]);
             var ordered = new List<PrefabQueueEntry>();
             foreach (var p in queue ?? new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(9), LevelSimulationEngineTests.Tower(9) })
                 ordered.Add(new PrefabQueueEntry { prefab = Resolve(p) });
@@ -70,7 +119,7 @@ namespace CityBlocks.EditorTests
             Check(_grid.IsSettled(), "runtime board settled");
             var towers = _grid.CapturePrefabTowerState(); var obstacles = _grid.CaptureObstacles();
             int expectedTowers = 0, expectedObstacles = 0;
-            for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++)
+            for (int c = 0; c < _level.columns; c++) for (int r = 0; r < _level.rows; r++)
             {
                 var p = _numeric.Board[c, r];
                 var tower = towers.Find(t => t.column == c && t.row == r);
@@ -156,6 +205,28 @@ yield return WaitForSettlement(); Compare();
                 yield return WaitForSettlement(); Compare();
                 Cleanup(); yield return null;
             }
+
+            CurrentCase = "synthetic Level 11 centered cascade";
+            Setup(LevelSimulationEngineTests.CenteredCascadeBoard(),
+                new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(4), LevelSimulationEngineTests.Tower(9) });
+            yield return WaitForSettlement(); Compare();
+            var batches = new List<(int centerTier, bool sidesCleared, int score)>();
+            _grid.onMergeCompleted += () =>
+            {
+                var towers = _grid.CapturePrefabTowerState();
+                batches.Add((towers.Find(t => t.column == 1 && t.row == 0)?.towerLevel ?? 0,
+                    !towers.Exists(t => t.column != 1 && t.row == 0), _game.score));
+            };
+            _game.GetCellHit(1, 0);
+            Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.Place, 1)), "numeric center placement accepted");
+            yield return WaitForSettlement();
+            Check(batches.Count == 3, "exactly three runtime merge batches; actual=" + batches.Count);
+            Check(batches[0] == (3, true, 30), "opening tier 3 in center; actual=" + batches[0]);
+            Check(batches[1] == (5, true, 130), "both tier-3 sides absorbed by center; actual=" + batches[1]);
+            Check(batches[2] == (7, true, 340) && _run.fallingUnbreakablesRemoved == 4,
+                "both tier-5 sides absorbed and all four obstacles exited; actual=" + batches[2]);
+            Compare();
+            Cleanup(); yield return null;
         }
 public static void Cleanup()
         {

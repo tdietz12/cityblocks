@@ -1017,6 +1017,51 @@ This is the current handoff. Earlier pending-state checkpoints are history, not 
 - No real Test This Level/Player Reset launch, published-level simulation, service startup/claim, account action, purchase, device build, actual reward export or deployment occurred. Actual rendered Inspector/runtime UI, physical drag/drop, manual Play Mode resume and live/iPhone behavior remain unverified. Existing runtime parity fixtures were updated to explicit synthetic capture but not rerun in Play Mode.
 - Evidence: `Library/CityBlocksLevelCatalog/step3-20261218-170432/baseline-hashes.tsv`, `reward-baseline.json`, `editor-state.txt`, `final-verification.txt`, `reward-drift.txt`, `consumer-audit.txt`, `changed-files.txt`, `created-files.txt`, `unexpected-differences.txt` and `audit-summary.txt`. SessionState key `CityBlocks.LevelCatalog.Step3Evidence` points there. The catalog was opened for user review.
 
+# Level 11 — Centered cascade merge regression (proposed follow-up)
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Drop numbered towers, match neighbors, and trigger gravity cascades. Fix the case where a side tower claims a merge even though the middle tower can absorb both sides.
+- Players: Single player.
+- Inspiration / Reference Games: Existing City Blocks rules and the authored Level 11 opening.
+- Tone / Art Direction: Existing urban tower art and feedback unchanged.
+- Target Platform: iOS; Unity 6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait layout (1080×1920 reference).
+- Render Pipeline: URP-HighFidelity, unchanged.
+
+# Game Mechanics
+## Core Gameplay Loop
+- After gravity settles, a ready tower that can absorb both matching side neighbors should win over a competing side tower that can absorb only one. Example: `3 3 3` → `. 5 .` in one batch, before subsequent gravity/chain steps. The middle is relative to the match, not the board.
+- Prefer the larger batch only when eligible ordinary merges compete directly. Preserve current scheduling for ties and unrelated batches, passive-neighbor behavior, full-column placements, existing chains, orthogonal matching, vertical descent, and score/damage/combo semantics. Local arbitration makes the visible match predict the result (MDA); a Level 11 workaround leaves the shared bug, and global largest-first ordering can change unrelated combos.
+
+## Controls and Input Methods
+- Existing Legacy Input Manager and tap-to-column controls unchanged.
+
+# UI
+No interface or animation redesign. Existing absorption motion should take both sides into the middle survivor.
+```text
+Settled before batch: [3] [3] [3]
+After that batch:     [ ] [5] [ ]
+```
+
+# Key Asset & Context
+- `Assets/Resources/LevelCatalog.asset` resolves displayed position 11 to `Assets/Resources/Levels/Level011 - teaches falling unbreakables.asset`; the legacy serialized number is not the current position. Its opening has tier-1 towers on both sides of an empty center, falling-unbreakable supports above them, and tier-3 towers above those supports. The first queued tower is tier 1. A center drop creates tier 3 and can bring the two side tier-3 towers down to meet it. This is a source-based reproduction hypothesis, not a verified runtime result. Preserve the level and catalog.
+- `Assets/Scripts/Gameplay/TowerController.cs`: `Update` waits for movement before claiming ownership; `MergeBatch` gathers directly adjacent matches. `Assets/Scripts/Gameplay/GridController.cs`: `TryBeginMerge` grants ownership to the first caller without comparing candidates. `GridController.ObstacleRules.cs` and `ResolveGravity` provide the support-removal context. These rules are shared through `EndlessMode.unity` and `Tower.prefab`; neither needs edits.
+- `Assets/Editor/LevelSimulation/LevelSimulationEngine.cs`: settlement picks owners by creation identity. Mirror the rule so the tool remains in parity. Check `LevelSimulationReplay.cs` version routing: old captures must not silently use the new rule or be rewritten. Retain supported historical playback only if existing routing supports it without broad changes; otherwise clearly report that the old engine version is incompatible.
+- Test entry points under `Assets/Editor/Tests/`: `LevelSimulationRuntimeParityTests.cs`, `LevelSimulationEngineTests.cs`, `TowerAnimationFeedbackTests.cs`, `MergeMultiplierTests.cs` and existing replay tests. Reuse isolated fixtures; no new menu/package/persistence schema.
+
+# Implementation Steps
+1. **Pin the reproduction.** Dependency: approval and refreshed asset/script impact review. Add a deterministic Level-11-shaped fixture with the actual support types and first center placement. Capture ordinary merge owner/neighbor footprint and assert the contested tier-3 batch fails before the fix. If the opening does not reproduce, request the actual move sequence rather than treating a different fixture as the reported bug.
+2. **Arbitrate before claiming ordinary ownership.** Dependency: failing reproduction. In `GridController.cs`/`TowerController.cs`, use the same eligibility predicate as absorption to compare ready adjacent owners only after existing movement/exit gates. If a directly competing tower can absorb strictly more matching neighbors, defer without clearing the smaller request; strict improvement prevents mutual deferral. Leave ties, unrelated requests, no-match cleanup, full-column acquisition, active chains, settlement, and animation timing alone. Do not promote passive neighbors to owners or apply a global board sweep that starts merges.
+3. **Mirror and verify.** Dependency: runtime rule. Apply equivalent deferral to the numeric engine before choosing among remaining requests, preserving its tie order. Version the rule change and make replay handling explicit. Compile and perform one consolidated regression and scope audit, then stop for review.
+
+# Verification & Testing
+- The Level-11-shaped fixture resolves the contested step into one center tier-5 survivor, clears both side source cells, emits one batch with the correct score and damage footprint, then settles before input/objectives advance. Assert the intended runtime and numeric results independently before comparing them.
+- Exercise left-first and right-first readiness/order with mirrored and off-center arrangements, single-match and tied cases, independent and passive matches, vertical and special full-column merges, and a multi-stage obstacle cascade. Check no duplicate scoring/damage, no lost requests, and no stuck ownership. Run relevant animation, multiplier, and replay regressions.
+- Use guarded isolated runtime fixtures only when safety prerequisites are already satisfied. If not runnable, identify the missing runtime verification explicitly. No live campaign launch, `Test This Level`, player-save/reset effects, settings changes to force tests, service calls, published-level Monte Carlo, builds, or deployment. Verify level/catalog, scenes/prefabs, settings and real progress are preserved.
+
+---
+
 ### Completed editor workflow
 1. Open **Tools / City Blocks / Levels / Open Level Catalog**, or select `Assets/Resources/LevelCatalog.asset`.
 2. Create a LevelDefinition through **Assets / Create / City Blocks / Level Definition**, configure its board/queue/objectives, and give its asset any useful descriptive filename. No manually authored campaign number/name is required.
