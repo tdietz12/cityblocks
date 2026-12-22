@@ -11,7 +11,9 @@ namespace EditorTools
 {
     public sealed class LevelDifficultySimulatorWindow : EditorWindow
     {
-        public const string MenuPath = "CityBlocks/Level Testing/Difficulty Simulator";
+        private const string WindowTitle = "Playtest Tools";
+        public const string MenuPath = "Tools/City Blocks/Playtest Tools";
+        private readonly CityBlocks.EditorTools.PlayerTestToolsPanel _playerTools = new CityBlocks.EditorTools.PlayerTestToolsPanel();
         private LevelDefinition _selectedLevel;
         private LevelSimulationDefinition _selectedDefinition;
         private LevelSimulationBatchRunner _runner;
@@ -41,21 +43,18 @@ namespace EditorTools
         internal int SelectedRun => _selectedRun;
         internal LevelSimulationState ReplaySnapshot => _replayState?.Clone();
         internal Vector2 ScreenOrigin { get; private set; }
-        [MenuItem(MenuPath)]
-        public static void Open()
-        {
-            var window = GetWindow<LevelDifficultySimulatorWindow>("Level Difficulty");
-            window.Show();
-            if (!window.docked)
-            {
-                var bounds = window.position;
-                bounds.size = PreferredWindowSize;
-                window.position = bounds;
-            }
-        }
+
+        [MenuItem("Tools/Playtest Tools", false, 10)]
+        [MenuItem(MenuPath, false, 10)]
+        public static void Open() => GetWindow<LevelDifficultySimulatorWindow>(WindowTitle);
+
+        private void OnInspectorUpdate() => Repaint();
+
         private void OnEnable()
         {
-            minSize = new Vector2(480, 680); _selectedLevel = null; _selectedDefinition = null; _runner = null; _replay = null; _replayState = null;
+            titleContent = new GUIContent(WindowTitle);
+            minSize = new Vector2(480, 300);
+            _selectedLevel = null; _selectedDefinition = null; _runner = null; _replay = null; _replayState = null;
             _selectedRun = -1; _playingReplay = false; _error = null; _validation = null; _message = null;
             if (!string.IsNullOrEmpty(_savedReportJson))
 {
@@ -482,21 +481,28 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
         private void OnGUI()
         {
             ScreenOrigin = GUIUtility.GUIToScreenPoint(Vector2.zero);
-            _detailStyle = _detailStyle ?? new GUIStyle(EditorStyles.wordWrappedMiniLabel);
-            _wrappedBoldStyle = _wrappedBoldStyle ?? new GUIStyle(EditorStyles.boldLabel) { wordWrap = true };
-            _runButtonStyle = _runButtonStyle ?? new GUIStyle(EditorStyles.miniButton) { wordWrap = true, fixedHeight = 0, alignment = TextAnchor.MiddleLeft };
-            GUILayout.Label("Level Difficulty Simulator", EditorStyles.boldLabel);
-EditorGUILayout.HelpBox("EDITOR ONLY • all coins, continues and inventory are virtual. No purchases, cloud calls, progress/rewards or gameplay scene changes. Strong bounded bot, not a proven optimal solver or a human difficulty estimate.", MessageType.Info);
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             try
             {
-                DrawResultsOverview();
-                DrawSettings();
-                if (!string.IsNullOrEmpty(_error)) EditorGUILayout.HelpBox(_error, MessageType.Error);
-                if (!string.IsNullOrEmpty(_message)) GUILayout.Label(_message, _detailStyle);
-                DrawReport();
-}
+                _playerTools.Draw();
+                EditorGUILayout.Space(12);
+                DrawDifficultyTools();
+            }
             finally { EditorGUILayout.EndScrollView(); }
+        }
+
+        private void DrawDifficultyTools()
+        {
+            _detailStyle = _detailStyle ?? new GUIStyle(EditorStyles.wordWrappedMiniLabel);
+            _wrappedBoldStyle = _wrappedBoldStyle ?? new GUIStyle(EditorStyles.boldLabel) { wordWrap = true };
+            _runButtonStyle = _runButtonStyle ?? new GUIStyle(EditorStyles.miniButton) { wordWrap = true, fixedHeight = 0, alignment = TextAnchor.MiddleLeft };
+            GUILayout.Label("Level Difficulty (Monte Carlo)", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("EDITOR ONLY • all coins, continues and inventory are virtual. No purchases, cloud calls, progress/rewards or gameplay scene changes. Strong bounded bot, not a proven optimal solver or a human difficulty estimate.", MessageType.Info);
+            DrawResultsOverview();
+            DrawSettings();
+            if (!string.IsNullOrEmpty(_error)) EditorGUILayout.HelpBox(_error, MessageType.Error);
+            if (!string.IsNullOrEmpty(_message)) GUILayout.Label(_message, _detailStyle);
+            DrawReport();
         }
     }
 }

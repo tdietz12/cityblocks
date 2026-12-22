@@ -14,19 +14,11 @@ namespace CityBlocks.EditorTools
     /// One action: start over as a brand-new development player, earn the real server rewards for every
     /// earlier campaign level, then start the selected level as a first attempt.
     /// </summary>
-    public sealed class PlayerResetToolWindow : EditorWindow
+    internal sealed class PlayerTestToolsPanel
     {
         private int position = 1;
 
-        [MenuItem("Tools/Player Test Tool", false, 10)]
-        [MenuItem("Tools/City Blocks/Player Test Tool", false, 10)]
-        private static void Open() => GetWindow<PlayerResetToolWindow>("Player Test Tool").minSize = new Vector2(320, 300);
-
-        private void OnEnable() => titleContent = new GUIContent("Player Test Tool");
-
-        private void OnInspectorUpdate() => Repaint();
-
-        private void OnGUI()
+        internal void Draw()
         {
             bool blocked = PlayerResetTool.Busy || PowerUpTestGrant.Busy || EditorApplication.isPlayingOrWillChangePlaymode && !Application.isPlaying || EditorApplication.isCompiling;
             EditorGUILayout.Space(8);
@@ -45,7 +37,7 @@ namespace CityBlocks.EditorTools
                     if (GUILayout.Button($"Reset to New Player and Play Level {position}", GUILayout.Height(36)))
                     {
                         try { PlayerResetTool.Start(position); }
-                        catch (Exception exception) { EditorUtility.DisplayDialog("Player Test Tool", exception.Message, "OK"); }
+                        catch (Exception exception) { EditorUtility.DisplayDialog("Playtest Tools", exception.Message, "OK"); }
                         GUIUtility.ExitGUI();
                     }
                 }

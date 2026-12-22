@@ -67,6 +67,7 @@ private static readonly List<string> Logs = new List<string>();
             {
                 _window = ScriptableObject.CreateInstance<LevelDifficultySimulatorWindow>();
                 SessionState.SetInt(Key + ".WindowId", _window.GetInstanceID());
+                Check(_window.titleContent.text == "Playtest Tools", "shared window is titled Playtest Tools");
                 _window.titleContent = new GUIContent("Difficulty — Synthetic Verification");
                 _window.ShowUtility();
                 _window.position = new Rect(new Vector2(60, 60), LevelDifficultySimulatorWindow.PreferredWindowSize);

@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
-  m_Name: Level013 - medium
+  m_Name: Level015 - first hard level for delete booster
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   _formatVersion: 1
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
@@ -18,28 +18,38 @@ MonoBehaviour:
   - cells:
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+  - cells:
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
   - cells:
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-  - cells:
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341, type: 3}
     - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-  - cells:
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
-    - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
   - cells:
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
@@ -51,24 +61,30 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-  _orderedQueue: []
-  _weightedQueue:
-  - prefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
-      type: 3}
-    weight: 1
-  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
-      type: 3}
-    weight: 2
+    - {fileID: 0}
+    - {fileID: 0}
+  _orderedQueue:
   - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
       type: 3}
-    weight: 3
+    tutorialSteps:
+    - {fileID: 3468878906791932018, guid: 871aab64e6ccf4f3ba05a44d80d986c8, type: 3}
+  _weightedQueue:
+  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 2
   - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
       type: 3}
     weight: 4
   levelNumber: 14
-  _notes: medium
-  difficulty: 0
-  columns: 5
+  _notes: first hard level for delete booster
+  difficulty: 1
+  columns: 7
   rows: 6
   grid: []
   unavailableCells: []
@@ -83,14 +99,19 @@ MonoBehaviour:
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   - type: 1
-    target: 3000
+    target: 2000
     towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  - type: 0
+    target: 1
+    towerPrefab: {fileID: 7310317151500346445, guid: c3cb711e0ee1ae647aaadd6b7bfab172,
+      type: 3}
     useRemovalTarget: 0
   tutorialSteps: []
   showAdAfterWin: 1
   returnToMainMenuAfterCompletion: 1
   firstWinRewards:
-    coins: 20
+    coins: 50
     deleteUses: 0
     levelUpUses: 0
     lookAheadUses: 0
