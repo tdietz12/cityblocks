@@ -33,13 +33,19 @@ namespace Gameplay
             hasActiveRun = true;
         }
 
+        // A null result means the prefab queue is no longer intact enough to save.
         public List<QueuePieceSaveData> CaptureQueuePieces()
         {
-            var records = new List<QueuePieceSaveData>();
-            if (!UsesPrefabQueue || queue == null) return records;
+            if (!UsesPrefabQueue) return new List<QueuePieceSaveData>();
+            if (queue == null || queue.towerQueue.Count < 2) return null;
+
+            var records = new List<QueuePieceSaveData>(queue.towerQueue.Count);
             foreach (GameObject piece in queue.towerQueue)
             {
-                QueuePieceSaveData record = piece.GetComponent<QueuePiecePresentation>().Record;
+                if (piece == null || !piece.TryGetComponent(out QueuePiecePresentation presentation) ||
+                    presentation.Record == null) return null;
+
+                QueuePieceSaveData record = presentation.Record;
                 records.Add(new QueuePieceSaveData { prefabId = record.prefabId, orderedEntryIndex = record.orderedEntryIndex });
             }
             _savedQueuePieces = new List<QueuePieceSaveData>(records);

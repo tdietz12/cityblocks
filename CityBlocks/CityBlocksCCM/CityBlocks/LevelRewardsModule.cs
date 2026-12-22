@@ -30,6 +30,37 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
+        [CloudCodeFunction("AwardLevelAttemptRewards")]
+        public async Task<LevelRewardResult> AwardLevelAttemptRewards(IExecutionContext context, int levelNumber, string attemptId)
+        {
+            var result = await LevelRewardClaim.ForAttemptAsync(new Store(api, context), RewardCatalog.Deployed,
+                levelNumber, DateTimeOffset.UtcNow, attemptId);
+            logger.LogInformation("Attempt reward for {PlayerId} level {LevelNumber}: {Status}",
+                context.PlayerId, levelNumber, result.Status);
+            return result;
+        }
+
+        [CloudCodeFunction("GetWelcomeRewardStatus")]
+        public async Task<LevelRewardResult> GetWelcomeRewardStatus(IExecutionContext context)
+        {
+            await AccountLifecycleGuard.EnsureMutationAllowedAsync(api, context);
+            return await WelcomeRewardClaim.ExecuteAsync(new Store(api, context, readOnly: true), false, DateTimeOffset.UtcNow);
+        }
+
+        [CloudCodeFunction("ClaimWelcomeReward")]
+        public Task<LevelRewardResult> ClaimWelcomeReward(IExecutionContext context) =>
+            WelcomeRewardClaim.ExecuteAsync(new Store(api, context), true, DateTimeOffset.UtcNow);
+
+        // Editor test tool only. The environment check runs before any player data is read.
+        [CloudCodeFunction("GrantTestPowerUps")]
+        public async Task<TestPowerUpGrantResult> GrantTestPowerUps(IExecutionContext context)
+        {
+            if (context.EnvironmentName != TestPowerUpGrant.AllowedEnvironment) return new TestPowerUpGrantResult { Status = "unavailable" };
+            var result = await TestPowerUpGrant.ExecuteAsync(new Store(api, context), context.EnvironmentName, DateTimeOffset.UtcNow);
+            logger.LogInformation("Development test power-up grant for {PlayerId}: {Status}", context.PlayerId, result.Status);
+            return result;
+        }
+
         internal sealed class Store : ILevelRewardStore
         {
             private readonly IGameApiClient api;

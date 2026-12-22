@@ -154,16 +154,15 @@ namespace EditorTests
             type.GetField("session", hidden).SetValue(ui, gameObject.AddComponent<Gameplay.LevelSession>());
             var refresh = type.GetMethod("RefreshWinRewards", hidden);
             refresh.Invoke(ui, null);
-            var tiles = (TMPro.TMP_Text[])type.GetField("_winRewardTiles", hidden).GetValue(ui);
-            var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
-            Check(tiles[0] != null && tiles[0].text.Contains(2450.ToString("N0")) && tiles[0].text.Contains("Points") &&
-                tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf), ref checks, "Points only before rewards are confirmed");
-            Check(grid.parent.Find("RewardStatus") == null, ref checks, "No reward status message on the win card");
+            Check(type.GetField("_winRewardGrid", hidden).GetValue(ui) == null, ref checks, "No reward grid before rewards are available");
             var result = new CloudServices.LevelWinRewardResult { Status = "applied" };
             foreach (string key in new[] { "COINS", "PU_DELETE", "PU_LEVELUP", "PU_LOOKAHEAD", "PU_EXTRATURNS" }) result.Granted[key] = 1;
             type.GetField("_winReward", hidden).SetValue(ui, result);
             refresh.Invoke(ui, null);
-            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[3].text.Contains("Level Up"), ref checks, "All confirmed rewards fit the tile set");
+            var tiles = (TMPro.TMP_Text[])type.GetField("_winRewardTiles", hidden).GetValue(ui);
+            var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
+            Check(grid != null && grid.parent.Find("RewardStatus") == null, ref checks, "No reward status message on the win card");
+            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[2].text.Contains("Level Up"), ref checks, "All confirmed rewards fit the tile set");
             grid.parent.parent.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(grid);
@@ -177,8 +176,32 @@ namespace EditorTests
             }
             result.Status = "already_claimed";
             refresh.Invoke(ui, null);
-            Check(tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf) && card.Find("RewardStatus") == null,
-                ref checks, "Replay neither advertises previously granted rewards nor shows a status message");
+            Check(tiles.All(t => !t.transform.parent.gameObject.activeSelf) && card.Find("RewardStatus") == null,
+                ref checks, "Non-playtest rendering does not advertise historical grants");
+
+            var session = gameObject.GetComponent<Gameplay.LevelSession>();
+            var definition = UnityEngine.Object.Instantiate(Gameplay.LevelCatalog.GetByPosition(1));
+            try
+            {
+                definition.firstWinRewards = new Gameplay.RewardAmounts { deleteUses = 3 };
+                typeof(Gameplay.LevelSession).GetProperty("Definition").SetValue(session, definition);
+                game.state = Gameplay.GameController.GameState.lose;
+                type.GetField("_winReward", hidden).SetValue(ui, null);
+                refresh.Invoke(ui, null);
+                Check(!tiles[1].transform.parent.gameObject.activeSelf, ref checks, "Editor preview does not show rewards for a loss");
+
+                game.state = Gameplay.GameController.GameState.win;
+                foreach (string status in new[] { null, "pending", "already_claimed" })
+                {
+                    type.GetField("_winReward", hidden).SetValue(ui, status == null ? null : new CloudServices.LevelWinRewardResult { Status = status });
+                    refresh.Invoke(ui, null);
+                    Check(tiles[0].transform.parent.gameObject.activeSelf && tiles[0].text.Contains($"+{definition.FirstWinCoins:N0}") &&
+                        tiles[1].transform.parent.gameObject.activeSelf && tiles[1].text.Contains("+3") && tiles[1].text.Contains("Delete") &&
+                        tiles.Skip(2).All(t => !t.transform.parent.gameObject.activeSelf), ref checks,
+                        "Editor victory shows the authored coins and nonzero power-ups regardless of cloud response");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(definition); }
         }
 
         private static void Check(bool condition, ref int checks, string description)

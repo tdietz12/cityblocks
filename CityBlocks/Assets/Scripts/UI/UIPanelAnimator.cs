@@ -35,6 +35,9 @@ namespace UI
         private float _elapsed;
         private bool _animating;
         private bool _closing;
+        private bool _destroyAfterExit;
+        private float _exitFromAlpha;
+        private Vector3 _exitFromScale;
 
         public bool IsAnimating => _animating;
         public bool IsClosing => _animating && _closing;
@@ -62,9 +65,9 @@ namespace UI
             else
             {
                 if (!panel.activeSelf) return;
-                if (anim != null && Application.isPlaying)
+                if (anim != null && anim.isActiveAndEnabled && Application.isPlaying)
                 {
-                    anim.PlayExit();
+                    if (!anim.IsClosing) anim.PlayExit();
                 }
                 else
                 {
@@ -86,6 +89,11 @@ namespace UI
         private void OnDisable()
         {
             SnapToEnd();
+            if (_destroyAfterExit)
+            {
+                _destroyAfterExit = false;
+                Destroy(gameObject);
+            }
         }
 
         public void CacheReferences()
@@ -122,10 +130,25 @@ namespace UI
             Evaluate(0f);
         }
 
+        internal static void DismissAndDestroy(GameObject panel)
+        {
+            if (panel == null) return;
+            var anim = panel.GetComponent<UIPanelAnimator>();
+            if (anim == null || !anim.isActiveAndEnabled)
+            {
+                Destroy(panel);
+                return;
+            }
+            anim._destroyAfterExit = true;
+            if (!anim.IsClosing) anim.PlayExit();
+        }
+
         public void PlayExit()
         {
             CacheReferences();
-            if (!gameObject.activeSelf) return;
+            if (!gameObject.activeSelf || IsClosing) return;
+            _exitFromAlpha = _canvasGroup != null ? _canvasGroup.alpha : 1f;
+            _exitFromScale = _cardTransform != null ? _cardTransform.localScale : Vector3.one;
             _elapsed = 0f;
             _closing = true;
             _animating = true;
@@ -180,12 +203,12 @@ namespace UI
             float eased = Smooth(t);
             if (_canvasGroup != null)
             {
-                _canvasGroup.alpha = 1f - eased;
+                _canvasGroup.alpha = Mathf.Lerp(_exitFromAlpha, 0f, eased);
             }
             float scale = Mathf.Lerp(1f, _startScale, eased);
             if (_cardTransform != null)
             {
-                _cardTransform.localScale = Vector3.one * scale;
+                _cardTransform.localScale = Vector3.Lerp(_exitFromScale, Vector3.one * _startScale, eased);
                 if (_hasCardBasePosition)
                 {
                     _cardTransform.anchoredPosition = _cardBasePosition;

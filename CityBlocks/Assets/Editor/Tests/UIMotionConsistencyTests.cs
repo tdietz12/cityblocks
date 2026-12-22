@@ -46,12 +46,12 @@ namespace CityBlocks.EditorTests
                         "Button '" + btn.name + "' does not use consistent press/release parameters");
                 }
 
-                // 2. Verify UIButtonAnimator press squash, release overshoot bounce, and NO idle pulse
+                // 2. Verify UIButtonAnimator press squash, release overshoot bounce, and no idle pulse
                 Transform startPlayBtnTransform = instance.transform.Find("StartPanel/PlayButton");
                 Check(startPlayBtnTransform != null, "StartPanel/PlayButton must exist");
                 var playBtn = startPlayBtnTransform.GetComponent<Button>();
                 var playBtnAnim = startPlayBtnTransform.GetComponent<UIButtonAnimator>();
-                Check(!playBtnAnim.EnableIdlePulse, "Selectable buttons must not have a looping idle pulse");
+                Check(!playBtnAnim.EnableIdlePulse, "Gold Play button must not loop while idle");
 
                 // Snap parent panel to end so external multiplier is 1.0
                 var startPanelAnim = instance.transform.Find("StartPanel").GetComponent<UIPanelAnimator>();
@@ -59,9 +59,12 @@ namespace CityBlocks.EditorTests
                 startPanelAnim.SnapToEnd();
 
                 playBtnAnim.ResetState();
-                playBtnAnim.Advance(0.25f);
-                Check(Mathf.Abs(startPlayBtnTransform.localScale.x - 1f) < 0.001f,
-                    "Idle button must remain steady at 1.0x without looping pulse, got: " + startPlayBtnTransform.localScale.x);
+                playBtnAnim.Advance(1f);
+                Check(Mathf.Abs(startPlayBtnTransform.localScale.x - 1f) < 0.001f, "Gold Play button must remain at base scale while idle");
+                playBtnAnim.OnSelect(new UnityEngine.EventSystems.BaseEventData(null));
+                playBtnAnim.Advance(0.08f);
+                Check(startPlayBtnTransform.localScale.x > 1.02f, "Navigation selection must bounce");
+                playBtnAnim.ResetState();
 
                 // Pointer press squashes below 1.0
                 playBtnAnim.TriggerPress();
@@ -248,7 +251,7 @@ namespace CityBlocks.EditorTests
                     UnityEngine.Object.DestroyImmediate(tempCamGo);
                 }
 
-                Debug.Log("[UIMotionConsistencyTests] " + _checks + " checks passed: button squash/bounce without idle pulse, modal open & close animations, objective row pulses, and halved camera merge pulse.");
+                Debug.Log("[UIMotionConsistencyTests] " + _checks + " checks passed: button squash/bounce and no idle pulse, modal open & close animations, objective row pulses, and halved camera merge pulse.");
                 SessionState.SetString("UIMotionConsistencyTest.Result", "passed " + _checks);
             }
             finally

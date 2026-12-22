@@ -5,11 +5,10 @@ using UnityEngine.UI;
 namespace UI
 {
     /// <summary>
-    /// Provides consistent tactile press squash, elastic release bounce, and optional primary CTA
-    /// breathing pulse across all UI buttons.
+    /// Provides tactile press, release, and selection feedback for UI buttons.
     /// </summary>
     [DisallowMultipleComponent]
-    public class UIButtonAnimator : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler
+    public class UIButtonAnimator : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler, IPointerClickHandler, ISelectHandler, ISubmitHandler
     {
         private enum MotionState
         {
@@ -24,31 +23,18 @@ namespace UI
         [SerializeField, Range(1.0f, 1.25f)] private float _releaseOvershoot = 1.08f;
         [SerializeField, Min(0.02f)] private float _releaseDuration = 0.18f;
 
-        [Header("Idle Attention Pulse")]
-        [SerializeField] private bool _enableIdlePulse;
-        [SerializeField, Range(1.0f, 1.12f)] private float _idlePulseScale = 1.035f;
-        [SerializeField, Min(0.2f)] private float _idlePulseFrequency = 1.8f;
-        [SerializeField] private RectTransform _arrowGraphic;
-        [SerializeField, Min(0f)] private float _arrowNudgeDistance = 5f;
-
         private Button _button;
         private RectTransform _rect;
+        private bool _cached;
         private Vector3 _baseScale = Vector3.one;
-        private Vector2 _arrowBasePosition;
-        private bool _hasArrowBase;
         private MotionState _state = MotionState.Idle;
         private float _stateTime;
-        private float _idleTime;
         private float _fromScale = 1f;
         private float _currentScaleMultiplier = 1f;
         private bool _pointerDown;
         private float _externalScaleMultiplier = 1f;
 
-        public bool EnableIdlePulse
-        {
-            get => false;
-            set => _enableIdlePulse = false;
-        }
+        public bool EnableIdlePulse => false;
 
         public float PressScale => _pressScale;
         public float ReleaseOvershoot => _releaseOvershoot;
@@ -57,6 +43,7 @@ namespace UI
 
         internal void SetExternalScaleMultiplier(float multiplier)
         {
+            CacheReferences();
             _externalScaleMultiplier = Mathf.Max(0f, multiplier);
             ApplyTransform();
         }
@@ -69,7 +56,6 @@ namespace UI
         private void OnEnable()
         {
             CacheReferences();
-            ResetState();
         }
 
         private void OnDisable()
@@ -79,19 +65,11 @@ namespace UI
 
         private void CacheReferences()
         {
-            if (_rect == null) _rect = transform as RectTransform;
-            if (_button == null) _button = GetComponent<Button>();
-            if (_baseScale == Vector3.zero) _baseScale = Vector3.one;
-            if (_arrowGraphic == null)
-            {
-                Transform arrow = transform.Find("Arrow");
-                if (arrow != null) _arrowGraphic = arrow as RectTransform;
-            }
-            if (_arrowGraphic != null && !_hasArrowBase)
-            {
-                _arrowBasePosition = _arrowGraphic.anchoredPosition;
-                _hasArrowBase = true;
-            }
+            if (_cached) return;
+            _rect = transform as RectTransform;
+            _button = GetComponent<Button>();
+            if (_rect != null) _baseScale = _rect.localScale;
+            _cached = true;
         }
 
         public void ResetState()
@@ -99,7 +77,6 @@ namespace UI
             _pointerDown = false;
             _state = MotionState.Idle;
             _stateTime = 0f;
-            _idleTime = 0f;
             _fromScale = 1f;
             _currentScaleMultiplier = 1f;
             _externalScaleMultiplier = 1f;
@@ -108,12 +85,12 @@ namespace UI
 
         private bool IsInteractable()
         {
-            return _button == null || _button.IsInteractable();
+            return _button == null || (_button.enabled && _button.IsInteractable());
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            TriggerPress();
+            if (eventData.button == PointerEventData.InputButton.Left) TriggerPress();
         }
 
         public void OnPointerUp(PointerEventData eventData)
@@ -134,11 +111,21 @@ namespace UI
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (!IsInteractable()) return;
+            if (eventData.button != PointerEventData.InputButton.Left || !IsInteractable()) return;
             if (_state != MotionState.Releasing)
             {
                 TriggerRelease();
             }
+        }
+
+        public void OnSelect(BaseEventData eventData)
+        {
+            if (!(eventData is PointerEventData) && !_pointerDown && IsInteractable()) TriggerRelease();
+        }
+
+        public void OnSubmit(BaseEventData eventData)
+        {
+            if (isActiveAndEnabled && IsInteractable()) TriggerRelease();
         }
 
         public void TriggerPress()
@@ -212,8 +199,7 @@ namespace UI
                     {
                         _currentScaleMultiplier = 1f;
                         _state = MotionState.Idle;
-                        _idleTime = 0f;
-                    }
+                                }
                     break;
                 }
                 case MotionState.Idle:
@@ -228,14 +214,9 @@ namespace UI
 
         private void ApplyTransform()
         {
-            if (_rect != null)
-            {
-                _rect.localScale = _baseScale * (_currentScaleMultiplier * _externalScaleMultiplier);
-            }
-            if (_arrowGraphic != null && _hasArrowBase)
-            {
-                _arrowGraphic.anchoredPosition = _arrowBasePosition;
-            }
+            if (_rect == null) return;
+            Vector3 scale = _baseScale * (_currentScaleMultiplier * _externalScaleMultiplier);
+            if (_rect.localScale != scale) _rect.localScale = scale;
         }
 
         private static float Smooth(float t)

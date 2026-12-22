@@ -132,13 +132,13 @@ namespace UI
         private void UpdateQueueTutorialVisibility()
         {
             bool visible = isTutorialActive && game != null && game.state == GameController.GameState.play;
-            if (currentStepInstance != null && currentStepInstance.activeSelf != visible) currentStepInstance.SetActive(visible);
+            if (currentStepInstance != null) UIPanelAnimator.SetAnimatedActive(currentStepInstance, visible);
             if (rulesUI != null) rulesUI.SetTutorialContentVisible(visible);
         }
 
         private void ClearQueueStep()
         {
-            if (currentStepInstance != null) Destroy(currentStepInstance);
+            UIPanelAnimator.DismissAndDestroy(currentStepInstance);
             currentStepInstance = null;
             currentStepComponent = null;
         }

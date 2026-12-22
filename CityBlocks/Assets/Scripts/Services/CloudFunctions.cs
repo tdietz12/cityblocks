@@ -49,14 +49,18 @@ namespace CloudServices
             }
         }
 
-        /// <summary>Reports a campaign win. The server selects amounts and prevents repeated rewards.</summary>
-        public static async Task<LevelWinRewardResult> AwardLevelRewardsAsync(int levelNumber)
+        /// <summary>Reports a campaign win. The server selects amounts and deduplicates claims.</summary>
+        public static async Task<LevelWinRewardResult> AwardLevelRewardsAsync(int levelNumber, string attemptId,
+            string owner, long session, string environment)
         {
-            if (!await CloudBootstrap.EnsureSignedInAsync()) return null;
+            if (!await CloudBootstrap.EnsureSignedInAsync() || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return null;
+            var args = new Dictionary<string, object> { { "levelNumber", levelNumber } };
+            bool legacy = string.IsNullOrEmpty(attemptId);
+            if (!legacy) args["attemptId"] = attemptId;
             try
             {
-                return await CloudCodeService.Instance.CallModuleEndpointAsync<LevelWinRewardResult>(ModuleName, "AwardLevelRewards",
-                    new Dictionary<string, object> { { "levelNumber", levelNumber } });
+                return await CloudCodeService.Instance.CallModuleEndpointAsync<LevelWinRewardResult>(ModuleName,
+                    legacy ? "AwardLevelRewards" : "AwardLevelAttemptRewards", args);
             }
             catch (CloudCodeException exception)
             {
@@ -64,6 +68,25 @@ namespace CloudServices
                 return null;
             }
         }
+
+        public static async Task<LevelWinRewardResult> WelcomeRewardAsync(bool claim, string owner, long session, string environment)
+        {
+            if (!PowerUpStoreAvailable() || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return null;
+            try
+            {
+                var response = await CloudCodeService.Instance.CallModuleEndpointAsync<LevelWinRewardResult>(ModuleName,
+                    claim ? "ClaimWelcomeReward" : "GetWelcomeRewardStatus");
+                return ApplePurchaseRecovery.SessionMatches(owner, session, environment) ? response : null;
+            }
+            catch (CloudCodeException exception)
+            {
+                // An older deployment may not have these endpoints. Leave other Main Menu flows unaffected.
+                Debug.LogWarning("[WelcomeReward] Request unavailable (" + exception.Reason + ").");
+                return null;
+            }
+        }
+
+        private static bool PowerUpStoreAvailable() => Gameplay.PowerUpStore.CanAccessStore;
 
         public static Task<DailyRewardResponse> GetDailyRewardStatusAsync() => CallDailyAsync("GetDailyRewardStatus", null);
         public static Task<DailyRewardResponse> ClaimDailyRewardAsync() => CallDailyAsync("ClaimDailyReward", null);

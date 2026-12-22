@@ -162,6 +162,7 @@ GameObject:
   - component: {fileID: 339202680330241627}
   - component: {fileID: 6436304829467475658}
   - component: {fileID: 2173957510514719830}
+  - component: {fileID: 7465146728925145506}
   m_Layer: 5
   m_Name: PrimaryButton
   m_TagString: Untagged
@@ -271,6 +272,22 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &7465146728925145506
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2997083223280998965}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f204d5acf732420ba5d6fcb24008c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIButtonAnimator
+  _pressScale: 0.92
+  _pressDuration: 0.07
+  _releaseOvershoot: 1.08
+  _releaseDuration: 0.18
 --- !u!1 &3468878906791932018
 GameObject:
   m_ObjectHideFlags: 0
@@ -283,8 +300,10 @@ GameObject:
   - component: {fileID: 1410848328278068020}
   - component: {fileID: 5715319234455143363}
   - component: {fileID: 2614588437074920449}
+  - component: {fileID: 6383869391714941285}
+  - component: {fileID: 3439717532148329725}
   m_Layer: 5
-  m_Name: Level010_Tutorial1
+  m_Name: Level006_Tutorial1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -367,6 +386,42 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UI.TutorialStep
   advanceOnGameMove: 1
   continueButton: {fileID: 2173957510514719830}
+--- !u!225 &6383869391714941285
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468878906791932018}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
+--- !u!114 &3439717532148329725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468878906791932018}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed47888e8cd2f4649ad823da8a6b1329, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIPanelAnimator
+  _canvasGroup: {fileID: 6383869391714941285}
+  _cardTransform: {fileID: 4297932029194869371}
+  _staggeredButtons: []
+  _startScale: 1
+  _overshootScale: 1
+  _entranceDuration: 0.16
+  _exitDuration: 0.16
+  _fadeDuration: 0.16
+  _buttonStaggerDelay: 0
+  _shakeOnEnable: 0
+  _shakeAmplitude: 8
+  _gentleBannerPulse: 0
 --- !u!1 &4095267858195039701
 GameObject:
   m_ObjectHideFlags: 0

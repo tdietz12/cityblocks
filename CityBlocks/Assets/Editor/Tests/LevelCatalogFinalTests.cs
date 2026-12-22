@@ -85,12 +85,8 @@ namespace CityBlocks.EditorTests
                 list.arraySize = 2; serialized.ApplyModifiedPropertiesWithoutUndo();
                 Check(!RewardExport.ReadConfiguration(RewardExport.BuildJson(catalog, Daily(), old)).levels.Any(row => row.levelNumber == newId), "Never-exported removed allocation need not invent historical rewards");
                 Reject(() => registry.RecordExportedIds(new[] { 999 }), "Export history rejects unknown IDs");
-                string journal = "{\"Receipts\":[],\"LevelClaims\":[{\"LevelNumber\":13,\"Status\":\"applied\"},{\"LevelNumber\":41,\"Status\":\"applied\"}],\"DailyClaims\":[],\"Other\":\"keep\"}";
-                string reset = CityBlocks.EditorTools.LevelRewardResetAdmin.ResetClaimJson(journal, 13, out bool changed);
-                var resetJson = Newtonsoft.Json.Linq.JObject.Parse(reset);
-                Check(changed && resetJson["LevelClaims"].Count() == 1 && (int)resetJson["LevelClaims"][0]["LevelNumber"] == 41 && (string)resetJson["Other"] == "keep", "Explicit reward reset follows stable ID, preserves unrelated journal fields");
 
-                var captured = LevelSimulationDefinition.CaptureSynthetic(a);
+                var captured= LevelSimulationDefinition.CaptureSynthetic(a);
                 Check(captured.SourceGuid == "synthetic" && captured.LevelNumber == 0 && captured.CampaignPosition == 0, "In-memory capture explicitly synthetic");
                 Reject(() => LevelSimulationDefinition.Capture(a), "In-memory fixtures cannot masquerade as project captures");
                 var synthetic = new LevelSimulationDefinition(13, captured.MoveLimit,

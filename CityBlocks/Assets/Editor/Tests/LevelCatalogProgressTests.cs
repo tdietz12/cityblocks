@@ -5,7 +5,7 @@ using System.Reflection;
 using Gameplay;
 using UnityEditor;
 using UnityEngine;
-using TestMenu = global::EditorTools.SaveDataEditorMenu;
+using ResetTool = CityBlocks.EditorTools.PlayerResetTool;
 
 namespace CityBlocks.EditorTests
 {
@@ -44,7 +44,9 @@ namespace CityBlocks.EditorTests
                 Check(LevelFlow.TryResolveStart(catalog, progress, 1, false, out LevelDefinition selected, out _) && selected == a, "Pure start route chooses exact asset");
                 Check(!LevelFlow.TryResolveStart(catalog, progress, 3, false, out _, out _), "Locked start refused");
                 string label = global::UI.LevelButton_MainMenu.GetButtonLabel(progress, catalog, out bool enabled);
-                Check(label == "Level 2\nDone" && enabled, "Completion label uses stable B identity");
+                Check(label == "Level 2\nDone" && !enabled, "Completed frontier is not replayable from the Main Menu");
+                Check(LevelFlow.TryResolveStart(catalog, progress, 2, false, out selected, out _) && selected == b,
+                    "Explicit test start still resolves a completed puzzle");
                 var run = new LevelRunData
                 {
                     levelNumber = 7, attemptNumber = 4, attemptId = "saved-attempt", movesRemaining = 17, score = 123,
@@ -66,18 +68,18 @@ namespace CityBlocks.EditorTests
                 Check(JsonUtility.ToJson(run) == runBefore && progress.highestUnlockedLevel == 2, "Resume decision preserves board/queue/continue state and frontier");
                 label = global::UI.LevelButton_MainMenu.GetButtonLabel(progress, catalog, out enabled);
                 Check(label == "Level 3\nContinue" && enabled, "Moved saved run remains clickable with correct position");
-                Check(TestMenu.GetTestPosition(b, catalog) == 3 && TestMenu.GetTestPosition(c, catalog) == 1, "Test selected asset from live order with legacy number zero");
+                Check(catalog.GetPosition(b) == 3 && catalog.GetPosition(c) == 1, "Selected asset resolves from live order with legacy number zero");
                 var unlisted = UnityEngine.Object.Instantiate(a); temporary.Add(unlisted);
-                bool rejected = false; try { TestMenu.GetTestPosition(unlisted, catalog); } catch (InvalidOperationException) { rejected = true; }
-                Check(rejected, "Unlisted asset cannot silently test");
-                var reset = TestMenu.CreateResetProgress(catalog, progress, 3, true, true, false, false);
-                Check(reset.highestUnlockedLevel == 3 && reset.completedLevels.Count == 2 && reset.completedLevels[0] == 20 && reset.completedLevels[1] == 41, "Editor reset completes preceding list IDs, not 1/2");
-                Check(reset.activeRun == null && reset.levelTutorialComplete, "Fresh test preparation");
+                Check(catalog.GetPosition(unlisted) <= 0, "Unlisted asset has no campaign position");
+                var reset = ResetTool.BuildProgress(catalog, 3);
+                Check(reset.highestUnlockedLevel == 3 && reset.completedLevels.Count == 2 && reset.completedLevels[0] == 20 && reset.completedLevels[1] == 41, "Reset completes preceding list IDs, not 1/2");
+                Check(reset.activeRun == null && reset.levelTutorialComplete, "Fresh first attempt");
                 progress.adsRemoved = true; progress.hasMadePurchase = true; progress.powerUps.deleteUses = 8; progress.processedPurchaseIds.Add("purchase");
-                reset = TestMenu.CreateResetProgress(catalog, progress, 2, false, false, false, false);
-                Check(reset.adsRemoved && reset.hasMadePurchase && reset.powerUps.deleteUses == 8 && reset.processedPurchaseIds[0] == "purchase", "Reset preserves configured entitlements/inventory/purchases");
-                Check(!reset.levelTutorialComplete && reset.completedLevels.Count == 0, "Reset flags respected");
-                var first = TestMenu.CreateResetProgress(catalog, progress, 1, true, false, false, false);
+                reset = ResetTool.BuildProgress(catalog, 2);
+                Check(!reset.adsRemoved && !reset.hasMadePurchase && reset.powerUps.deleteUses == 0 && reset.processedPurchaseIds.Count == 0, "New player starts without old inventory or purchases");
+                Check(reset.levelTutorialComplete && reset.completedLevels.Count == 1 && reset.completedLevels[0] == 20, "Only the preceding level is complete");
+                var first = ResetTool.BuildProgress(catalog, 1);
+                Check(!first.levelTutorialComplete && first.completedLevels.Count == 0, "Level 1 starts before the tutorial");
                 Check(LevelFlow.TryResolveStart(catalog, first, 1, false, out selected, out _) && selected == c && catalog.GetId(selected) == 20, "First launch follows first list entry, not stable ID 1");
                 var completed = JsonUtility.FromJson<LevelProgressData>(JsonUtility.ToJson(progress));
                 completed.Complete(41, catalog.GetPosition(catalog.NextInOrder(a)));
@@ -124,7 +126,7 @@ namespace CityBlocks.EditorTests
                 Check(!LevelFlow.TryResolveStart(catalog, progress, 0, false, out _, out _) && !LevelFlow.TryResolveStart(catalog, progress, 100, false, out _, out _), "Out-of-bounds positions refused");
                 levels.arraySize = 3; levels.GetArrayElementAtIndex(2).objectReferenceValue = b; serialized.ApplyModifiedPropertiesWithoutUndo();
                 Check(catalog.GetId(b) == 7, "Re-added original preserves identity");
-                Check(TestMenu.GetTestPosition(b, catalog) == 3, "Fresh test membership lookup after re-add");
+                Check(catalog.GetPosition(b) == 3, "Fresh membership lookup after re-add");
                 Check(JsonUtility.ToJson(progress.unavailableRuns[0]) == runBefore, "Archived runs retained even after membership restoration");
             }
             finally { foreach (UnityEngine.Object item in temporary) if (item != null) UnityEngine.Object.DestroyImmediate(item); }

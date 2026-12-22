@@ -8,6 +8,8 @@ namespace CityBlocks.CloudCode
 {
     public static class DailyRewardClaim
     {
+        internal const string WelcomeRewardLocked = "welcome_reward_locked";
+
         public static DailyRewardResult Preview(PowerUpJournal? journal, RewardCatalog catalog, DateTimeOffset now)
         {
             DateTime today = now.UtcDateTime.Date;
@@ -21,6 +23,11 @@ namespace CityBlocks.CloudCode
                 LegacyStateImported = journal != null && journal.LegacyDailyStateImported
             };
             if (journal == null) { result.Reward = catalog.ForStreakDay(1); return result; }
+            if (!WelcomeRewardClaim.IsUnlocked(journal))
+            {
+                result.Status = WelcomeRewardLocked;
+                return result;
+            }
             var existing = journal.DailyClaims.FirstOrDefault(c => c.UtcDate == result.UtcDate);
             if (existing != null)
             {

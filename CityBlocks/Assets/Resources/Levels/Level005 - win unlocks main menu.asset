@@ -10,7 +10,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
-  m_Name: Level005
+  m_Name: Level005 - win unlocks main menu
   m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
   _formatVersion: 1
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
@@ -28,11 +28,11 @@ MonoBehaviour:
     - {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af, type: 3}
     - {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6, type: 3}
   - cells:
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af, type: 3}
+    - {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6, type: 3}
+    - {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af, type: 3}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
@@ -76,6 +76,7 @@ MonoBehaviour:
       type: 3}
     weight: 1
   levelNumber: 6
+  _notes: win unlocks main menu
   difficulty: 0
   columns: 5
   rows: 6

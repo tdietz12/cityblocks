@@ -10,14 +10,10 @@ namespace CityBlocks.CloudCode
             int streakDay, string lastClaimUtcDate, DateTimeOffset now)
         {
             var read = await store.ReadAsync();
-            if (read == null) return DailyRewardClaim.Preview(null, catalog, now);
-            if (read.Journal.LegacyDailyStateImported) return DailyRewardClaim.Preview(read.Journal, catalog, now);
-            if (read.Journal.HasPendingOperation)
-            {
-                var pending = DailyRewardClaim.Preview(read.Journal, catalog, now);
-                pending.Status = "pending";
-                return pending;
-            }
+            var status = DailyRewardClaim.Preview(read?.Journal, catalog, now);
+            if (read == null || status.Status == DailyRewardClaim.WelcomeRewardLocked || read.Journal.LegacyDailyStateImported)
+                return status;
+            if (read.Journal.HasPendingOperation) return status;
             // Legacy data is inherently client-reported. Import only once, cap streak at seven,
             // ignore invalid/future dates, and never issue retroactive rewards or override cloud claims.
             if (string.IsNullOrEmpty(read.Journal.LastDailyClaimUtcDate) && read.Journal.DailyClaims.Count == 0 &&

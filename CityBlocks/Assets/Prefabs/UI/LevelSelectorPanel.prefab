@@ -11,6 +11,8 @@ GameObject:
   - component: {fileID: 398274859184627059}
   - component: {fileID: 6887411772738229248}
   - component: {fileID: 1582448125522295655}
+  - component: {fileID: 5564904651168436600}
+  - component: {fileID: 8190895091859057888}
   m_Layer: 5
   m_Name: LevelSelectorPanel
   m_TagString: Untagged
@@ -76,6 +78,42 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!225 &5564904651168436600
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1658193639016746403}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
+--- !u!114 &8190895091859057888
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1658193639016746403}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed47888e8cd2f4649ad823da8a6b1329, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIPanelAnimator
+  _canvasGroup: {fileID: 5564904651168436600}
+  _cardTransform: {fileID: 5308505020398396769}
+  _staggeredButtons: []
+  _startScale: 0.82
+  _overshootScale: 1.04
+  _entranceDuration: 0.22
+  _exitDuration: 0.16
+  _fadeDuration: 0.16
+  _buttonStaggerDelay: 0.015
+  _shakeOnEnable: 0
+  _shakeAmplitude: 8
+  _gentleBannerPulse: 0
 --- !u!1 &1852378701732146287
 GameObject:
   m_ObjectHideFlags: 0
@@ -574,6 +612,7 @@ GameObject:
   - component: {fileID: 3576880290271248625}
   - component: {fileID: 1344106069264081448}
   - component: {fileID: 1363687543075905916}
+  - component: {fileID: 5694271384102031022}
   m_Layer: 5
   m_Name: CloseButton
   m_TagString: Untagged
@@ -683,6 +722,22 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &5694271384102031022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5321468853676559099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f204d5acf732420ba5d6fcb24008c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIButtonAnimator
+  _pressScale: 0.92
+  _pressDuration: 0.07
+  _releaseOvershoot: 1.08
+  _releaseDuration: 0.18
 --- !u!1 &5687115459721733494
 GameObject:
   m_ObjectHideFlags: 0
@@ -833,6 +888,7 @@ GameObject:
   - component: {fileID: 2152297240840937184}
   - component: {fileID: 3243547079157736671}
   - component: {fileID: 5166981275659853712}
+  - component: {fileID: 8669359856391427778}
   m_Layer: 5
   m_Name: NextPage
   m_TagString: Untagged
@@ -942,6 +998,22 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &8669359856391427778
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7477194295113437983}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f204d5acf732420ba5d6fcb24008c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIButtonAnimator
+  _pressScale: 0.92
+  _pressDuration: 0.07
+  _releaseOvershoot: 1.08
+  _releaseDuration: 0.18
 --- !u!1 &7663887847606519803
 GameObject:
   m_ObjectHideFlags: 0
@@ -1173,6 +1245,7 @@ GameObject:
   - component: {fileID: 2579969418707121543}
   - component: {fileID: 5032576504136478266}
   - component: {fileID: 9091946567605244916}
+  - component: {fileID: 3326523482364911282}
   m_Layer: 5
   m_Name: PreviousPage
   m_TagString: Untagged
@@ -1282,6 +1355,22 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &3326523482364911282
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8950350740114128484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f204d5acf732420ba5d6fcb24008c0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIButtonAnimator
+  _pressScale: 0.92
+  _pressDuration: 0.07
+  _releaseOvershoot: 1.08
+  _releaseDuration: 0.18
 --- !u!1001 &62096377978546160
 PrefabInstance:
   m_ObjectHideFlags: 0

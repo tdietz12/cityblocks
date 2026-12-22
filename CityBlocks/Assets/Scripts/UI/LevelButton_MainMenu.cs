@@ -71,14 +71,17 @@ namespace UI
             int position = progress.GetContinuePosition(catalog);
             if (position <= 0 && progress.activeRun != null)
             {
-                interactable = progress.activeRun.pendingContinueIndex <= 0;
-                return interactable ? "Saved level unavailable\nStart fresh" : "Saved level unavailable\nPending continue";
+                if (progress.activeRun.pendingContinueIndex > 0) return "Saved level unavailable\nPending continue";
+                int frontierId = catalog.GetId(catalog.GetByPosition(progress.GetFrontierPosition(catalog)));
+                if (progress.completedLevels?.Contains(frontierId) == true) return "Saved level unavailable\nDone";
+                interactable = true;
+                return "Saved level unavailable\nStart fresh";
             }
             LevelDefinition definition = catalog.GetByPosition(position);
             int id = catalog.GetId(definition);
             bool active = progress.activeRun != null && progress.activeRun.levelNumber == id;
             bool completed = progress.completedLevels != null && progress.completedLevels.Contains(id);
-            interactable = progress.CanStartPosition(catalog, position, true);
+            interactable = (!completed || active) && progress.CanStartPosition(catalog, position, true);
             string text = "Level " + position;
             if (active) text += "\nContinue";
             else if (completed) text += "\nDone";
@@ -99,6 +102,8 @@ namespace UI
         public void ButtonPress()
         {
             LevelProgressData progress = LevelProgressStore.Load();
+            GetButtonLabel(progress, LevelCatalog.Definition, out bool interactable);
+            if (!interactable) return;
             int position = GetLatestUnlockedLevel(progress);
             if (position <= 0 && progress.activeRun != null)
             {

@@ -173,6 +173,15 @@ namespace Gameplay
                 !game.QueueReady || game.IsResolvingMove || !game.grid.IsSettled()) return;
             LevelRunData run = Progress.activeRun;
             if (run == null) return;
+            bool usesPrefabDefinition = Definition.UsesPrefabDefinition;
+            List<QueuePieceSaveData> queuePieces = null;
+            if (usesPrefabDefinition)
+            {
+                queuePieces = game.CaptureQueuePieces();
+                // OnDisable can run after previews are destroyed. Keep the last complete run.
+                if (queuePieces == null) return;
+            }
+
             run.score = game.score;
             run.highestTowerLevel = game.level;
             run.movesRemaining = MovesRemaining;
@@ -184,9 +193,9 @@ namespace Gameplay
             run.lookAheadUsed = game.LookAheadUsed;
             run.board = game.grid.CaptureBoardState();
             run.obstacles = game.grid.CaptureObstacles();
-            if (Definition.UsesPrefabDefinition)
+            if (usesPrefabDefinition)
             {
-                run.queuePieces = game.CaptureQueuePieces();
+                run.queuePieces = queuePieces;
                 run.towerPieces = game.grid.CapturePrefabTowerState();
                 run.pieceSaveVersion = PrefabRunPersistence.CurrentVersion;
             }
@@ -196,14 +205,13 @@ namespace Gameplay
 
         public void Retry()
         {
-            if (ContinueBusy || HasPendingCoinContinue || Definition == null) return;
+            if (finished || ContinueBusy || HasPendingCoinContinue || Definition == null) return;
             if (!Progress.IsUnlocked(CampaignPosition))
             {
                 Debug.LogWarning("This level moved beyond your unlocked campaign position. Return to the menu instead of starting a new attempt.");
                 return;
             }
-            string fromState= awaitingFailureDecision ? "fail"
-                : game != null && game.state == GameController.GameState.win ? "win" : "playing";
+            string fromState = awaitingFailureDecision ? "fail" : "playing";
             ReportContinueDeclined("retry");
             if (awaitingFailureDecision) FinalizeFailure();
             LevelAnalytics.LevelRestarted(StableId, AttemptNumber, AttemptId, fromState);
@@ -243,14 +251,23 @@ namespace Gameplay
             LevelProgressStore.Save(Progress);
         }
 
+        private LevelDefinition NextUncompletedLevel()
+        {
+            LevelDefinition next = LevelCatalog.NextInOrder(Definition);
+            while (next != null && Progress.completedLevels.Contains(LevelCatalog.GetId(next)))
+                next = LevelCatalog.NextInOrder(next);
+            return next;
+        }
+
         public void Complete()
         {
+            if (finished || !initialized || awaitingFailureDecision) return;
+            CloudServices.LevelWinRewardQueue.Enqueue(StableId, AttemptId);
+            finished = true;
             LevelAnalytics.LevelCompleted(StableId, AttemptNumber, AttemptId, MovesRemaining, game.score, ContinuesUsed);
-            LevelDefinition next = LevelCatalog.NextInOrder(Definition);
+            LevelDefinition next = NextUncompletedLevel();
             Progress.Complete(StableId, LevelCatalog.GetPosition(next));
             LevelProgressStore.Save(Progress);
-            CloudServices.LevelWinRewardQueue.Enqueue(StableId);
-            finished = true;
             game.state = GameController.GameState.win;
             if (rulesUI != null) rulesUI.ShowWin();
         }
@@ -282,13 +299,12 @@ namespace Gameplay
         {
             if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue || Definition == null ||
                 game == null || game.state != GameController.GameState.win) return;
-            if (Definition.returnToMainMenuAfterCompletion)
+            LevelDefinition next = NextUncompletedLevel();
+            if (Definition.returnToMainMenuAfterCompletion || next == null)
             {
                 ReturnToMenu();
                 return;
             }
-            LevelDefinition next = LevelCatalog.NextInOrder(Definition);
-            if (next == null) return;
             NavigateAfterWin(() => LevelFlow.StartById(LevelCatalog.GetId(next)), false);
         }
 

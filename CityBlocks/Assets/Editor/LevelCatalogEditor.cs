@@ -17,22 +17,29 @@ namespace EditorTools
         private SerializedProperty _levels;
         private string _editError;
         private string _renameStatus;
+        private static readonly GUIContent CampaignLevelsLabel = new GUIContent("Campaign Levels — drag handles to reorder", "List order controls campaign position and unlock order. Reordering preserves stable IDs used for completions and first-win rewards.");
+        private static readonly GUIContent LevelReferenceHint = new GUIContent(string.Empty, "Level Definition asset at this campaign position. Reordering does not change this asset's stable ID.");
+        private static readonly GUIContent SelectLevelLabel = new GUIContent("Select", "Open the referenced level in the Inspector.");
+        private static readonly GUIContent RegisterIdentitiesLabel = new GUIContent("Register Missing Identities", "Assign stable IDs to catalog levels that don't have one yet. Existing IDs are preserved.");
+        private static readonly GUIContent AppendLevelsLabel = new GUIContent("Drop level assets here to append them", "Drag Level Definition assets from the Project window to add them at the end of the campaign.");
 
         private void OnEnable()
         {
             _levels = serializedObject.FindProperty("_levels");
             _list = new ReorderableList(serializedObject, _levels, true, true, true, true);
-            _list.drawHeaderCallback = rect => EditorGUI.LabelField(rect, "Campaign Levels — drag handles to reorder");
+            _list.drawHeaderCallback = rect => EditorGUI.LabelField(rect, CampaignLevelsLabel);
             _list.elementHeight = EditorGUIUtility.singleLineHeight + 6f;
             _list.drawElementCallback = (rect, index, active, focused) =>
             {
                 rect.y += 2f;
                 rect.height = EditorGUIUtility.singleLineHeight;
-                EditorGUI.LabelField(new Rect(rect.x, rect.y, 75f, rect.height), "Level " + (index + 1));
+                EditorGUI.LabelField(new Rect(rect.x, rect.y, 75f, rect.height), new GUIContent("Level " + (index + 1), "Campaign position, not the level's stable ID."));
                 var property = _levels.GetArrayElementAtIndex(index);
-                EditorGUI.PropertyField(new Rect(rect.x + 78f, rect.y, Mathf.Max(40f, rect.width - 136f), rect.height), property, GUIContent.none);
+                var referenceRect = new Rect(rect.x + 78f, rect.y, Mathf.Max(40f, rect.width - 136f), rect.height);
+                EditorGUI.PropertyField(referenceRect, property, GUIContent.none);
+                GUI.Label(referenceRect, LevelReferenceHint, GUIStyle.none);
                 using (new EditorGUI.DisabledScope(property.objectReferenceValue == null))
-                    if (GUI.Button(new Rect(rect.xMax - 52f, rect.y, 52f, rect.height), "Select")) Selection.activeObject = property.objectReferenceValue;
+                    if (GUI.Button(new Rect(rect.xMax - 52f, rect.y, 52f, rect.height), SelectLevelLabel)) Selection.activeObject = property.objectReferenceValue;
             };
             _list.onAddCallback = list =>
             {
@@ -51,18 +58,18 @@ namespace EditorTools
             bool busy = EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating;
             using (new EditorGUI.DisabledScope(busy))
             {
-                bool registerIdentities = GUILayout.Button("Register Missing Identities");
+                bool registerIdentities = GUILayout.Button(RegisterIdentitiesLabel);
                 bool rename;
                 using (new EditorGUI.DisabledScope(catalog.Count == 0))
                     rename = GUILayout.Button(new GUIContent("Rename Level Files by Position", "Rename level assets and their attached tutorial prefabs in catalog order. Prefabs shared by multiple catalog levels are left unchanged."));
                 if (!string.IsNullOrEmpty(_renameStatus)) EditorGUILayout.HelpBox(_renameStatus, MessageType.Info);
                 if (!string.IsNullOrEmpty(_editError)) EditorGUILayout.HelpBox(_editError, MessageType.Error);
-
+ 
                 EditorGUI.BeginChangeCheck();
                 _list.DoLayoutList();
                 bool changed = EditorGUI.EndChangeCheck();
                 Rect drop = GUILayoutUtility.GetRect(0f, 38f, GUILayout.ExpandWidth(true));
-                GUI.Box(drop, "Drop level assets here to append them");
+                GUI.Box(drop, AppendLevelsLabel);
                 Event current = Event.current;
                 if (!busy && drop.Contains(current.mousePosition) && (current.type == EventType.DragUpdated || current.type == EventType.DragPerform))
                 {

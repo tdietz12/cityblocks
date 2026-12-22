@@ -79,10 +79,10 @@ namespace UI
             if (_queueMonitoring) { ShowQueueStep(index); return; }
             currentStepIndex = index;
 
-            // Destroy previous step instance
+            // Retire previous step without keeping its controls active.
             if (currentStepInstance != null)
             {
-                Destroy(currentStepInstance);
+                UIPanelAnimator.DismissAndDestroy(currentStepInstance);
                 currentStepInstance = null;
                 currentStepComponent = null;
             }
@@ -172,7 +172,7 @@ namespace UI
 
             if (currentStepInstance != null)
             {
-                Destroy(currentStepInstance);
+                UIPanelAnimator.DismissAndDestroy(currentStepInstance);
                 currentStepInstance = null;
                 currentStepComponent = null;
             }
@@ -211,7 +211,7 @@ namespace UI
         {
             if (_queueMonitoring) { UpdateQueueTutorialVisibility(); return; }
             if (currentStepInstance != null && game != null)
-                currentStepInstance.SetActive(game.state == GameController.GameState.play);
+                UIPanelAnimator.SetAnimatedActive(currentStepInstance, game.state == GameController.GameState.play);
         }
 
         private void OnDestroy()

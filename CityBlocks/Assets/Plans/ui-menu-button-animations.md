@@ -156,3 +156,55 @@ Adding a **Unified UI Motion & Micro-Interaction System** across all menus, HUD 
 # Verification & Testing
 - Run `Tools/City Blocks/Tests/UI Motion Consistency Checks` to verify deterministic button squash/bounce, modal card entrance & exit animations on `StartPanel`, `LevelUpPanel`, `LevelWinPanel`, `LevelLossPanel`, and `StoreOffersWindow` (`StoreOfferPanel`), unified `RoundedRect` visual styling, and HUD counter pulses.
 - Run `Tools/City Blocks/Tests/Combo Celebration Checks` and `Tools/City Blocks/Tests/Merge Multiplier Checks` to verify full compatibility.
+
+---
+
+## asd-ste100 — Changes at a glance
+- **Main Menu:** Delete `FeedbackLabel` and the messages written only to it from Welcome Reward, Daily Login, Sign-In, and Account Settings. Do not move those messages to another label.
+- **Card sizing:** Start at 330×230 for Welcome Reward and 330×264 for Daily Login. Tighten Sign-In around its description and buttons, correcting the Main Menu instance overrides. Let Account Settings fit its visible rows without reserving space for the deleted label.
+- **Endless Mode:** Verify that no modal contains `FeedbackLabel`. The current scene and its dependencies contain no matching label, so no Endless-specific resize is planned.
+- **Keep unchanged:** Button behavior, card styling, animations, and the separate restore-result and account-deletion dialogs.
+
+# Project Overview
+- **Game Title:** CityBlocks
+- **High-Level Concept:** Single-player city-building merge puzzle with Campaign objectives and Endless high-score runs. This follow-up removes a dedicated feedback row from the modals that use it and fits their cards to the content that remains.
+- **Players:** Single player
+- **Inspiration / Reference Games:** 2048, Triple Town, Royal Match (existing project references)
+- **Tone / Art Direction:** Preserve the existing stylized city and mobile uGUI card styling.
+- **Target Platform:** iOS, Unity 6000.4.5f1
+- **Screen Orientation / Resolution:** Portrait; verify at the 393×852 canvas reference and a shorter portrait viewport.
+- **Render Pipeline:** URP-HighFidelity
+
+# Game Mechanics
+## Core Gameplay Loop
+- No gameplay changes: enter Campaign or Endless, then place and merge buildings. Account and reward actions retain their current rules, guards and results. The user selected **remove the messages too**: do not route messages from the deleted row to another label. Existing independent headings, results, account/deletion dialog copy, daily reward summary states, and button copy are not part of that removal.
+
+## Controls and Input Methods
+- Keep Legacy Input Manager and existing uGUI event wiring. Preserve button sizes, hit targets, listener order, enablement, close/back behavior, and animation bindings.
+
+# UI
+```text
+Full-screen dimmer (unchanged)
+        ┌────────────────────┐
+        │ Title / close      │
+        │ Existing content   │
+        │ Existing actions   │
+        └────────────────────┘
+        No feedback row or reserved gap
+```
+- Preserve card widths, colors, corner treatment, content order, and animations. Fit each card individually rather than scaling the whole modal. Account Settings still grows for visible account controls and diagnostics; the distinct deletion and restore-result dialogs are unchanged.
+
+# Key Asset & Context
+- Exact-name search and prefab dependency inspection found four `FeedbackLabel` instances in `Assets/Scenes/MainMenu.unity`, sourced by `Assets/Prefabs/UI/{WelcomeReward,DailyLoginRewards,SignInPanel,AccountSettingsPanel}.prefab`. No matching serialized object or dependency on these prefabs in `Assets/Scenes/EndlessMode.unity`; verify the resolved Endless UI too, but do not resize unaffected cards. Main Menu starts Endless in single-scene mode. `BannerBackgrounds.unity` (not in the build list) and recovery scenes have shared dependencies; don't edit them directly. Shared prefab/script cleanup will apply to inherited instances.
+- `Assets/Scripts/UI/{WelcomeRewardUI,DailyLoginStreakUI,SignInPanel,AccountSettingsPanel}.cs` own the dedicated bindings (`feedback` for Welcome Reward; `feedbackLabel` for the others). Settings card uses `VerticalLayoutGroup` and `FitCard()`; the other three use explicit RectTransform positioning. Main Menu Sign-In overrides the source height (370 vs. 440), and its actual children use top-relative overrides, so source-only edits won't fix the effective layout.
+- Dependent fixtures under `Assets/Editor/Tests/`: `CloudDailyRewardTests.cs`, `GameCenterRecoveryTests.cs`, `AccountDeletionUiTests.cs`, `ManualDeletionRequestTests.cs`, `ManualLocalClosureTests.cs`, and `Step40BatchTests.cs` (obsolete inline Restore guidance helper). Update only assertions tied to the removed UI; preserve existing behavior and safety coverage.
+
+# Implementation Steps
+1. **Remove feedback rows and their presentation paths.** In the four UI prefabs, delete the `FeedbackLabel` child and clear its serialized link. In the four controllers, remove the obsolete fields, setters/arguments, and dead text-only branches. Retain async calls, result-driven success/close and retry behavior, owner/session gating, busy and interactable transitions, independent reward summaries, deletion receipt copy, and the independent restore result dialog. If a service return value was used only as row text, keep awaiting the same service operation without changing the service. **Dependencies:** reviewed scene/prefab and script references above; no new assets or packages.
+2. **Refit the same cards in the same batch.** In `WelcomeReward.prefab` use 330×230 as the starting fit (was 330×270), re-center the remaining body around the deleted bottom row, and keep the corner close button anchored. In `DailyLoginRewards.prefab` use 330×264 as the starting fit (was 330×290); preserve the seven-day track and the two action hit targets. For both, move center-anchored rows down by half the height reduction to retain their authored top alignment; tune padding only if needed. In `SignInPanel.prefab` and its `MainMenu.unity` instance, align the displayed title, body and three button positions to one consistent layout; update or remove only conflicting overrides. Aim to tighten the existing 370-high displayed card by closing surplus vertical gaps while preserving wrapped recovery copy and bottom padding below Guest/Not Now (don't simply subtract the 80-high row from the overridden card). In `AccountSettingsPanel.prefab`, remove the row from `Content`, tighten the serialized default fit, and retain runtime `FitCard()` for visible states. **Dependencies:** Step 1; validate the effective hierarchy after prefab and scene saves, before any script reload. Keep edits to each file sequential.
+3. **Update fixtures and run one consolidated local verification pass.** In the listed Editor fixtures, replace removed-label expectations with existing independent dialog/preview controls, blocked-action, owner/session, or unchanged state assertions as appropriate. Add focused checks for label absence, card containment and intact bindings using the existing testing conventions. **Dependencies:** Steps 1–2. Stop for review after this batch; do not run unrelated tests, make a build, or touch live data.
+
+# Verification & Testing
+- Verify the saved Main Menu and Endless hierarchies, including inactive panels: no exact-name `FeedbackLabel` and no stale prefab overrides, dangling bindings, missing scripts, or new compile errors. Unaffected Endless modal layout must stay unchanged.
+- At reference and shorter portrait dimensions, check the four compact card layouts, button and close hit areas, safe-area fit, wrapped Sign-In/recovery body, Settings with verification/diagnostics rows hidden and shown, and open/close animation bounds. Confirm no blank feedback strip or clipped controls.
+- Run safe local fixture cases for Daily Login preview/confirmed/pending/offline display, Welcome Reward eligibility/retry wiring, Sign-In and Game Center button/busy/recovery outcomes, and Settings restore/receipt/reset-guard routes. Mock outcomes or check bindings rather than executing real sign-in, restore, reward claims or deletion. Keep distinct dialogs and their content unchanged. Report any runtime/device visual checks not performed. No backend, live account/reward changes, production deployment, or iOS export in this batch.

@@ -11,7 +11,11 @@ namespace CityBlocks.Tests
 
         private sealed class Store : ILevelRewardStore
         {
-            public PowerUpJournal Journal = new PowerUpJournal { WelcomeGrantedAt = "original" };
+            public PowerUpJournal Journal = new PowerUpJournal
+            {
+                WelcomeGrantedAt = "original",
+                LevelClaims = { new LevelRewardReceipt { LevelNumber = WelcomeRewardClaim.LevelId, Status = "applied" } }
+            };
             public int Credits;
             public int Writes;
             public bool Initialized = true;
@@ -57,6 +61,38 @@ namespace CityBlocks.Tests
             Assert.That(status.StreakDay, Is.EqualTo(1));
             Assert.That(store.Journal.DailyClaims, Is.Empty);
             Assert.That(store.Credits, Is.Zero);
+        }
+
+        [Test]
+        public async Task WelcomeRewardUnlockRequiredBeforeDailyRewards()
+        {
+            var store = new Store();
+            var milestone = store.Journal.LevelClaims.Single();
+            store.Journal.LevelClaims.Clear();
+            store.Journal.LevelClaims.Add(new LevelRewardReceipt { LevelNumber = 5, Status = "applied" });
+            Assert.That(DailyRewardClaim.Preview(store.Journal, Catalog(), Now).Status, Is.EqualTo("welcome_reward_locked"));
+            Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now)).Status, Is.EqualTo("welcome_reward_locked"));
+            milestone.Status = "pending";
+            store.Journal.LevelClaims.Add(milestone);
+            Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now)).Status, Is.EqualTo("welcome_reward_locked"));
+            Assert.That(store.Journal.DailyClaims, Is.Empty);
+            Assert.That(store.Writes, Is.Zero);
+            Assert.That(store.Credits, Is.Zero);
+
+            milestone.Status = "applied";
+            Assert.That(store.Journal.WelcomeRewardClaim, Is.Null);
+            var first = await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now);
+            Assert.That(first.Status, Is.EqualTo("applied"));
+            Assert.That(first.StreakDay, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AlreadyCollectedWelcomeRewardStillProvesUnlock()
+        {
+            var store = new Store();
+            store.Journal.LevelClaims.Clear();
+            store.Journal.WelcomeRewardClaim = new LevelRewardReceipt { LevelNumber = WelcomeRewardClaim.LevelId, Status = "applied" };
+            Assert.That(DailyRewardClaim.Preview(store.Journal, Catalog(), Now).Status, Is.EqualTo("available"));
         }
 
         [Test]
@@ -146,7 +182,7 @@ namespace CityBlocks.Tests
             var store = new Store();
             store.Journal.LevelClaims.Add(new LevelRewardReceipt { Status = "pending" });
             Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now)).Status, Is.EqualTo("pending"));
-            store.Journal.LevelClaims.Clear();
+            store.Journal.LevelClaims.RemoveAll(receipt => receipt.Status == "pending");
             store.Journal.Receipts.Add(new PowerUpReceipt { Status = "pending" });
             Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now)).Status, Is.EqualTo("pending"));
             Assert.That(store.Credits, Is.Zero);

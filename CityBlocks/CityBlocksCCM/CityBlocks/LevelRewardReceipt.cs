@@ -5,6 +5,8 @@ namespace CityBlocks.CloudCode
     public class LevelRewardReceipt
     {
         public int LevelNumber { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string? AttemptId { get; set; }
         public string Status { get; set; } = "pending";
         public string ClaimedAtUtc { get; set; } = "";
         // Freeze the configured bundle when reserved, so redeploys cannot change an in-flight grant.

@@ -49,8 +49,23 @@ namespace CityBlocks.EditorTests
                 Check((string)second["entries"][2]["playerId"] == "queue-test-B", "Queued claims must stay bound to the earning account.");
                 CloudServices.LevelWinRewardQueue.Enqueue(0);
                 Check(((JArray)JObject.Parse(PlayerPrefs.GetString(queueKey))["entries"]).Count == 3, "Invalid levels must not enqueue.");
+                PlayerPrefs.SetString(queueKey, "{\"entries\":[{\"playerId\":\"queue-test-B\",\"level\":10} , {\"playerId\":\"other-environment\",\"level\":10,\"environment\":\"production\"}]}");
+                field.SetValue(null, null);
+                string firstAttempt = Guid.NewGuid().ToString("N"), nextAttempt = Guid.NewGuid().ToString("N");
+                CloudServices.LevelWinRewardQueue.Enqueue(10, firstAttempt);
+                CloudServices.LevelWinRewardQueue.Enqueue(10, firstAttempt.ToUpperInvariant());
+                CloudServices.LevelWinRewardQueue.Enqueue(10, nextAttempt);
+                field.SetValue(null, null);
+                CloudServices.LevelWinRewardQueue.Enqueue(10, nextAttempt);
+                var migrated = (JArray)JObject.Parse(PlayerPrefs.GetString(queueKey))["entries"];
+                Check(migrated.Count == 4 && string.IsNullOrEmpty((string)migrated[0]["attemptId"]) &&
+                    (string)migrated[0]["environment"] == "development", "Legacy queue migration does not invent a new payout identity.");
+                Check((string)migrated[2]["attemptId"] == firstAttempt && (string)migrated[3]["attemptId"] == nextAttempt,
+                    "Two distinct attempts survive queue reload independently; a duplicate attempt does not enqueue again.");
+                Check(select.Invoke(null, new object[] { "other-environment", 0f }) == null, "Other-environment entry is never selected.");
+                CheckWinModalAttempt(firstAttempt, nextAttempt);
                 SessionState.SetBool("LevelWinRewardQueueTests.Passed", true);
-                Debug.Log("[LevelWinRewardQueueTests] 7 persistence and retry checks passed; no cloud calls made.");
+                Debug.Log("[LevelWinRewardQueueTests] 13 queue and win-modal checks passed; no cloud calls made.");
             }
             finally
             {
@@ -59,6 +74,37 @@ namespace CityBlocks.EditorTests
                 PlayerPrefs.Save();
                 field.SetValue(null, oldPending);
             }
+        }
+        private static void CheckWinModalAttempt(string older, string current)
+        {
+            const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            var root = new GameObject("Attempt Reward Test");
+            root.SetActive(false);
+            try
+            {
+                var game = root.AddComponent<Gameplay.GameController>();
+                var session = root.AddComponent<Gameplay.LevelSession>();
+                var ui = root.AddComponent<global::UI.LevelRulesUI>();
+                game.state = Gameplay.GameController.GameState.win;
+                typeof(Gameplay.LevelSession).GetProperty("Definition", members).SetValue(session, Gameplay.LevelCatalog.GetByPosition(1));
+                typeof(Gameplay.LevelSession).GetProperty("AttemptId", members).SetValue(session, current);
+                var type = typeof(global::UI.LevelRulesUI);
+                type.GetField("game", members).SetValue(ui, game);
+                type.GetField("session", members).SetValue(ui, session);
+                var report = type.GetMethod("OnWinRewardReported", members);
+                var stored = type.GetField("_winReward", members);
+                var result = new CloudServices.LevelWinRewardResult { Status = "applied" };
+                var attempt = result.GetType().GetProperty("AttemptId", members);
+                report.Invoke(ui, new object[] { session.StableId, result });
+                Check(stored.GetValue(ui) == null, "Legacy report must not populate a new attempt's modal.");
+                attempt.SetValue(result, older);
+                report.Invoke(ui, new object[] { session.StableId, result });
+                Check(stored.GetValue(ui) == null, "Earlier attempt must not populate the current modal.");
+                attempt.SetValue(result, current);
+                report.Invoke(ui, new object[] { session.StableId, result });
+                Check(ReferenceEquals(stored.GetValue(ui), result), "Current attempt must receive its own reward report.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
         private static void Check(bool condition, string message)
         {

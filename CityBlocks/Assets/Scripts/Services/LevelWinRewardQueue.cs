@@ -16,6 +16,8 @@ namespace CloudServices
         {
             public string playerId;
             public int level;
+            public string attemptId;
+            public string environment;
             [NonSerialized] public float retryAt;
         }
         [Serializable] private class PendingClaims { public List<Entry> entries = new List<Entry>(); }
@@ -39,19 +41,38 @@ namespace CloudServices
             instance = go.AddComponent<LevelWinRewardQueue>();
         }
 
-        public static void Enqueue(int levelNumber)
+        public static void Enqueue(int levelNumber, string attemptId = null)
         {
             if (levelNumber < 1) return;
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return;
+#endif
+            if (attemptId != null)
+            {
+                if (!Guid.TryParseExact(attemptId, "N", out var id) || id == Guid.Empty)
+                    throw new ArgumentException("A persisted attempt ID is required.", nameof(attemptId));
+                attemptId = id.ToString("N");
+            }
             Load();
             string owner = KnownPlayerId();
-            var existing = pending.entries.Find(e => e.level == levelNumber && e.playerId == owner);
+            string environment = CloudBootstrap.EnvironmentName;
+            var existing = pending.entries.Find(e => e.level == levelNumber && e.environment == environment &&
+                (e.playerId == owner || attemptId != null && string.IsNullOrEmpty(e.playerId)) &&
+                (attemptId == null ? string.IsNullOrEmpty(e.attemptId) : e.attemptId == attemptId));
             if (existing != null)
             {
                 existing.retryAt = 0f;
                 return;
             }
-            pending.entries.Add(new Entry { playerId = owner, level = levelNumber });
-            Save(); // Persist before sending so a quit/network interruption cannot lose the win.
+            var entry = new Entry { playerId = owner, level = levelNumber, attemptId = attemptId, environment = environment };
+            pending.entries.Add(entry);
+            try { Save(); } // Persist before updating progression or sending.
+            catch
+            {
+                pending.entries.Remove(entry);
+                PlayerPrefs.SetString(QueueKey, JsonUtility.ToJson(pending));
+                throw;
+            }
         }
 
         private void OnEnable()
@@ -74,9 +95,11 @@ namespace CloudServices
             string owner = AccountService.PlayerId;
             if (string.IsNullOrEmpty(owner)) return;
             // An install that has never signed in can earn levels offline. Bind those wins before sending.
-            if (pending.entries.Exists(e => string.IsNullOrEmpty(e.playerId)))
+            string environment = CloudBootstrap.EnvironmentName;
+            if (pending.entries.Exists(e => e.environment == environment && string.IsNullOrEmpty(e.playerId)))
             {
-                foreach (var e in pending.entries) if (string.IsNullOrEmpty(e.playerId)) e.playerId = owner;
+                foreach (var e in pending.entries)
+                    if (e.environment == environment && string.IsNullOrEmpty(e.playerId)) e.playerId = owner;
                 Save();
             }
             var entry = FindReadyClaim(owner, Time.realtimeSinceStartup);
@@ -84,7 +107,7 @@ namespace CloudServices
         }
 
         private static Entry FindReadyClaim(string owner, float now) =>
-            pending.entries.Find(e => e.playerId == owner && e.retryAt <= now);
+            pending.entries.Find(e => e.playerId == owner && e.environment == CloudBootstrap.EnvironmentName && e.retryAt <= now);
 
         private async Task FlushAsync(Entry entry, string owner)
         {
@@ -93,13 +116,14 @@ namespace CloudServices
             string environment = CloudBootstrap.EnvironmentName;
             try
             {
-                LevelWinRewardResult response = await CloudFunctions.AwardLevelRewardsAsync(entry.level);
+                LevelWinRewardResult response = await CloudFunctions.AwardLevelRewardsAsync(entry.level, entry.attemptId, owner, session, environment);
                 if (this == null || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return;
                 if (response == null)
                 {
                     ConnectivityService.ReportCloudResult(false, "level_reward");
                     return;
                 }
+                response.AttemptId = entry.attemptId;
                 ConnectivityService.ReportCloudResult(true, "level_reward");
                 if (response.Status == "not_initialized")
                 {
@@ -179,6 +203,15 @@ namespace CloudServices
             catch (Exception exception) { Debug.LogWarning("[LevelRewards] Unreadable pending queue: " + exception.Message); }
             if (pending == null) pending = new PendingClaims();
             if (pending.entries == null) pending.entries = new List<Entry>();
+            bool migrated = false;
+            foreach (var entry in pending.entries)
+            {
+                if (entry == null || !string.IsNullOrEmpty(entry.environment) || !string.IsNullOrEmpty(entry.attemptId)) continue;
+                entry.environment = CloudBootstrap.EnvironmentName;
+                migrated = true;
+            }
+            pending.entries.RemoveAll(e => e == null);
+            if (migrated) Save();
         }
         private static void Save()
         {

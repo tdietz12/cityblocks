@@ -35,7 +35,7 @@
         {
             "levelNumber": 4,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -45,7 +45,7 @@
         {
             "levelNumber": 5,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -55,7 +55,7 @@
         {
             "levelNumber": 6,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -65,7 +65,7 @@
         {
             "levelNumber": 7,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -75,7 +75,7 @@
         {
             "levelNumber": 8,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -85,7 +85,7 @@
         {
             "levelNumber": 9,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 1,
                 "lookAheadUses": 0,
@@ -95,7 +95,7 @@
         {
             "levelNumber": 10,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -105,7 +105,7 @@
         {
             "levelNumber": 11,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -115,7 +115,7 @@
         {
             "levelNumber": 12,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -125,7 +125,7 @@
         {
             "levelNumber": 13,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -135,7 +135,7 @@
         {
             "levelNumber": 14,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -145,7 +145,7 @@
         {
             "levelNumber": 15,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -155,7 +155,7 @@
         {
             "levelNumber": 16,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -165,7 +165,7 @@
         {
             "levelNumber": 17,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -185,7 +185,7 @@
         {
             "levelNumber": 19,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -195,7 +195,7 @@
         {
             "levelNumber": 20,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,
@@ -205,7 +205,7 @@
         {
             "levelNumber": 21,
             "rewards": {
-                "coins": 50,
+                "coins": 20,
                 "deleteUses": 0,
                 "levelUpUses": 0,
                 "lookAheadUses": 0,

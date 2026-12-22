@@ -166,6 +166,17 @@ namespace UI
         public void OpenDailySpecial() => OpenStore();
         public void OpenNoAdsOffer() => OpenStore();
 
+        public bool IsShowing => dailySpecialWindow != null && dailySpecialWindow.activeInHierarchy;
+        public bool CanOpenFromReward => isActiveAndEnabled && Gameplay.PowerUpStore.CanAccessStore &&
+            dailySpecialWindow != null && offers.Length > 0;
+
+        public bool TryOpenFromReward()
+        {
+            if (!CanOpenFromReward) return false;
+            OpenStore();
+            return IsStoreOpen();
+        }
+
         private bool IsStoreOpen()
         {
             if (dailySpecialWindow == null || !dailySpecialWindow.activeSelf) return false;

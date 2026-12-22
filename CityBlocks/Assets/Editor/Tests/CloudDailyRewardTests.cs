@@ -26,15 +26,20 @@ namespace CityBlocks.EditorTests
             try
             {
                 var ui = instance.GetComponent<global::UI.DailyLoginStreakUI>();
-                Check(ui.DebugForceOpen(), "Daily preview could not open.");
                 var so = new SerializedObject(ui);
-                Check(so.FindProperty("rewardSchedule").objectReferenceValue != null, "Editable schedule reference missing.");
-                var feedback = so.FindProperty("feedbackLabel").objectReferenceValue as TMPro.TMP_Text;
-                Check(feedback != null && feedback.text.Contains("NO REWARD GRANTED"), "Preview must clearly say it does not grant.");
-                Check(events == 0, "Editor preview must not send reward analytics.");
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var collectButton = (UnityEngine.UI.Button)so.FindProperty("collectButton").objectReferenceValue;
+                var collectLabel = collectButton.GetComponentInChildren<TMPro.TMP_Text>(true);
+                typeof(global::UI.DailyLoginStreakUI).GetField("collectLabel", flags).SetValue(ui, collectLabel);
+                Check(ui.DebugForceOpen(), "Daily preview could not open.");
+                Check(so.FindProperty("rewardSchedule").objectReferenceValue != null, "Editable schedule reference missing.");
+                Check(collectLabel.text == "CLOSE PREVIEW" &&
+                    (bool)typeof(global::UI.DailyLoginStreakUI).GetField("previewOnly", flags).GetValue(ui),
+                    "Preview must be marked as a non-claiming preview.");
+                Check(events == 0, "Editor preview must not send reward analytics.");
                 typeof(global::UI.DailyLoginStreakUI).GetMethod("Populate", flags).Invoke(ui, new object[] { 2, response.Reward.ToPowerUps(), 150 });
-                Check(feedback.text.Contains("00:00 UTC"), "Daily popup must explain the UTC boundary.");
+                var summary = (TMPro.TMP_Text)so.FindProperty("rewardLabel").objectReferenceValue;
+                Check(summary.text == "+" + global::UI.DailyLoginStreakUI.Describe(response.Reward.ToPowerUps(), 150), "Daily popup lost its reward summary.");
                 var schedule = new Gameplay.RewardAmounts[7];
                 typeof(global::UI.DailyLoginStreakUI).GetField("serverSchedule", flags).SetValue(ui, schedule);
                 typeof(global::UI.DailyLoginStreakUI).GetMethod("OnSessionChanged", flags).Invoke(ui, new object[] { null });
@@ -88,6 +93,11 @@ namespace CityBlocks.EditorTests
                     Check(day == 0 && date == "", "Old-owner migration state was transferred."); checks++;
                     migrations++; return System.Threading.Tasks.Task.FromResult(Response("available"));
                 };
+
+                var locked = await Workflow(current, () => System.Threading.Tasks.Task.FromResult(Response("welcome_reward_locked", false)), migrate, claim, refresh);
+                Check(locked.Status == "welcome_reward_locked" && migrations == 0 && claims == 0 && refreshes == 0 && events == 0,
+                    "Locked Welcome Reward continued into the daily reward workflow."); checks++;
+                Check(PlayerPrefs.GetString(keys[0]) == "unchanged", "Locked status replaced the daily reward cache."); checks++;
 
                 var deferred = new System.Threading.Tasks.TaskCompletionSource<CloudServices.DailyRewardResponse>();
                 var pending = Workflow(current, () => deferred.Task, migrate, claim, refresh);

@@ -73,11 +73,11 @@ public class MutationFenceTests
         };
     }
 
-    [Test] public void RemainingMigrationLiveGatesRemainClosed()
+    [Test] public void MigrationGatesRemainClosedAndAppleFulfillmentRemainsEnabled()
     {
         Assert.That(AccountMutationFence.LiveAcquisitionEnabled, Is.False);
         Assert.That(ProgressMutation.LiveEnabled, Is.False);
-        Assert.That(PurchaseMutation.LiveEnabled, Is.False);
+        Assert.That(PurchaseMutation.LiveEnabled, Is.True);
     }
     [Test] public void LegacyJournalDefaultsPreserveExistingFields()
     {
@@ -235,21 +235,99 @@ public class MutationFenceTests
         Assert.That(result.Status, Is.EqualTo("pending")); Assert.That(store.ProgressWrites, Is.EqualTo(3));
         Assert.That(store.Journal.HasPendingOperation, Is.True);
     }
-    [TestCase("")][TestCase("invalid")][TestCase(Operation)]
-    public async Task RetainedPurchaseEndpointsStayClosedWithoutAnyApiDependency(string operationId)
+    private const string PurchaseProject = "59df1639-a463-491f-8463-f5c8050ff1a0";
+    private const string PurchaseDevelopment = "d2bd855b-8d2a-415c-85cc-ce00b5220dd9";
+    private const string PurchaseProduction = "1d180f4b-47aa-4b56-b5ce-92ac83466f57";
+    private const string PurchaseProduct = "cityblocks.noads";
+    private const string PurchaseTransaction = "123456789";
+    private const string PurchaseToken = "96b00000-0000-4000-8000-000000000001";
+
+    [TestCase(PurchaseProject, "other")]
+    [TestCase("other", PurchaseProduction)]
+    public void AppleEndpointsRejectOtherProjectsAndEnvironments(string project, string environment)
+    {
+        var context = NewPurchaseContext(project, environment);
+        var module = new PurchaseMutationModule(null!);
+        Assert.That(Assert.Throws<InvalidOperationException>(() => module.GetApplePurchaseAccountToken(context))!.Message,
+            Is.EqualTo("Purchase project/environment mismatch."));
+        Assert.Throws<InvalidOperationException>(() => module.GetFencedApplePurchaseStatus(context, Operation, PurchaseTransaction, PurchaseProduct));
+        Assert.Throws<InvalidOperationException>(() => module.RedeemFencedApplePurchase(context, new ServerPurchaseRequest()));
+    }
+
+    [TestCase(PurchaseDevelopment)]
+    [TestCase(PurchaseProduction)]
+    public async Task AppleEndpointsAcceptTheIntendedEnvironmentAndRejectMalformedRequests(string environment)
+    {
+        var context = NewPurchaseContext(PurchaseProject, environment);
+        var module = new PurchaseMutationModule(null!);
+        var status = await module.GetFencedApplePurchaseStatus(context, "invalid", PurchaseTransaction, PurchaseProduct);
+        Assert.That(status.Status, Is.EqualTo("invalid"));
+        Assert.That(status.Value, Is.Null);
+        Assert.That(status.Replay, Is.False);
+        Assert.That((await module.RedeemFencedApplePurchase(context, null!)).Status, Is.EqualTo("invalid"));
+        var request = new ServerPurchaseRequest { OperationId = Operation, TransactionId = PurchaseTransaction,
+            ProductId = PurchaseProduct, EconomyId = "wrong" };
+        var result = await module.RedeemFencedApplePurchase(context, request);
+        Assert.That(result.Status, Is.EqualTo("unsupported_product"));
+        Assert.That(result.Value, Is.Null);
+    }
+
+    [Test]
+    public async Task AppleStatusDoesNotWriteGrantOrReadThePurchaseDefinition()
+    {
+        var store = new PurchaseStore();
+        var result = await ApplePurchaseFulfillment.StatusAsync(store, Operation, PurchaseTransaction, PurchaseProduct);
+        Assert.That(result.Status, Is.EqualTo("not_found"));
+        Assert.That(result.Value, Is.Null);
+        Assert.That(store.Reads, Is.EqualTo(1));
+        Assert.That(store.DefinitionReads + store.Writes + store.Grants, Is.Zero);
+    }
+
+    [TestCase("", PurchaseToken, "verification_unavailable")]
+    [TestCase("invalid-apple-jws", PurchaseToken, "not_found")]
+    [TestCase("invalid-apple-jws", "96b00000-0000-4000-8000-000000000002", "account_token_mismatch")]
+    public async Task AppleRedemptionCannotGrantWithoutAValidAccountBoundTransaction(string signedTransaction, string accountToken, string expected)
+    {
+        var store = new PurchaseStore();
+        var request = new ServerPurchaseRequest { OperationId = Operation, TransactionId = PurchaseTransaction,
+            ProductId = PurchaseProduct, EconomyId = "RMP_NOADS", AccountToken = accountToken, SignedTransaction = signedTransaction };
+        string before = JsonSerializer.Serialize(request);
+        var result = await ApplePurchaseFulfillment.RedeemAsync(store, request, DateTimeOffset.UnixEpoch);
+        Assert.That(result.Status, Is.EqualTo(expected));
+        Assert.That(result.Value, Is.Null);
+        Assert.That(result.Replay, Is.False);
+        Assert.That(store.DefinitionReads + store.Writes + store.Grants, Is.Zero);
+        Assert.That(store.Journal.ServerMutations, Is.Empty);
+        Assert.That(JsonSerializer.Serialize(request), Is.EqualTo(before));
+    }
+
+    private static Unity.Services.CloudCode.Core.IExecutionContext NewPurchaseContext(string project, string environment)
     {
         var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
-        var module = new PurchaseMutationModule(null!);
-        var status = await module.GetFencedApplePurchaseStatus(context, operationId, "transaction", "cityblocks.noads");
-        Assert.That(status.Status, Is.EqualTo("unavailable"));
-        Assert.That(status.Value, Is.Null); Assert.That(status.Replay, Is.False);
-        var request = new ServerPurchaseRequest { OperationId = operationId, ProductId = "cityblocks.noads" };
-        string before = JsonSerializer.Serialize(request);
-        var redemption = await module.RedeemFencedApplePurchase(context, request);
-        Assert.That(redemption.Status, Is.EqualTo("verification_unavailable"));
-        Assert.That(redemption.Value, Is.Null); Assert.That(redemption.Replay, Is.False);
-        Assert.That(JsonSerializer.Serialize(request), Is.EqualTo(before));
-        Assert.That((await module.RedeemFencedApplePurchase(context, null!)).Status, Is.EqualTo("verification_unavailable"));
+        var proxy = (ContextProxy)(object)context;
+        proxy.ProjectId = project;
+        proxy.EnvironmentId = environment;
+        return context;
+    }
+
+    private sealed class PurchaseStore : IApplePurchaseStore
+    {
+        public string Owner => "owner";
+        public string Environment => PurchaseDevelopment;
+        public bool Development => true;
+        public int Reads, DefinitionReads, Writes, Grants;
+        public PowerUpJournal Journal { get; } = new() { ApplePurchaseAccountToken = PurchaseToken };
+        public Task<JournalRead?> ReadAsync()
+        {
+            Reads++;
+            return Task.FromResult<JournalRead?>(new JournalRead { Journal = Copy(Journal), WriteLock = "lock" });
+        }
+        public Task<string> WriteAsync(PowerUpJournal journal, string writeLock) { Writes++; throw new InvalidOperationException(); }
+        public Task<ServerPurchaseDefinition> ReadDefinitionAsync(string economyId) { DefinitionReads++; throw new InvalidOperationException(); }
+        public Task GrantCurrencyAsync(string currencyId, int amount) { Grants++; throw new InvalidOperationException(); }
+        public Task GrantInventoryAsync(string inventoryId, string transactionId) { Grants++; throw new InvalidOperationException(); }
+        public Task<long> ReadBalanceAsync(string currencyId) => throw new InvalidOperationException();
+        public Task<long> DecrementAsync(string currencyId) => throw new InvalidOperationException();
     }
 
     [Test] public async Task RetainedBootstrapStatusRemainsUnavailableWithoutApiAccess()
@@ -261,10 +339,12 @@ public class MutationFenceTests
     [TestCase("")][TestCase(null)]
     public void RetainedEndpointsRejectUnsignedContextsBeforeDependencies(string? playerId)
     {
-        var context = System.Reflection.DispatchProxy.Create<Unity.Services.CloudCode.Core.IExecutionContext, ContextProxy>();
+        var context = NewPurchaseContext(PurchaseProject, PurchaseDevelopment);
         ((ContextProxy)(object)context).PlayerId = playerId!;
         var module = new PurchaseMutationModule(null!);
-        Assert.Throws<InvalidOperationException>(() => module.GetFencedApplePurchaseStatus(context, Operation, "transaction", "cityblocks.noads"));
+        Assert.That(Assert.Throws<InvalidOperationException>(() => module.GetApplePurchaseAccountToken(context))!.Message,
+            Is.EqualTo("A signed-in player is required."));
+        Assert.Throws<InvalidOperationException>(() => module.GetFencedApplePurchaseStatus(context, Operation, PurchaseTransaction, PurchaseProduct));
         Assert.Throws<InvalidOperationException>(() => module.RedeemFencedApplePurchase(context, new ServerPurchaseRequest()));
         Assert.Throws<InvalidOperationException>(() => new PlayerModule(null!, null!).GetRetainedBootstrapStatus(context));
     }

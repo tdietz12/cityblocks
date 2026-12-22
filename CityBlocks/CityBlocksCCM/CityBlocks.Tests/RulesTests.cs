@@ -5,12 +5,6 @@ namespace CityBlocks.Tests
     public class RulesTests
     {
         [Test]
-        public void WelcomeBundle_IsCoinsOnly500()
-        {
-            Assert.That(Rules.WelcomeCoins, Is.EqualTo(500));
-        }
-
-        [Test]
         public void PlanMigration_NullOrEmpty_GrantsNothing()
         {
             Assert.That(Rules.PlanMigration(null), Is.Empty);

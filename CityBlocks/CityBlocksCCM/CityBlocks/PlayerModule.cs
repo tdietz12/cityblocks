@@ -45,7 +45,7 @@ namespace CityBlocks.CloudCode
         public string GetServerTime() => FormatUtc(DateTime.UtcNow);
 
         /// <summary>
-        /// Called on launch / resume. Grants the welcome bundle once (500 coins) and, when the client sends its local
+        /// Called on launch / resume. Initializes the account journal and, when the client sends its local
         /// power-up counts, moves them into Economy once (capped). Returns balances, no-ads and server time.
         /// All Economy writes use the service token (Access Control refuses player-token writes).
         /// </summary>
@@ -101,13 +101,9 @@ namespace CityBlocks.CloudCode
             if (!allowInitialization && !done.Contains(Rules.WelcomeGrantedKey))
                 throw new InvalidOperationException("Initialized account marker disappeared; bootstrap grants refused.");
 
+            // This legacy key initializes the shared reward journal. It no longer grants coins.
             if (!done.Contains(Rules.WelcomeGrantedKey))
-            {
-                await IncrementAsync(context, token, projectId, playerId, EconomyIds.Coins, Rules.WelcomeCoins);
                 await SetFlagAsync(context, token, projectId, playerId, Rules.WelcomeGrantedKey);
-                result.WelcomeCoinsGranted = Rules.WelcomeCoins;
-                logger.LogInformation("Welcome bundle granted to {PlayerId}", playerId);
-            }
 
             if (legacyPowerUps != null && !done.Contains(Rules.LegacyMigratedKey))
             {

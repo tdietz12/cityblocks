@@ -16,35 +16,40 @@ MonoBehaviour:
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
   _prefabGrid:
   - cells:
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 0}
     - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
   - cells:
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
-    - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+  - cells:
     - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
-  - cells:
-    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 0}
   - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+  - cells:
+    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
   _orderedQueue:
-  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
       type: 3}
     tutorialSteps: []
-  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
       type: 3}
     tutorialSteps: []
   _weightedQueue:
@@ -60,9 +65,9 @@ MonoBehaviour:
   - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
       type: 3}
     weight: 2
-  levelNumber: 16
+  levelNumber: 17
   difficulty: 0
-  columns: 4
+  columns: 5
   rows: 5
   grid: []
   unavailableCells: []
@@ -77,7 +82,7 @@ MonoBehaviour:
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   - type: 1
-    target: 2450
+    target: 2200
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []

@@ -72,7 +72,9 @@ namespace UI
         [SerializeField] private Button winMenuButton;
         private CloudServices.LevelWinRewardResult _winReward;
         private RectTransform _winRewardGrid;
-        private readonly TMP_Text[] _winRewardTiles = new TMP_Text[6];
+        private RectTransform _winTitle;
+        private (float height, float titleY, float nextY, float menuY) _compactWinLayout;
+        private readonly TMP_Text[] _winRewardTiles = new TMP_Text[5];
         [SerializeField] private GameObject lossPanel;
         [SerializeField] private Button retryButton;
         [SerializeField] private Button lossMenuButton;
@@ -639,38 +641,66 @@ namespace UI
         private void OnWinRewardReported(int levelId, CloudServices.LevelWinRewardResult result)
         {
             if (session == null || game == null || game.state != GameController.GameState.win ||
-                session.StableId != levelId || _winReward?.Status == "applied") return;
+                session.StableId != levelId || result == null || string.IsNullOrEmpty(result.AttemptId) ||
+                session.AttemptId != result.AttemptId || _winReward?.Status == "applied") return;
             _winReward = result;
             if (winPanel != null && winPanel.activeSelf) RefreshWinRewards();
         }
 
         private void RefreshWinRewards()
         {
-            if (game == null || !EnsureWinRewardTiles()) return;
             int count = 0;
-            SetWinRewardTile(ref count, "Points", game.score, false);
-            if (_winReward?.Status == "applied")
+            var grants = _winReward?.Status == "applied" ? _winReward.Granted : null;
+#if UNITY_EDITOR
+            // Playtesting should show the current level asset, even if the development module is
+            // offline or outdated. This is presentation only; wallet grants still come from Cloud Code.
+            var definition = game != null && game.state == GameController.GameState.win ? session?.Definition : null;
+            if (definition != null)
             {
-                AddWinGrant(ref count, "COINS", "Coins");
-                AddWinGrant(ref count, "PU_DELETE", "Delete");
-                AddWinGrant(ref count, "PU_LEVELUP", "Level Up");
-                AddWinGrant(ref count, "PU_LOOKAHEAD", "Look Ahead");
-                AddWinGrant(ref count, "PU_EXTRATURNS", "Extra Turns");
+                var reward = definition.firstWinRewards;
+                grants = new System.Collections.Generic.Dictionary<string, long>
+                {
+                    ["COINS"] = definition.FirstWinCoins,
+                    ["PU_DELETE"] = reward?.deleteUses ?? 0,
+                    ["PU_LEVELUP"] = reward?.levelUpUses ?? 0,
+                    ["PU_LOOKAHEAD"] = reward?.lookAheadUses ?? 0,
+                    ["PU_EXTRATURNS"] = reward?.extraTurnsUses ?? 0
+                };
             }
+#endif
+            if (grants != null)
+            {
+                AddWinGrant(ref count, grants, "COINS", "Coins");
+                AddWinGrant(ref count, grants, "PU_DELETE", "Delete");
+                AddWinGrant(ref count, grants, "PU_LEVELUP", "Level Up");
+                AddWinGrant(ref count, grants, "PU_LOOKAHEAD", "Look Ahead");
+                AddWinGrant(ref count, grants, "PU_EXTRATURNS", "Extra Turns");
+            }
+            if (_winRewardGrid == null) return;
+
             for (int i = count; i < _winRewardTiles.Length; i++)
                 _winRewardTiles[i].transform.parent.gameObject.SetActive(false);
+
+            bool hasRewards = count > 0;
+            _winRewardGrid.gameObject.SetActive(hasRewards);
+            var card = (RectTransform)_winRewardGrid.parent;
+            card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, hasRewards ? 318f : _compactWinLayout.height);
+            SetAnchoredY(_winTitle, hasRewards ? 117f : _compactWinLayout.titleY);
+            SetAnchoredY((RectTransform)nextLevelButton.transform, hasRewards ? -114f : _compactWinLayout.nextY);
+            SetAnchoredY((RectTransform)winMenuButton.transform, hasRewards ? -114f : _compactWinLayout.menuY);
         }
 
-        private void AddWinGrant(ref int count, string key, string label)
+        private static void SetAnchoredY(RectTransform rect, float y)
         {
-            if (_winReward.Granted != null && _winReward.Granted.TryGetValue(key, out long amount) && amount > 0)
-                SetWinRewardTile(ref count, label, amount, true);
+            rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
         }
 
-        private void SetWinRewardTile(ref int count, string label, long amount, bool showPlus)
+        private void AddWinGrant(ref int count, System.Collections.Generic.Dictionary<string, long> grants, string key, string label)
         {
+            if (!grants.TryGetValue(key, out long amount) || amount <= 0 || !EnsureWinRewardTiles()) return;
+
             TMP_Text tile = _winRewardTiles[count++];
-            tile.text = $"<size=23>{(showPlus ? "+" : "")}{amount:N0}</size>\n{label}";
+            tile.text = $"<size=23>+{amount:N0}</size>\n{label}";
             tile.transform.parent.gameObject.SetActive(true);
         }
 
@@ -682,10 +712,10 @@ namespace UI
                 card.GetComponent<UnityEngine.UI.Image>() is not UnityEngine.UI.Image background ||
                 card.GetComponentInChildren<TMP_Text>(true) is not TMP_Text title || title.transform.parent != card) return false;
 
-            card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 318f);
-            title.rectTransform.anchoredPosition = new Vector2(title.rectTransform.anchoredPosition.x, 117f);
-            foreach (RectTransform button in new[] { (RectTransform)nextLevelButton.transform, (RectTransform)winMenuButton.transform })
-                button.anchoredPosition = new Vector2(button.anchoredPosition.x, -114f);
+            _winTitle = title.rectTransform;
+            _compactWinLayout = (card.rect.height, _winTitle.anchoredPosition.y,
+                ((RectTransform)nextLevelButton.transform).anchoredPosition.y,
+                ((RectTransform)winMenuButton.transform).anchoredPosition.y);
 
             _winRewardGrid = new GameObject("WinRewardTiles", typeof(RectTransform), typeof(UnityEngine.UI.GridLayoutGroup)).GetComponent<RectTransform>();
             _winRewardGrid.gameObject.layer = card.gameObject.layer;

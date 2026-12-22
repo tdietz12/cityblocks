@@ -21,9 +21,6 @@ namespace CityBlocks.CloudCode
     /// <summary>Tuning constants (option B: no Remote Config) and pure helpers that are unit-tested.</summary>
     public static class Rules
     {
-        /// <summary>Welcome bundle: coins only. Power-ups come from level-up rewards.</summary>
-        public const long WelcomeCoins = 500;
-
         /// <summary>Most of each power-up an updating player can bring over from their local save (guards against tampered saves).</summary>
         public const int MaxMigratedPerPowerUp = 20;
 

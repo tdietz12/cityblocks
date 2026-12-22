@@ -13081,6 +13081,8 @@ GameObject:
   - component: {fileID: 214869511413000355}
   - component: {fileID: 1356047240182663106}
   - component: {fileID: 3678914654619434477}
+  - component: {fileID: 5571242548781989476}
+  - component: {fileID: 5571242548781989475}
   m_Layer: 5
   m_Name: TutorialPanel
   m_TagString: Untagged
@@ -13088,6 +13090,42 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 0
+--- !u!114 &5571242548781989475
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5571242548781989474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed47888e8cd2f4649ad823da8a6b1329, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UI.UIPanelAnimator
+  _canvasGroup: {fileID: 5571242548781989476}
+  _cardTransform: {fileID: 214869511413000355}
+  _staggeredButtons: []
+  _startScale: 1
+  _overshootScale: 1
+  _entranceDuration: 0.16
+  _exitDuration: 0.16
+  _fadeDuration: 0.16
+  _buttonStaggerDelay: 0
+  _shakeOnEnable: 0
+  _shakeAmplitude: 8
+  _gentleBannerPulse: 0
+--- !u!225 &5571242548781989476
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5571242548781989474}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &5633667065781446321
 GameObject:
   m_ObjectHideFlags: 0
@@ -13850,11 +13888,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!222 &6290468830411197544
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -15148,11 +15181,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!222 &6650275013074224021
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -15429,11 +15457,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1 &6787746386674684321
 GameObject:
   m_ObjectHideFlags: 0
@@ -15678,11 +15701,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1 &6933403744024171206
 GameObject:
   m_ObjectHideFlags: 0
@@ -15799,11 +15817,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!222 &7137056272274335802
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -16043,11 +16056,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1 &7137056272274337656
 GameObject:
   m_ObjectHideFlags: 0
@@ -16386,11 +16394,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!224 &7453206591485628300
 RectTransform:
   m_ObjectHideFlags: 0
@@ -16428,11 +16431,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1 &7490885841482062643
 GameObject:
   m_ObjectHideFlags: 0
@@ -17162,11 +17160,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!222 &8382968824119067334
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -17258,11 +17251,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!224 &8669864795766123509
 RectTransform:
   m_ObjectHideFlags: 0
@@ -17343,11 +17331,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!23 &8698997513953228471
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -17658,11 +17641,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &8990369782088467480
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17885,11 +17863,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &9085844288726883973
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18183,11 +18156,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

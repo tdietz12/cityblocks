@@ -8,6 +8,7 @@ namespace CloudServices
     {
         private const string CacheKey = "cityblocks_daily_server_cache";
         private const string LegacyOwnerKey = "cityblocks_daily_legacy_owner";
+        internal const string WelcomeRewardLocked = "welcome_reward_locked";
         [Serializable] private class Cache { public string playerId; public DailyRewardResponse response; }
         private static Cache cache;
 
@@ -59,6 +60,7 @@ namespace CloudServices
                 status = await getStatus();
                 if (!isCurrent() || status == null) return null;
             }
+            if (status.Status == WelcomeRewardLocked) return status;
             if (!status.LegacyStateImported)
             {
                 string legacyOwner = PlayerPrefs.GetString(LegacyOwnerKey, "");

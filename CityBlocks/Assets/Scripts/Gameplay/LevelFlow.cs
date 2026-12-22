@@ -86,6 +86,11 @@ namespace Gameplay
             int position = progress.GetFrontierPosition(LevelCatalog.Definition);
             if (!TryResolveStart(LevelCatalog.Definition, progress, position, false,
                 out LevelDefinition definition, out error)) { LastError = error; return false; }
+            if (progress.completedLevels.Contains(LevelCatalog.GetId(definition)))
+            {
+                LastError = "This campaign level is already complete.";
+                return false;
+            }
             if (!LevelProgressStore.TrySave(progress)) { LastError = "Could not preserve your saved run; fresh start canceled."; return false; }
             return LoadDefinition(definition);
         }

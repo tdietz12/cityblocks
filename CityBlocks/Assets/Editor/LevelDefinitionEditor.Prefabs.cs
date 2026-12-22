@@ -13,11 +13,30 @@ namespace Editor
         private Vector2 _gridScroll;
         private string _assignmentError;
         private const float Line = 20f;
+        private static readonly GUIContent OrderedQueueLabel = new GUIContent("Ordered queue: exact prefab / tutorial steps", "Pieces supplied in this order before the weighted random queue is used. Drag the handles to reorder entries.");
+        private static readonly GUIContent TutorialStepsLabel = new GUIContent("Tutorial steps", "Tutorial prefabs shown in order when this queue entry is reached. Leave empty for no tutorial.");
+        private static readonly GUIContent WeightedQueueLabel = new GUIContent("Weighted random queue: prefab / weight / chance", "Pool of pieces drawn at random after the ordered queue runs out. Each prefab may appear only once here.");
+        private static readonly GUIContent ObjectivesLabel = new GUIContent("Objectives: all must be met", "Every objective in this list must be satisfied to win the level.");
+        private static readonly GUIContent ScoreTargetLabel = new GUIContent("Score target", "Minimum score the player must reach to satisfy this objective.");
+        private static readonly GUIContent RemovalTargetToggle = new GUIContent("Use target", "Require a specific count instead of removing every matching starting and ordered piece. Required if matching pieces can come from the random queue.");
+        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Starting piece in this cell. None leaves the cell empty and playable.");
+        private static readonly GUIContent OrderedPieceHint = new GUIContent(string.Empty, "Exact prefab supplied at this position in the ordered queue. Fixed unbreakables are board-only.");
+        private static readonly GUIContent WeightedPieceHint = new GUIContent(string.Empty, "Prefab eligible for random draws after the ordered queue runs out. Fixed unbreakables are board-only.");
+        private static readonly GUIContent TowerTargetHint = new GUIContent(string.Empty, "Numbered tower prefab the player must reach to satisfy this objective.");
+        private static readonly GUIContent WeightHint = new GUIContent(string.Empty, "Relative likelihood of drawing this prefab. Zero excludes it from random draws.");
+        private static readonly GUIContent ObjectiveTypeHint = new GUIContent(string.Empty, "Select what the player must do: reach a tower level or score, or remove the specified type of obstacle.");
+        private static readonly GUIContent RemovalCountHint = new GUIContent(string.Empty, "Minimum number of matching obstacles to remove. Other obstacles of that type may remain.");
+
+        // Register a tooltip over an unlabeled control without adding a label or taking input.
+        private static void DrawFieldHint(Rect rect, GUIContent hint)
+        {
+            GUI.Label(rect, hint, GUIStyle.none);
+        }
 
         private void InitializePrefabInspector()
         {
             _orderedList = new UnityEditorInternal.ReorderableList(serializedObject, serializedObject.FindProperty("_orderedQueue"), true, true, true, true);
-            _orderedList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, "Ordered queue: exact prefab / tutorial steps");
+            _orderedList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, OrderedQueueLabel);
             _orderedList.elementHeightCallback = index =>
             {
                 var entry = _orderedList.serializedProperty.GetArrayElementAtIndex(index);
@@ -26,9 +45,15 @@ namespace Editor
             _orderedList.drawElementCallback = (rect, index, active, focused) =>
             {
                 var entry = _orderedList.serializedProperty.GetArrayElementAtIndex(index);
-                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.63f, Line), entry.FindPropertyRelative("prefab"), true);
-                entry.isExpanded = EditorGUI.Foldout(new Rect(rect.x + rect.width * 0.67f, rect.y + 2, rect.width * 0.33f, Line), entry.isExpanded, "Tutorial steps", true);
-                if (entry.isExpanded) EditorGUI.PropertyField(new Rect(rect.x + 12, rect.y + Line + 5, rect.width - 12, EditorGUI.GetPropertyHeight(entry.FindPropertyRelative("tutorialSteps"), true)), entry.FindPropertyRelative("tutorialSteps"), true);
+                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.63f, Line), entry.FindPropertyRelative("prefab"), OrderedPieceHint, true);
+                entry.isExpanded = EditorGUI.Foldout(new Rect(rect.x + rect.width * 0.67f, rect.y + 2, rect.width * 0.33f, Line), entry.isExpanded, TutorialStepsLabel, true);
+                if (entry.isExpanded)
+                {
+                    var steps = entry.FindPropertyRelative("tutorialSteps");
+                    var stepsRect = new Rect(rect.x + 12, rect.y + Line + 5, rect.width - 12, EditorGUI.GetPropertyHeight(steps, true));
+                    EditorGUI.PropertyField(stepsRect, steps, TutorialStepsLabel, true);
+                    DrawFieldHint(stepsRect, new GUIContent(string.Empty, TutorialStepsLabel.tooltip));
+                }
             };
             _orderedList.onAddCallback = list =>
             {
@@ -39,13 +64,15 @@ namespace Editor
                 entry.isExpanded = false;
             };
             _weightList = new UnityEditorInternal.ReorderableList(serializedObject, serializedObject.FindProperty("_weightedQueue"), true, true, true, true);
-            _weightList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, "Weighted random queue: prefab / weight / chance");
+            _weightList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, WeightedQueueLabel);
             _weightList.elementHeight = Line + 5f;
             _weightList.drawElementCallback = (rect, index, active, focused) =>
             {
                 var entry = _weightList.serializedProperty.GetArrayElementAtIndex(index);
-                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.60f, Line), entry.FindPropertyRelative("prefab"), true);
-                EditorGUI.PropertyField(new Rect(rect.x + rect.width * 0.62f, rect.y + 2, rect.width * 0.17f, Line), entry.FindPropertyRelative("weight"), GUIContent.none);
+                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.60f, Line), entry.FindPropertyRelative("prefab"), WeightedPieceHint, true);
+                var weightRect = new Rect(rect.x + rect.width * 0.62f, rect.y + 2, rect.width * 0.17f, Line);
+                EditorGUI.PropertyField(weightRect, entry.FindPropertyRelative("weight"), GUIContent.none);
+                DrawFieldHint(weightRect, WeightHint);
                 double total = 0d;
                 for (int i = 0; i < _weightList.serializedProperty.arraySize; i++)
                 {
@@ -54,7 +81,7 @@ namespace Editor
                 }
                 float value = entry.FindPropertyRelative("weight").floatValue;
                 string chance = total > 0d && value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value) ? (value / total * 100d).ToString("0.#") + "%" : "Invalid";
-                EditorGUI.LabelField(new Rect(rect.x + rect.width * 0.81f, rect.y + 2, rect.width * 0.19f, Line), chance);
+                EditorGUI.LabelField(new Rect(rect.x + rect.width * 0.81f, rect.y + 2, rect.width * 0.19f, Line), new GUIContent(chance, "Chance per random draw: this weight divided by the sum of all positive weights."));
             };
             _weightList.onAddCallback = list =>
             {
@@ -64,24 +91,30 @@ namespace Editor
                 entry.FindPropertyRelative("weight").floatValue = 1f;
             };
             _objectiveList = new UnityEditorInternal.ReorderableList(serializedObject, serializedObject.FindProperty("objectives"), true, true, true, true);
-            _objectiveList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, "Objectives: all must be met");
+            _objectiveList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, ObjectivesLabel);
             _objectiveList.elementHeight = Line * 2f + 8f;
             _objectiveList.drawElementCallback = (rect, index, active, focused) =>
             {
                 var entry = _objectiveList.serializedProperty.GetArrayElementAtIndex(index);
                 var type = entry.FindPropertyRelative("type");
-                EditorGUI.PropertyField(new Rect(rect.x, rect.y + 2, rect.width, Line), type, GUIContent.none);
+                var typeRect = new Rect(rect.x, rect.y + 2, rect.width, Line);
+                EditorGUI.PropertyField(typeRect, type, GUIContent.none);
+                DrawFieldHint(typeRect, ObjectiveTypeHint);
                 var kind = (LevelObjectiveType)type.enumValueIndex;
                 Rect second = new Rect(rect.x, rect.y + Line + 4, rect.width, Line);
-                if (kind == LevelObjectiveType.ReachTowerLevel) DrawPieceField(second, entry.FindPropertyRelative("towerPrefab"), false, true);
-                else if (kind == LevelObjectiveType.ReachScore) EditorGUI.PropertyField(second, entry.FindPropertyRelative("target"), new GUIContent("Score target"));
+                if (kind == LevelObjectiveType.ReachTowerLevel) DrawPieceField(second, entry.FindPropertyRelative("towerPrefab"), TowerTargetHint, false, true);
+                else if (kind == LevelObjectiveType.ReachScore) EditorGUI.PropertyField(second, entry.FindPropertyRelative("target"), ScoreTargetLabel);
                 else
                 {
                     var use = entry.FindPropertyRelative("useRemovalTarget");
-                    use.boolValue = EditorGUI.ToggleLeft(new Rect(second.x, second.y, 110f, Line), "Use target", use.boolValue);
+                    use.boolValue = EditorGUI.ToggleLeft(new Rect(second.x, second.y, 110f, Line), RemovalTargetToggle, use.boolValue);
                     Rect target = new Rect(second.x + 115f, second.y, second.width - 115f, Line);
-                    if (use.boolValue) EditorGUI.PropertyField(target, entry.FindPropertyRelative("target"), GUIContent.none);
-                    else EditorGUI.LabelField(target, "All starting + ordered pieces: " + levelDef.RequiredRemovalCount(kind == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable));
+                    if (use.boolValue)
+                    {
+                        EditorGUI.PropertyField(target, entry.FindPropertyRelative("target"), GUIContent.none);
+                        DrawFieldHint(target, RemovalCountHint);
+                    }
+                    else EditorGUI.LabelField(target, new GUIContent("All starting + ordered pieces: " + levelDef.RequiredRemovalCount(kind == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable), "Calculated count of matching pieces on the starting board and in the ordered queue."));
                 }
             };
             _objectiveList.onAddCallback = list =>
@@ -95,7 +128,7 @@ namespace Editor
             };
         }
 
-        private void DrawPieceField(Rect rect, SerializedProperty property, bool queued, bool numberedOnly = false)
+        private void DrawPieceField(Rect rect, SerializedProperty property, GUIContent hint, bool queued, bool numberedOnly = false)
         {
             GameObject old = property.objectReferenceValue as GameObject;
             Color previous = GUI.backgroundColor;
@@ -111,6 +144,7 @@ namespace Editor
             }
             GameObject chosen = EditorGUI.ObjectField(rect, old, typeof(GameObject), false) as GameObject;
             GUI.backgroundColor = previous;
+            DrawFieldHint(rect, hint);
             if (chosen == old) return;
             if (chosen != null)
             {
@@ -138,14 +172,14 @@ namespace Editor
         {
             EditorGUILayout.LabelField("Level Information", EditorStyles.boldLabel);
             int campaignPosition = LevelCatalog.GetPosition(levelDef);
-            EditorGUILayout.LabelField("Campaign Position", campaignPosition > 0 ? "Level " + campaignPosition : "Not in Level Catalog");
-            if (GUILayout.Button("Open Level Catalog")) EditorTools.LevelCatalogMigration.OpenCatalog();
-            EditorGUILayout.PropertyField(difficultyProp);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_pieceCatalog"), new GUIContent("Piece catalog"));
+            EditorGUILayout.LabelField(new GUIContent("Campaign Position", "Read-only position in the Level Catalog. Change it by reordering the catalog, not by renaming this asset."), new GUIContent(campaignPosition > 0 ? "Level " + campaignPosition : "Not in Level Catalog"));
+            if (GUILayout.Button(new GUIContent("Open Level Catalog", "Select the campaign catalog to view or change level order."))) EditorTools.LevelCatalogMigration.OpenCatalog();
+            EditorGUILayout.PropertyField(difficultyProp, new GUIContent("Difficulty", "Difficulty classification for this level. Also determines its first-win coin reward."));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("_pieceCatalog"), new GUIContent("Piece catalog", "Catalog of board-piece prefabs this level uses."));
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("Board Dimensions", EditorStyles.boldLabel);
-            int newColumns = EditorGUILayout.IntSlider("Columns", columnsProp.intValue, 3, 7);
-            int newRows = EditorGUILayout.IntSlider("Rows", rowsProp.intValue, 3, 7);
+            int newColumns = EditorGUILayout.IntSlider(new GUIContent("Columns", "Board width in cells (3–7). Shrinking removes cells from the right edge."), columnsProp.intValue, 3, 7);
+            int newRows = EditorGUILayout.IntSlider(new GUIContent("Rows", "Board depth in cells (3–7). Shrinking removes rows from the entry edge."), rowsProp.intValue, 3, 7);
             if (newColumns != columnsProp.intValue || newRows != rowsProp.intValue)
             {
                 serializedObject.ApplyModifiedProperties();
@@ -170,13 +204,13 @@ namespace Editor
                     for (int column = 0; column < Mathf.Min(cells.arraySize, levelDef.columns); column++)
                     {
                         Rect rect = GUILayoutUtility.GetRect(110, Line, GUILayout.Width(110));
-                        DrawPieceField(rect, cells.GetArrayElementAtIndex(column), false);
+                        DrawPieceField(rect, cells.GetArrayElementAtIndex(column), BoardCellHint, false);
                     }
                     EditorGUILayout.EndHorizontal();
                 }
                 EditorGUILayout.EndScrollView();
             }
-            if (GUILayout.Button("Clear board prefab references"))
+            if (GUILayout.Button(new GUIContent("Clear board prefab references", "Remove all starting pieces without changing the board dimensions or queues. Asks for confirmation; supports Undo.")))
             {
                 if (EditorUtility.DisplayDialog("Clear board?", "Clear all starting prefab references? Undo is available.", "Clear", "Cancel"))
                     for (int row = 0; row < board.arraySize; row++)
@@ -189,7 +223,7 @@ namespace Editor
             _orderedList.DoLayoutList();
             _weightList.DoLayoutList();
             EditorGUILayout.HelpBox("Weights are relative chances; zero excludes a piece. Fixed unbreakables are board-only. Random removal-objective sources require an explicit target.", MessageType.Info);
-            EditorGUILayout.PropertyField(moveLimitProp);
+            EditorGUILayout.PropertyField(moveLimitProp, new GUIContent("Move Limit", "Number of moves available at the start. Set to 0 for no move limit."));
             _objectiveList.DoLayoutList();
             EditorGUILayout.HelpBox("A removal target counts pieces removed even when others remain. Without a target, all starting and ordered pieces of that type must be removed.", MessageType.Info);
             EditorGUILayout.PropertyField(showAdAfterWinProp, new GUIContent("Show Ad After Completion",
@@ -197,9 +231,12 @@ namespace Editor
             EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(LevelDefinition.returnToMainMenuAfterCompletion)));
             EditorGUILayout.Space(6);
             EditorGUILayout.LabelField("First Win Rewards", EditorStyles.boldLabel);
-            using (new EditorGUI.DisabledScope(true)) EditorGUILayout.IntField("Coins (difficulty)", (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.VeryHard ? 100 : (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.Hard ? 50 : 20);
+            using (new EditorGUI.DisabledScope(true)) EditorGUILayout.IntField(new GUIContent("Coins (difficulty)", "Coins granted on the first win only. Set by difficulty: Normal 20, Hard 50, Very Hard 100."), (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.VeryHard ? 100 : (LevelDifficulty)difficultyProp.enumValueIndex == LevelDifficulty.Hard ? 50 : 20);
             var rewards = serializedObject.FindProperty("firstWinRewards");
-            foreach (string field in new[] { "deleteUses", "levelUpUses", "lookAheadUses", "extraTurnsUses" }) EditorGUILayout.PropertyField(rewards.FindPropertyRelative(field));
+            EditorGUILayout.PropertyField(rewards.FindPropertyRelative("deleteUses"), new GUIContent("Delete Uses", "Number of Delete power-up uses granted on the first win. Zero grants none."));
+            EditorGUILayout.PropertyField(rewards.FindPropertyRelative("levelUpUses"), new GUIContent("Level Up Uses", "Number of Level Up power-up uses granted on the first win. Zero grants none."));
+            EditorGUILayout.PropertyField(rewards.FindPropertyRelative("lookAheadUses"), new GUIContent("Look Ahead Uses", "Number of Look Ahead power-up uses granted on the first win. Zero grants none."));
+            EditorGUILayout.PropertyField(rewards.FindPropertyRelative("extraTurnsUses"), new GUIContent("Extra Turns Uses", "Number of Extra Turns power-up uses granted on the first win. Zero grants none."));
             EditorGUILayout.HelpBox("First-win only. Export reward configuration after changes; live deployment requires separate approval.", MessageType.Info);
             serializedObject.ApplyModifiedProperties();
             if (!string.IsNullOrEmpty(_assignmentError)) EditorGUILayout.HelpBox(_assignmentError, MessageType.Error);

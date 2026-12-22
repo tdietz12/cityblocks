@@ -60,6 +60,8 @@ namespace UI
         internal static bool ShouldCloseOfflineRecovery(bool choiceEligible, bool networkAvailable, bool actionBusy) =>
             !choiceEligible && !networkAvailable && !actionBusy;
 
+        internal bool IsShowing => panel != null && panel.activeInHierarchy;
+
         private void Update()
         {
             if (panel == null || Time.unscaledTime < nextCheckAt) return;
@@ -75,7 +77,7 @@ namespace UI
                 return;
             }
             bool eligible = (choice || (recovery && !recoveryDismissed)) &&
-                (dailyReward == null || !dailyReward.IsShowingOrPending);
+                (dailyReward == null || !dailyReward.BlocksSignIn);
             if (!eligible) { eligibleSince = -1f; return; }
             if (eligibleSince < 0f) eligibleSince = Time.unscaledTime;
             if (Time.unscaledTime - eligibleSince >= openDelay) Open();

@@ -16,11 +16,11 @@ MonoBehaviour:
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
   _prefabGrid:
   - cells:
-    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
-    - {fileID: 0}
-    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
-  - cells:
     - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+  - cells:
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
     - {fileID: 0}
     - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
   - cells:

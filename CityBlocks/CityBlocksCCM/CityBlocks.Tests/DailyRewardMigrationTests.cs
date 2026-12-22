@@ -9,7 +9,10 @@ namespace CityBlocks.Tests
         private static RewardCatalog Catalog() => RewardCatalog.Parse("{\"schemaVersion\":1,\"firstWinOnly\":true,\"levels\":[{\"levelNumber\":1,\"rewards\":{}}],\"daily\":[{},{},{},{},{},{},{}]}");
         private sealed class Store : ILevelRewardStore
         {
-            public PowerUpJournal Journal = new PowerUpJournal();
+            public PowerUpJournal Journal = new PowerUpJournal
+            {
+                LevelClaims = { new LevelRewardReceipt { LevelNumber = WelcomeRewardClaim.LevelId, Status = "applied" } }
+            };
             public int Writes;
             public Task<JournalRead?> ReadAsync() => Task.FromResult<JournalRead?>(new JournalRead
             {
@@ -18,6 +21,18 @@ namespace CityBlocks.Tests
             public Task<string> WriteAsync(PowerUpJournal journal, string writeLock) { Journal = journal; Writes++; return Task.FromResult("new-lock"); }
             public Task<long> IncrementAsync(string id, long amount) => throw new Exception("Migration must never grant rewards.");
         }
+        [Test]
+        public async Task LockedWelcomeRewardPreventsMigration()
+        {
+            var store = new Store();
+            store.Journal.LevelClaims.Clear();
+            var result = await DailyRewardMigration.ImportAsync(store, Catalog(), 7, "2026-01-02", Now);
+            Assert.That(result.Status, Is.EqualTo("welcome_reward_locked"));
+            Assert.That(result.LegacyStateImported, Is.False);
+            Assert.That(store.Journal.LastDailyClaimUtcDate, Is.Empty);
+            Assert.That(store.Writes, Is.Zero);
+        }
+
         [Test]
         public async Task TodayImportedWithoutSecondClaim()
         {

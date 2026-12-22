@@ -31,6 +31,8 @@ namespace CityBlocks.CloudCode
         public string WelcomeGrantedAt { get; set; } = "";
         public List<PowerUpReceipt> Receipts { get; set; } = new List<PowerUpReceipt>();
         public List<LevelRewardReceipt> LevelClaims { get; set; } = new List<LevelRewardReceipt>();
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public LevelRewardReceipt? WelcomeRewardClaim { get; set; }
         public List<DailyRewardReceipt> DailyClaims { get; set; } = new List<DailyRewardReceipt>();
         public string LastDailyClaimUtcDate { get; set; } = "";
         public int DailyStreakDay { get; set; }
