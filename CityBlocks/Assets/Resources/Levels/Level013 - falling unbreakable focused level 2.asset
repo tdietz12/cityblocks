@@ -79,7 +79,7 @@ MonoBehaviour:
   returnToMainMenuAfterCompletion: 1
   firstWinRewards:
     coins: 20
-    deleteUses: 0
+    deleteUses: 1
     levelUpUses: 0
     lookAheadUses: 0
     extraTurnsUses: 0

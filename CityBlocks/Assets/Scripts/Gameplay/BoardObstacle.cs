@@ -62,17 +62,19 @@ namespace Gameplay
         public int Durability { get; private set; }
         public string PrefabId { get; private set; }
         public string RequiredPieceId { get; private set; }
-        public bool IsMoving => _exiting || transform.position != target;
+        public bool IsMoving => _exiting || transform.position != target ||
+                                (_fallingVisual != null && _fallingVisual.IsDriving);
         public bool IsExiting => _exiting;
         public event System.Action<BoardObstacle> ExitCompleted;
         [SerializeField, Min(0.01f)] private float _movementSpeed = 8f;
         private bool _exiting;
+        private FallingTrafficJamVisual _fallingVisual;
 
         public void BeginExit(Vector3 position)
         {
             if (_exiting || Type != BoardObstacleType.FallingUnbreakable) return;
             _exiting = true;
-            target = position;
+            target = _fallingVisual != null ? _fallingVisual.BeginDrive(position, true) : position;
         }
 
         public void SetSaveIdentity(string prefabId, string requiredPieceId)
@@ -93,13 +95,15 @@ namespace Gameplay
             target = position;
             transform.position = position;
             if (Type == BoardObstacleType.Breakable) CreateParkingLotTile();
+            if (Type == BoardObstacleType.FallingUnbreakable && TryGetComponent(out _fallingVisual))
+                _fallingVisual.ResetDrive();
             RefreshVisual();
         }
 
         public void MoveTo(int row, Vector3 position)
         {
             Row = row;
-            target = position;
+            target = _fallingVisual != null ? _fallingVisual.BeginDrive(position, false) : position;
         }
 
         public bool Damage()
@@ -123,11 +127,16 @@ namespace Gameplay
                                                     index < Durability);
         }
 
-        private void Update()
+        private void Update() => AdvanceMovement(Time.deltaTime);
+
+        private void AdvanceMovement(float deltaTime)
         {
-            if (transform.position != target)
-                transform.position = Vector3.MoveTowards(transform.position, target, Time.deltaTime * _movementSpeed);
-            if (_exiting && transform.position == target)
+            if (_fallingVisual != null && _fallingVisual.IsDriving)
+                _fallingVisual.AdvanceDrive(deltaTime);
+            else if (transform.position != target)
+                transform.position = Vector3.MoveTowards(transform.position, target, deltaTime * _movementSpeed);
+
+            if (_exiting && transform.position == target && (_fallingVisual == null || !_fallingVisual.IsDriving))
             {
                 _exiting = false;
                 ExitCompleted?.Invoke(this);

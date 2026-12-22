@@ -247,6 +247,7 @@ namespace UI
                         case LevelObjectiveType.ReachTowerLevel: sentence = "Reach Building Level"; break;
                         case LevelObjectiveType.ReachScore: sentence = "Score " + target + " Points"; break;
                         case LevelObjectiveType.RemoveAllBreakables: sentence = "Destroy " + target; break;
+                        case LevelObjectiveType.RemoveAllFallingUnbreakables: sentence = "Remove the trucks"; break;
                         default: sentence = "Clear " + target; break;
                     }
                     if (rows[i].label.text != sentence)
@@ -336,7 +337,7 @@ rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
                             art = Variant(_breakableBackgrounds, objective.type, _authoredPositions[i]);
                             break;
                         default:
-                            text = "Remove Traffic";
+                            text = "Remove the trucks";
                             art = Variant(_fallingBackgrounds, objective.type, _authoredPositions[i]);
                             break;
                     }

@@ -7489,8 +7489,10 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 7a1f5e8c127b3414c83a22ef15a16fff, type: 3}
   - {fileID: 21300000, guid: 972027f941fcc486bb6ee63b16423229, type: 3}
   _fallingBackgrounds:
-  - {fileID: 21300000, guid: b0b69ddfa39b2448baa2826221aad30d, type: 3}
-  - {fileID: 21300000, guid: 73c4f6727a55d4d8c865037e18f5dfcc, type: 3}
+  - {fileID: 21300000, guid: bd335eda90bd544d9b095b23e485ebf4, type: 3}
+  - {fileID: 21300000, guid: a98b07b403a194256a9adf9c74c60e0f, type: 3}
+  - {fileID: 21300000, guid: 54da65216a1a7482fb9461f7cdf82d5d, type: 3}
+  - {fileID: 21300000, guid: 578228fc78b8648cbbd9fb251c9395ba, type: 3}
   _bannerHeight: 100
   _bannerTextPadding: 14
   _endlessBannerHeight: 152

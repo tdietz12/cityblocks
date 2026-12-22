@@ -48,14 +48,14 @@ namespace EditorTests
                     new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables, target = 4, useRemovalTarget = true }
                 };
                 Bind(objectiveCard, definition, uiProperties, false);
-                CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
+                CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove the trucks|4" }, ref checks);
                 var row1 = objectiveCard.transform.Find("Row2");
                 Check(ArtName(row1) == "tower12", ref checks, "Exact tower artwork");
                 Check(ArtName(objectiveCard.transform.Find("Row1")) == "score", ref checks, "Score artwork");
                 Check(!objectiveCard.transform.Find("Row1/Icon").gameObject.activeSelf, ref checks, "Score uses big number rather than icon");
                 Check(row1.Find("Icon").gameObject.activeSelf && row1.Find("Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Building target uses level badge");
                 Check(objectiveCard.transform.Find("Row4/Target") != null, ref checks, "Cloned fourth row maps large target");
-                Check(!objectiveCard.transform.Find("Row4/Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Traffic clone hides building badge");
+                Check(!objectiveCard.transform.Find("Row4/Icon/BadgeLabel").gameObject.activeSelf, ref checks, "Truck objective hides building badge");
                 foreach (Vector2 size in new[] { new Vector2(393,852), new Vector2(320,568), new Vector2(393,700), new Vector2(430,932) })
                 {
                     viewport.sizeDelta = size;
@@ -125,7 +125,7 @@ namespace EditorTests
                 var hud = UnityEngine.Object.Instantiate(hudSource, canvasObject.transform, false);
                 Bind(hud, definition, uiProperties, true);
                 hud.Refresh(3, 120);
-                CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }, ref checks);
+                CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "4" }, ref checks);
                 Check(!new SerializedObject(hud).FindProperty("_sentenceMode").boolValue, ref checks, "HUD keeps legacy mode");
                 var authored = definition.objectives;
                 var ordered = new[] { authored[1], authored[0], authored[2], authored[3] };
@@ -137,10 +137,10 @@ namespace EditorTests
                     if (new[] { a, b, c, d }.Distinct().Count() != 4) continue;
                     definition.objectives = new List<LevelObjective> { ordered[a], ordered[b], ordered[c], ordered[d] };
                     Bind(objectiveCard, definition, uiProperties, false);
-                    CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }, ref checks);
+                    CheckRows(objectiveCard, new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove the trucks|4" }, ref checks);
                     Bind(hud, definition, uiProperties, true);
                     hud.Refresh(3, 120);
-                    CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }, ref checks);
+                    CheckRows(hud, new[] { "120 / 2500", "3 / 12", "12", "4" }, ref checks);
                     // Nonserialized authored positions are inspected directly to ensure art identity is preserved.
                     var actualPositions = (List<int>)typeof(global::UI.ObjectiveCardUI).GetField("_authoredPositions",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(objectiveCard);
@@ -152,10 +152,10 @@ namespace EditorTests
                     var selected = Enumerable.Range(0, 4).Where(index => (mask & (1 << index)) != 0).ToArray();
                     definition.objectives = selected.Reverse().Select(index => ordered[index]).ToList();
                     Bind(objectiveCard, definition, uiProperties, false);
-                    CheckRows(objectiveCard, selected.Select(index => new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove Traffic|4" }[index]).ToArray(), ref checks);
+                    CheckRows(objectiveCard, selected.Select(index => new[] { "Target Score|2500", "Target Building Level|12", "Redevelop Parking Lots|12", "Remove the trucks|4" }[index]).ToArray(), ref checks);
                     Bind(hud, definition, uiProperties, true);
                     hud.Refresh(3, 120);
-                    CheckRows(hud, selected.Select(index => new[] { "120 / 2500", "3 / 12", "12", "Falling: 0 / 4" }[index]).ToArray(), ref checks);
+                    CheckRows(hud, selected.Select(index => new[] { "120 / 2500", "3 / 12", "12", "4" }[index]).ToArray(), ref checks);
                 }
                 definition.objectives = authored;
                 row1 = objectiveCard.transform.Find("Row1");
@@ -182,13 +182,13 @@ namespace EditorTests
                         new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables }
                     });
                 Bind(objectiveCard, definition, uiProperties, false);
-                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|3", "Remove Traffic|2" }, ref checks);
+                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|3", "Remove the trucks|2" }, ref checks);
                 Check(ArtName(row1) == "", ref checks, "Canonical prefab target overrides legacy artwork");
                 Check(objectiveCard.transform.Cast<Transform>().Count(t => t.gameObject.activeSelf) == 3, ref checks, "Null entry skipped without empty row");
                 definition.objectives[2].useRemovalTarget = true;
                 definition.objectives[2].target = 123;
                 objectiveCard.Refresh(0,0);
-                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|123", "Remove Traffic|2" }, ref checks);
+                CheckRows(objectiveCard, new[] { "Target Building Level|100", "Redevelop Parking Lots|123", "Remove the trucks|2" }, ref checks);
                 Check(objectiveCard.transform.Find("Row2/Text").GetComponent<TMPro.TMP_Text>().rectTransform.rect.width > 100f,
                     ref checks, "Changed authoritative target keeps readable banner width");
                 definition.objectives.Clear();
