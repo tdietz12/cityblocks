@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
+  m_Name: Level018
+  m_EditorClassIdentifier: Assembly-CSharp::LevelDefinition
+  _formatVersion: 1
+  _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
+  _prefabGrid:
+  - cells:
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  _orderedQueue: []
+  _weightedQueue:
+  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 3
+  levelNumber: 14
+  _notes: 
+  difficulty: 0
+  columns: 5
+  rows: 5
+  grid: []
+  unavailableCells: []
+  startingBlocks: []
+  obstacles: []
+  queue: []
+  randomMaximumLevel: 6
+  moveLimit: 50
+  objectives:
+  - type: 3
+    target: 5
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  - type: 1
+    target: 5000
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  tutorialSteps: []
+  showAdAfterWin: 1
+  returnToMainMenuAfterCompletion: 1
+  firstWinRewards:
+    coins: 20
+    deleteUses: 1
+    levelUpUses: 0
+    lookAheadUses: 0
+    extraTurnsUses: 0

@@ -67,9 +67,8 @@ namespace Gameplay
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows; row++)
                 {
-                    if (obstacles != null && obstacles[column, row] != null &&
-                        (obstacles[column, row].IsMoving || (PieceCatalog != null && row == 0 &&
-                         obstacles[column, row].Type == BoardObstacleType.FallingUnbreakable))) return true;
+                    BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
+                    if (obstacle != null && (obstacle.IsMoving || ShouldFallingObstacleExit(obstacle, column, row))) return true;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -84,15 +83,16 @@ namespace Gameplay
             return WorldPosition(column, totalRows - 1);
         }
 
-        public bool IsSettled()
+        public bool IsSettled() => !_fallingReplacementPending && IsBoardMotionSettled();
+
+        private bool IsBoardMotionSettled()
         {
             if (HasDepartingObstacles || _mergeOwner != null || towersInPlay.Count > 0 || grid == null) return false;
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows; row++)
                 {
-                    if (obstacles != null && obstacles[column, row] != null &&
-                        (obstacles[column, row].IsMoving || (PieceCatalog != null && row == 0 &&
-                         obstacles[column, row].Type == BoardObstacleType.FallingUnbreakable))) return false;
+                    BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
+                    if (obstacle != null && (obstacle.IsMoving || ShouldFallingObstacleExit(obstacle, column, row))) return false;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -266,7 +266,7 @@ namespace Gameplay
             {
                 BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
                 if (obstacle == null || obstacle.Type != BoardObstacleType.FallingUnbreakable || obstacle.IsMoving) continue;
-                if (PieceCatalog != null && row == 0)
+                if (ShouldFallingObstacleExit(obstacle, column, row))
                 {
                     StartObstacleExit(obstacle);
                     continue;

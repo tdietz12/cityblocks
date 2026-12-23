@@ -6,7 +6,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v3-local-merge-priority";
+        internal const string Version = "numeric-engine-v6-batched-falling-replacement";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
 {
             var s = new LevelSimulationState(d, seed);
@@ -126,12 +126,18 @@ if (a.Kind == SimulationActionKind.Continue)
                     if (phase == 0 ? p.Piece.Kind != BoardPieceKind.FallingUnbreakable : p.Piece.Kind != BoardPieceKind.Tower) continue;
                     int landing = Landing(s, c, r);
                     if (landing != r) { s.Board[c, r] = null; s.Board[c, landing] = p; changed = true; if (phase == 1) p.MergeRequested = true; }
-                    if (phase == 0 && landing == 0) { s.Board[c, 0] = null; Remove(s, p); changed = true; }
+                    if (phase == 0 && (landing == 0 || s.Board[c, landing - 1]?.Piece.Kind == BoardPieceKind.FixedUnbreakable))
+                    {
+                        s.Board[c, landing] = null;
+                        Remove(s, p);
+                        changed = true;
+                    }
                 }
             return changed;
         }
         private static void Settle(LevelSimulationState s)
         {
+            int fallingRemovedBefore = s.FallingRemoved;
             int operations = 0;
             while (++operations < 10000)
             {
@@ -143,7 +149,12 @@ if (a.Kind == SimulationActionKind.Continue)
                     if ((next == null || p.Identity < next.Identity) && !HasLargerCompetingMerge(s, c, r, p.Level))
                     { next = p; nc = c; nr = r; }
                 }
-                if (next == null) return;
+                if (next == null)
+                {
+                    if (s.FallingRemoved > fallingRemovedBefore && s.Definition.FallingUnbreakableReplacement != null)
+                        s.Queue.Add(new SimulationQueueToken(s.Definition.FallingUnbreakableReplacement, -1));
+                    return;
+                }
                 next.MergeRequested = false; MergeChain(s, nc, nr, next);
             }
             s.Outcome = SimulationOutcome.Error;

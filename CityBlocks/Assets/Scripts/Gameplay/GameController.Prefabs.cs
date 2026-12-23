@@ -132,9 +132,29 @@ namespace Gameplay
             FinishPiecePlacement(column);
         }
 
+        internal void EnqueueFallingUnbreakableReplacement()
+        {
+            if (!UsesPrefabQueue || queue == null) return;
+
+            foreach (PrefabQueueEntry entry in levelDefinition.OrderedQueue)
+                if (TryEnqueueFallingUnbreakable(entry.prefab)) return;
+            foreach (WeightedPrefabEntry entry in levelDefinition.WeightedQueue)
+                if (TryEnqueueFallingUnbreakable(entry.prefab)) return;
+        }
+
+        private bool TryEnqueueFallingUnbreakable(GameObject prefab)
+        {
+            if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) ||
+                piece.Kind != BoardPieceKind.FallingUnbreakable) return false;
+
+            // Replacements are not authored entries and must not repeat tutorial or removal IDs.
+            AddPrefabToQueue(new QueuePieceSaveData { prefabId = piece.SaveId, orderedEntryIndex = -1 });
+            return true;
+        }
+
         private void FinishPiecePlacement(int column)
         {
-            AddNextQueuePiece();
+            if (!UsesPrefabQueue || queue.towerQueue.Count < 3) AddNextQueuePiece();
             if (LevelFlow.ActiveSession != null) LevelFlow.ActiveSession.RecordMove();
             if (lookAheadTurnsRemaining > 0 && --lookAheadTurnsRemaining == 0) queue.visibleCount = 2;
             int lastVisibleIndex = Mathf.Min(queue.visibleCount, queue.towerQueue.Count) - 1;

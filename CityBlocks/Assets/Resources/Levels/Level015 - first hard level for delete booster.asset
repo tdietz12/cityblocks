@@ -48,21 +48,21 @@ MonoBehaviour:
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
   - cells:
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
   - cells:
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
   _orderedQueue:
   - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
       type: 3}

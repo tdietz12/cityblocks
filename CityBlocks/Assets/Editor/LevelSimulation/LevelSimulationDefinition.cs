@@ -50,6 +50,7 @@ namespace CityBlocks.LevelSimulation
         internal ReadOnlyCollection<SimulationPiece> Ordered { get; }
         internal ReadOnlyCollection<SimulationWeight> Weighted { get; }
         internal ReadOnlyCollection<SimulationObjective> Objectives { get; }
+        internal SimulationPiece FallingUnbreakableReplacement { get; }
         internal SimulationPiece StartingAt(int c, int r) => _board[c, r];
         internal LevelSimulationDefinition(int number, int moves, SimulationPiece[,] board,
             IEnumerable<SimulationPiece> ordered, IEnumerable<SimulationWeight> weighted,
@@ -62,6 +63,11 @@ namespace CityBlocks.LevelSimulation
             Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
             Objectives = new List<SimulationObjective>(goals).AsReadOnly();
             Validate();
+            foreach (var piece in Ordered)
+                if (piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = piece; break; }
+            if (FallingUnbreakableReplacement == null)
+                foreach (var entry in Weighted)
+                    if (entry.Piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = entry.Piece; break; }
             var text = new StringBuilder();
             text.Append("definition-v1|").Append(number).Append('|').Append(moves).Append('|').Append(Columns).Append('|').Append(Rows);
             Action<SimulationPiece> append = p => { text.Append('|'); if (p != null) text.Append(p.Id.Length).Append(':').Append(p.Id).Append(':').Append((int)p.Kind).Append(':').Append(p.Level).Append(':').Append(p.Durability); };

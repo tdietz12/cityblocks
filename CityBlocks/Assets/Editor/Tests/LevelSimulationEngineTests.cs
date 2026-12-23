@@ -73,7 +73,10 @@ namespace CityBlocks.EditorTests
         public static string RunCenteredCascade()
         {
             Assertions = 0;
-            var s = Place(Make(CenteredCascadeBoard(), queue: new[] { Tower(1), Tower(4), Tower(2) }));
+            var s = Place(Make(CenteredCascadeBoard(), queue: new[] { Tower(1), Tower(4), Tower(2) },
+                weighted: new[] { new SimulationWeight(Tower(9), 1), new SimulationWeight(Falling, 0) }));
+            Check(s.Queue.Count == 4 && s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable && s.QueueCursor == 4,
+                "four exits in one cascade append only one replacement without consuming an extra draw");
             var opening= s.LastMerges[0];
             Check(opening.Column == 1 && opening.Row == 0 && opening.ResultLevel == 3 && opening.Absorbed == 2,
                 "the opening creates a center tier 3");
@@ -123,18 +126,40 @@ namespace CityBlocks.EditorTests
             var s = Place(Make(board)); Check(s.Board[0, 0].Durability == 1 && s.BreakablesRemoved == 0, "per-event damage deduplicated");
             board[0, 0] = Breakable(1); s = Place(Make(board)); Check(s.BreakablesRemoved == 1 && s.RemovedRequired.Contains("board:0:0"), "removal counted and provenance recorded");
             board = new SimulationPiece[3, 3]; board[1, 0] = Falling; board[1, 1] = Tower(4);
-            s = LevelSimulationEngine.Create(Make(board), 2); Check(s.FallingRemoved == 1 && s.Board[1, 0].Level == 4, "initial falling exit settles tower");
+            s = LevelSimulationEngine.Create(Make(board), 2);
+            Check(s.FallingRemoved == 1 && s.Board[1, 0].Level == 4 && s.Queue.Count == 3, "unconfigured initial exit settles without a replacement");
             Check(s.Outcome == SimulationOutcome.Playing, "no initial auto-win");
+            var weights = new[] { new SimulationWeight(Tower(9), 1), new SimulationWeight(Falling, 0) };
+            s = LevelSimulationEngine.Create(Make(board, weighted: weights), 2);
+            Check(s.FallingRemoved == 1 && s.Queue.Count == 4 && s.QueueCursor == 3 &&
+                s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable && s.Queue[3].OrderedIndex == -1,
+                "weighted-only configuration appends one replacement without an authored queue index or draw");
+            uint randomBefore = s.EnvironmentRandom.State;
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 0));
+            Check(s.Queue.Count == 3 && s.QueueCursor == 3 && s.EnvironmentRandom.State == randomBefore,
+                "an already-stocked queue does not consume a normal draw");
             board = new SimulationPiece[3, 3]; board[1, 0] = Fixed; board[1, 2] = Breakable(3);
             s = LevelSimulationEngine.Create(Make(board), 2); Check(s.Board[1, 2].Durability == 3 && s.Board[1, 1] == null, "fixed breakable does not fall");
             var removal = new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 0) };
             s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: removal));
             Check(s.FallingRemoved == 1 && s.Outcome == SimulationOutcome.Playing, "future ordered occurrence blocks premature win");
+            Check(s.Queue.Count == 4 && s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable && s.Queue[3].OrderedIndex == -1,
+                "ordered setting also appends a replacement without duplicating required provenance");
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
             Check(s.FallingRemoved == 2 && s.Outcome == SimulationOutcome.Won, "all required exits complete");
-            var explicitTarget = new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true) };
+            var explicitTarget= new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true) };
             s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: explicitTarget));
             Check(s.Outcome == SimulationOutcome.Won && s.Queue[0].Piece.Kind == BoardPieceKind.FallingUnbreakable, "target permits remaining ordered obstacles");
+            board = new SimulationPiece[3, 3]; board[1, 0] = Fixed;
+            var fallingFirst = new[] { Falling, Tower(9), Tower(9) };
+            s = Place(Make(board, queue: fallingFirst));
+            Check(s.Board[1, 0]?.Piece.Kind == BoardPieceKind.FixedUnbreakable && s.Board[1, 1] == null &&
+                s.FallingRemoved == 1 && s.RemovedRequired.Contains("queue:0") && s.Queue.Count == 4 &&
+                s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable, "fixed support stays, falling piece is removed and replenished");
+            board[1, 0] = Breakable(1);
+            s = Place(Make(board, queue: fallingFirst));
+            Check(s.Board[1, 1]?.Piece.Kind == BoardPieceKind.FallingUnbreakable && s.FallingRemoved == 0 && s.Queue.Count == 3,
+                "falling piece stays on breakable support");
             s = Place(Make(new SimulationPiece[3, 3], moves: 1), inventory: new[] { 1, 1, 1, 1 });
             Check(s.Outcome == SimulationOutcome.MovesLimit && s.FirstFailure == SimulationOutcome.MovesLimit, "original budget failure");
             Check(!LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Delete, 1, 0)), "booster cannot resurrect failure");

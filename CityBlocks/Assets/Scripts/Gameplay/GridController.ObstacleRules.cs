@@ -7,6 +7,7 @@ namespace Gameplay
     public partial class GridController
     {
         private LevelRunData _obstacleRun;
+        private bool _fallingReplacementPending;
         private readonly List<BoardObstacle> _departingObstacles = new List<BoardObstacle>();
         [SerializeField, Min(0.1f)] private float _obstacleExitDistance = 1f;
         public event Action onObstacleProgressChanged;
@@ -47,7 +48,24 @@ namespace Gameplay
             obstacles[obstacle.Column, obstacle.Row] = null;
             _departingObstacles.Add(obstacle);
             obstacle.ExitCompleted += CompleteObstacleExit;
-            obstacle.BeginExit(WorldPosition(obstacle.Column, 0) + Vector3.forward * _obstacleExitDistance + Vector3.down * _obstacleExitDistance);
+            // A fixed support absorbs the falling piece without driving it through the fixed piece.
+            Vector3 destination = obstacle.Row == 0
+                ? WorldPosition(obstacle.Column, 0) + Vector3.forward * _obstacleExitDistance + Vector3.down * _obstacleExitDistance
+                : obstacle.transform.position;
+            obstacle.BeginExit(destination);
+        }
+
+        private bool ShouldFallingObstacleExit(BoardObstacle obstacle, int column, int row)
+        {
+            if (PieceCatalog == null || obstacle.Type != BoardObstacleType.FallingUnbreakable) return false;
+            if (row == 0) return true;
+            for (int below = row - 1; below >= 0; below--)
+            {
+                if (!IsAvailable(column, below)) continue;
+                BoardObstacle support = obstacles[column, below];
+                return support != null && support.Type == BoardObstacleType.FixedUnbreakable;
+            }
+            return false;
         }
 
         private void CompleteObstacleExit(BoardObstacle obstacle)
@@ -55,6 +73,7 @@ namespace Gameplay
             obstacle.ExitCompleted -= CompleteObstacleExit;
             if (!_departingObstacles.Remove(obstacle)) return;
             if (isTearingDown) return;
+            _fallingReplacementPending = true;
             RecordObstacleRemoval(obstacle);
             int column = obstacle.Column;
             obstacle.enabled = false;
@@ -72,6 +91,7 @@ namespace Gameplay
                 Destroy(obstacle.gameObject);
             }
             _departingObstacles.Clear();
+            _fallingReplacementPending = false;
         }
 
         private void Update()
@@ -80,6 +100,10 @@ namespace Gameplay
             // Keep old level initialization unchanged until the prefab migration is applied.
             if (PieceCatalog == null || grid == null || _mergeOwner != null) return;
             for (int column = 0; column < totalColumns; column++) ResolveGravity(column);
+            if (!_fallingReplacementPending || !IsBoardMotionSettled()) return;
+
+            if (game != null) game.EnqueueFallingUnbreakableReplacement();
+            _fallingReplacementPending = false;
         }
     }
 }

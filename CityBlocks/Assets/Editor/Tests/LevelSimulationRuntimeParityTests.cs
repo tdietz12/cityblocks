@@ -71,7 +71,7 @@ namespace CityBlocks.EditorTests
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
-        private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null)
+        private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null, bool weightedFallingReplacement = false)
         {
             _catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
             _level = ScriptableObject.CreateInstance<LevelDefinition>(); _level.hideFlags = HideFlags.HideAndDontSave;
@@ -83,8 +83,10 @@ namespace CityBlocks.EditorTests
             var ordered = new List<PrefabQueueEntry>();
             foreach (var p in queue ?? new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(9), LevelSimulationEngineTests.Tower(9) })
                 ordered.Add(new PrefabQueueEntry { prefab = Resolve(p) });
-            _level.ConfigurePrefabData(_catalog, rows, ordered,
-                new List<WeightedPrefabEntry> { new WeightedPrefabEntry { prefab = _catalog.FindTower(9), weight = 1 } },
+            var weighted = new List<WeightedPrefabEntry> { new WeightedPrefabEntry { prefab = _catalog.FindTower(9), weight = 1 } };
+            if (weightedFallingReplacement)
+                weighted.Add(new WeightedPrefabEntry { prefab = _catalog.FindObstacle(BoardPieceKind.FallingUnbreakable), weight = 0 });
+            _level.ConfigurePrefabData(_catalog, rows, ordered, weighted,
                 new List<LevelObjective> { new LevelObjective { type = LevelObjectiveType.ReachScore, target = 100000 } });
             _numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(_level), 17, new[] { 1, 1, 1, 1 });
             _root = new GameObject("Synthetic parity fixture"); _root.SetActive(false);
@@ -167,7 +169,7 @@ namespace CityBlocks.EditorTests
             Check(CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive, "service isolation armed");
             foreach (var component in UnityEngine.Object.FindObjectsByType<MonoBehaviour>())
                 Check(component.GetType().Namespace != "CloudServices" && !(component is UnityAdsProvider) && !(component is UnityIapProvider), "no automatic services: " + component.GetType().Name);
-for (int fixture = 0; fixture < 12; fixture++)
+for (int fixture = 0; fixture < 14; fixture++)
             {
                 CurrentCase = "synthetic fixture " + fixture;
 var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests.Tower(1);
@@ -191,8 +193,22 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                     board[0, 0] = LevelSimulationEngineTests.Tower(2); board[2, 0] = LevelSimulationEngineTests.Tower(2);
                     board[0, 1] = LevelSimulationEngineTests.Tower(4); board[2, 1] = LevelSimulationEngineTests.Tower(4);
                 }
-                Setup(board, new[] { incoming, LevelSimulationEngineTests.Tower(9), LevelSimulationEngineTests.Tower(9) });
-yield return WaitForSettlement(); Compare();
+                if (fixture == 12) board[0, 0] = LevelSimulationEngineTests.Falling;
+                if (fixture == 13)
+                {
+                    board[1, 0] = LevelSimulationEngineTests.Fixed;
+                    incoming = LevelSimulationEngineTests.Falling;
+                }
+                Setup(board, new[] { incoming, LevelSimulationEngineTests.Tower(9), LevelSimulationEngineTests.Tower(9) }, fixture == 12);
+                yield return WaitForSettlement(); Compare();
+                if (fixture == 6 || fixture == 12)
+                {
+                    var previews = _game.CaptureQueuePieces();
+                    Check(_run.fallingUnbreakablesRemoved == 1 && _game.QueueIndex == 3 && previews.Count == (fixture == 12 ? 4 : 3),
+                        "initial exit appends only when the queue setting includes a falling unbreakable");
+                    if (fixture == 12) Check(previews[3].prefabId == "falling-unbreakable" && previews[3].orderedEntryIndex == -1,
+                        "weighted-only replacement is appended and has no ordered identity");
+                }
                 SimulationAction action;
                 if (fixture == 9 || fixture == 10)
                 {
@@ -203,12 +219,22 @@ yield return WaitForSettlement(); Compare();
                 else { action = new SimulationAction(SimulationActionKind.Place, 1); _game.GetCellHit(1, 0); }
                 Check(LevelSimulationEngine.Apply(_numeric, action), "numeric action accepted");
                 yield return WaitForSettlement(); Compare();
+                if (fixture == 8)
+                {
+                    var previews = _game.CaptureQueuePieces();
+                    Check(_run.fallingUnbreakablesRemoved == 1 && _game.QueueIndex == 4 && previews.Count == 4 &&
+                        previews[3].prefabId == "falling-unbreakable" && previews[3].orderedEntryIndex == -1,
+                        "last authored falling unbreakable replaces itself after exit without using a regular draw");
+                }
+                if (fixture == 12)
+                    Check(_game.QueueIndex == 3 && _game.CaptureQueuePieces().Count == 3, "stocked queue resumes regular draws only when it needs a refill");
                 Cleanup(); yield return null;
             }
 
             CurrentCase = "synthetic Level 11 centered cascade";
             Setup(LevelSimulationEngineTests.CenteredCascadeBoard(),
-                new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(4), LevelSimulationEngineTests.Tower(9) });
+                new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(4), LevelSimulationEngineTests.Tower(9) },
+                weightedFallingReplacement: true);
             yield return WaitForSettlement(); Compare();
             var batches = new List<(int centerTier, bool sidesCleared, int score)>();
             _grid.onMergeCompleted += () =>
