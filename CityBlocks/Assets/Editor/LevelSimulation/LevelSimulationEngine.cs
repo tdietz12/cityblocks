@@ -137,6 +137,8 @@ if (a.Kind == SimulationActionKind.Continue)
         {
             if (p.Piece.Kind == BoardPieceKind.Breakable) s.BreakablesRemoved++;
             else if (p.Piece.Kind == BoardPieceKind.FallingUnbreakable) s.FallingRemoved++;
+            if (p.Piece.Kind == BoardPieceKind.Breakable || p.Piece.Kind == BoardPieceKind.FallingUnbreakable)
+                s.Score = (int)Math.Min(int.MaxValue, (long)s.Score + GameController.ObstacleRemovalPoints);
             if (!string.IsNullOrEmpty(p.RequiredId)) s.RemovedRequired.Add(p.RequiredId);
         }
         private static bool Gravity(LevelSimulationState s)

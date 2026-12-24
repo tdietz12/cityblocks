@@ -811,6 +811,15 @@ namespace Gameplay
             UpdateScoreUI();
         }
 
+        public const int ObstacleRemovalPoints = 100;
+
+        internal void AwardObstacleRemovalScore()
+        {
+            score = (int)System.Math.Min(int.MaxValue, (long)score + ObstacleRemovalPoints);
+            if (score > recordScore) recordScore = score;
+            UpdateScoreUI();
+        }
+
         public void IncrementScore(int towerLevel)
         {
             score += towerLevel * 10;

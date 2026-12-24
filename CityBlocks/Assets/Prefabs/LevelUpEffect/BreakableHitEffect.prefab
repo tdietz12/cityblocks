@@ -71,7 +71,17 @@ PrefabInstance:
     - target: {fileID: 8447997657183544381, guid: ddcb5961848def845ba3b2927a13c8a1,
         type: 3}
       propertyPath: EmissionModule.rateOverTime.scalar
-      value: 25
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 8447997657183544381, guid: ddcb5961848def845ba3b2927a13c8a1,
+        type: 3}
+      propertyPath: InitialModule.startSize.scalar
+      value: 0.9
+      objectReference: {fileID: 0}
+    - target: {fileID: 8447997657183544381, guid: ddcb5961848def845ba3b2927a13c8a1,
+        type: 3}
+      propertyPath: scalingMode
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8447997657183544381, guid: ddcb5961848def845ba3b2927a13c8a1,
         type: 3}

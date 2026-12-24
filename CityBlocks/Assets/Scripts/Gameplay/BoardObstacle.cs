@@ -117,7 +117,10 @@ namespace Gameplay
             RefreshDurabilityPips();
             // Keep feedback independent of the lot so its final hit can finish after removal.
             if (Application.isPlaying && _damageEffectPrefab != null)
-                Instantiate(_damageEffectPrefab, transform.position, Quaternion.identity);
+            {
+                GameObject effect = Instantiate(_damageEffectPrefab, transform.position, Quaternion.identity);
+                effect.transform.localScale = Vector3.Scale(effect.transform.localScale, transform.lossyScale);
+            }
             return Durability <= 0;
         }
 
@@ -132,7 +135,7 @@ namespace Gameplay
             }
 
             if (_durabilityBadge != null)
-                _durabilityBadge.SetActive(isBreakable && Durability > 1);
+                _durabilityBadge.SetActive(isBreakable && Durability > 0);
         }
 
         private void Update() => AdvanceMovement(Time.deltaTime);

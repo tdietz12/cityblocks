@@ -19,7 +19,17 @@ namespace Editor
         private static readonly GUIContent ObjectivesLabel = new GUIContent("Objectives: all must be met", "Every objective in this list must be satisfied to win the level.");
         private static readonly GUIContent ScoreTargetLabel = new GUIContent("Score target", "Minimum score the player must reach to satisfy this objective.");
         private static readonly GUIContent RemovalTargetToggle = new GUIContent("Use target", "Require a specific count instead of removing every matching starting and ordered piece. Required if matching pieces can come from the random queue.");
-        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Starting piece in this cell. None leaves the cell empty and playable.");
+        private const string BoardDragKey = "CityBlocks.LevelDefinitionEditor.BoardCell";
+        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Click to choose a board piece. Drag an existing piece to an empty cell to move it.");
+        private int _boardPressControl;
+        private Vector2 _boardPressPosition;
+
+        private sealed class BoardCellDrag
+        {
+            public LevelDefinitionEditor Inspector;
+            public string SourcePath;
+            public GameObject Prefab;
+        }
         private static readonly GUIContent OrderedPieceHint = new GUIContent(string.Empty, "Exact prefab supplied at this position in the ordered queue. Fixed unbreakables are board-only.");
         private static readonly GUIContent WeightedPieceHint = new GUIContent(string.Empty, "Prefab eligible for random draws after the ordered queue runs out. Fixed unbreakables are board-only.");
         private static readonly GUIContent TowerTargetHint = new GUIContent(string.Empty, "Numbered tower prefab the player must reach to satisfy this objective.");
@@ -133,15 +143,7 @@ namespace Editor
             GameObject old = property.objectReferenceValue as GameObject;
             Color previous = GUI.backgroundColor;
             if (BoardPieceDefinition.TryGet(old, out BoardPieceDefinition existing, out _))
-            {
-                switch (existing.Kind)
-                {
-                    case BoardPieceKind.Tower: GUI.backgroundColor = new Color(0.6f, 0.9f, 0.65f); break;
-                    case BoardPieceKind.Breakable: GUI.backgroundColor = new Color(1f, 0.82f, 0.5f); break;
-                    case BoardPieceKind.FixedUnbreakable: GUI.backgroundColor = new Color(0.75f, 0.85f, 0.95f); break;
-                    case BoardPieceKind.FallingUnbreakable: GUI.backgroundColor = new Color(0.9f, 0.7f, 0.95f); break;
-                }
-            }
+                GUI.backgroundColor = PieceColor(existing.Kind, previous);
             GameObject chosen = EditorGUI.ObjectField(rect, old, typeof(GameObject), false) as GameObject;
             GUI.backgroundColor = previous;
             DrawFieldHint(rect, hint);
@@ -168,6 +170,123 @@ namespace Editor
             Debug.LogError(error, levelDef);
         }
 
+        private BoardPieceCatalog BoardCatalog => serializedObject.FindProperty("_pieceCatalog").objectReferenceValue as BoardPieceCatalog;
+
+        private static bool IsStartingBoardPrefab(BoardPieceCatalog catalog, GameObject prefab)
+        {
+            return catalog != null && catalog.Contains(prefab) && PrefabUtility.IsPartOfPrefabAsset(prefab) &&
+                BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) &&
+                (piece.Kind == BoardPieceKind.Tower || prefab.GetComponent<BoardObstacle>() != null);
+        }
+
+        private void ShowBoardCellMenu(Rect rect, SerializedProperty cell)
+        {
+            string path = cell.propertyPath;
+            GameObject current = cell.objectReferenceValue as GameObject;
+            var menu = new GenericMenu { allowDuplicateNames = true };
+            menu.AddItem(new GUIContent("Empty"), cell.objectReferenceInstanceIDValue == 0, () => SetBoardCellFromMenu(path, null));
+            menu.AddSeparator(string.Empty);
+            var catalog = BoardCatalog;
+            bool hasChoices = false;
+            if (catalog != null && catalog.Prefabs != null)
+                foreach (var prefab in catalog.Prefabs)
+                {
+                    if (!IsStartingBoardPrefab(catalog, prefab)) continue;
+                    hasChoices = true;
+                    menu.AddItem(new GUIContent(prefab.name), prefab == current, () => SetBoardCellFromMenu(path, prefab));
+                }
+            if (!hasChoices) menu.AddDisabledItem(new GUIContent("No valid prefabs in the piece catalog"));
+            menu.DropDown(rect);
+        }
+
+        private void SetBoardCellFromMenu(string path, GameObject prefab)
+        {
+            if (this == null || levelDef == null || !levelDef.UsesPrefabDefinition) return;
+            serializedObject.Update();
+            var cell = serializedObject.FindProperty(path);
+            if (cell == null || (!ReferenceEquals(prefab, null) && !IsStartingBoardPrefab(BoardCatalog, prefab))) return;
+            Undo.SetCurrentGroupName("Set Starting Board Cell");
+            cell.objectReferenceValue = prefab;
+            serializedObject.ApplyModifiedProperties();
+            _assignmentError = null;
+            Repaint();
+        }
+
+        private SerializedProperty GetBoardDragSource(BoardCellDrag drag, SerializedProperty destination)
+        {
+            if (drag.Inspector != this || drag.SourcePath == destination.propertyPath || destination.objectReferenceInstanceIDValue != 0)
+                return null;
+            var source = serializedObject.FindProperty(drag.SourcePath);
+            return source != null && source.objectReferenceValue == drag.Prefab && IsStartingBoardPrefab(BoardCatalog, drag.Prefab) ? source : null;
+        }
+
+        private Rect _boardViewport;
+
+        private void DrawBoardCell(Rect rect, SerializedProperty cell, bool pointerOverGrid)
+        {
+            var evt = Event.current;
+            var current = cell.objectReferenceValue as GameObject;
+            bool pointerOverCell = pointerOverGrid && rect.Contains(evt.mousePosition);
+            bool pressedHere = GUI.enabled && evt.type == EventType.MouseDown && evt.button == 0 && pointerOverCell;
+            if (evt.type == EventType.MouseDrag && _boardPressControl != 0 && GUIUtility.hotControl == _boardPressControl &&
+                cell.propertyPath == _boardPressPath && (evt.mousePosition - _boardPressPosition).sqrMagnitude >= 16f && current != null)
+            {
+                DragAndDrop.PrepareStartDrag();
+                DragAndDrop.objectReferences = Array.Empty<UnityEngine.Object>();
+                DragAndDrop.SetGenericData(BoardDragKey, new BoardCellDrag { Inspector = this, SourcePath = cell.propertyPath, Prefab = current });
+                GUIUtility.hotControl = 0;
+                _boardPressControl = 0;
+                DragAndDrop.StartDrag("Move " + current.name);
+                evt.Use();
+            }
+
+            if (GUI.enabled && pointerOverCell && (evt.type == EventType.DragUpdated || evt.type == EventType.DragPerform))
+            {
+                var drag = DragAndDrop.GetGenericData(BoardDragKey) as BoardCellDrag;
+                var objects = DragAndDrop.objectReferences;
+                GameObject dropped = drag == null && objects.Length == 1 ? objects[0] as GameObject : null;
+                var source = drag == null ? null : GetBoardDragSource(drag, cell);
+                bool accepted = source != null || (drag == null && IsStartingBoardPrefab(BoardCatalog, dropped));
+                DragAndDrop.visualMode = !accepted ? DragAndDropVisualMode.Rejected : drag != null ? DragAndDropVisualMode.Move : DragAndDropVisualMode.Copy;
+                if (accepted && evt.type == EventType.DragPerform)
+                {
+                    DragAndDrop.AcceptDrag();
+                    Undo.SetCurrentGroupName(drag != null ? "Move Starting Board Piece" : "Set Starting Board Cell");
+                    cell.objectReferenceValue = drag != null ? drag.Prefab : dropped;
+                    if (source != null) source.objectReferenceValue = null;
+                    _assignmentError = null;
+                }
+                evt.Use();
+            }
+
+            Color background = GUI.backgroundColor;
+            if (BoardPieceDefinition.TryGet(current, out BoardPieceDefinition piece, out _)) GUI.backgroundColor = PieceColor(piece.Kind, background);
+            string label = current != null ? current.name : cell.objectReferenceInstanceIDValue == 0 ? "Empty" : "Missing prefab";
+            bool clicked = GUI.Button(rect, new GUIContent(label, BoardCellHint.tooltip), EditorStyles.miniButton);
+            GUI.backgroundColor = background;
+            if (pressedHere && evt.type == EventType.Used)
+            {
+                _boardPressControl = GUIUtility.hotControl;
+                _boardPressPath = cell.propertyPath;
+                _boardPressPosition = evt.mousePosition;
+            }
+            if (clicked) ShowBoardCellMenu(rect, cell);
+        }
+
+        private string _boardPressPath;
+
+        private static Color PieceColor(BoardPieceKind kind, Color fallback)
+        {
+            switch (kind)
+            {
+                case BoardPieceKind.Tower: return new Color(0.6f, 0.9f, 0.65f);
+                case BoardPieceKind.Breakable: return new Color(1f, 0.82f, 0.5f);
+                case BoardPieceKind.FixedUnbreakable: return new Color(0.75f, 0.85f, 0.95f);
+                case BoardPieceKind.FallingUnbreakable: return new Color(0.9f, 0.7f, 0.95f);
+                default: return fallback;
+            }
+        }
+
         private void DrawPrefabInspector()
         {
             EditorGUILayout.LabelField("Level Information", EditorStyles.boldLabel);
@@ -188,10 +307,12 @@ namespace Editor
                 EditorUtility.SetDirty(levelDef);
                 serializedObject.Update();
             }
-            EditorGUILayout.HelpBox("Drag prefab assets into cells. None means empty. Row 0 is the far/bottom edge, shown at the top; the entry edge is nearest the player.", MessageType.Info);
+            EditorGUILayout.HelpBox("Click a cell to choose a valid starting prefab or Empty. Drag an existing piece to an empty cell to move it, or drag a catalog prefab in from the Project window. Row 0 is the far edge, shown at the top.", MessageType.Info);
             SerializedProperty board = serializedObject.FindProperty("_prefabGrid");
             if (board.arraySize == levelDef.rows)
             {
+                Vector2 pointer = Event.current.mousePosition;
+                bool pointerOverGrid = _boardViewport.Contains(pointer);
                 _gridScroll = EditorGUILayout.BeginScrollView(_gridScroll, GUILayout.Height((levelDef.rows + 1) * 27f + 22f));
                 EditorGUILayout.BeginHorizontal(); GUILayout.Label("", GUILayout.Width(105));
                 for (int column = 0; column < levelDef.columns; column++) GUILayout.Label("Col " + column, EditorStyles.miniBoldLabel, GUILayout.Width(110));
@@ -204,11 +325,12 @@ namespace Editor
                     for (int column = 0; column < Mathf.Min(cells.arraySize, levelDef.columns); column++)
                     {
                         Rect rect = GUILayoutUtility.GetRect(110, Line, GUILayout.Width(110));
-                        DrawPieceField(rect, cells.GetArrayElementAtIndex(column), BoardCellHint, false);
+                        DrawBoardCell(rect, cells.GetArrayElementAtIndex(column), pointerOverGrid);
                     }
                     EditorGUILayout.EndHorizontal();
                 }
                 EditorGUILayout.EndScrollView();
+                if (Event.current.type == EventType.Repaint) _boardViewport = GUILayoutUtility.GetLastRect();
             }
             if (GUILayout.Button(new GUIContent("Clear board prefab references", "Remove all starting pieces without changing the board dimensions or queues. Asks for confirmation; supports Undo.")))
             {

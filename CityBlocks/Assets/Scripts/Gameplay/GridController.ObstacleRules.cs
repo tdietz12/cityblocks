@@ -39,6 +39,8 @@ namespace Gameplay
                 if (!string.IsNullOrEmpty(obstacle.RequiredPieceId) && !_obstacleRun.removedRequiredPieceIds.Contains(obstacle.RequiredPieceId))
                     _obstacleRun.removedRequiredPieceIds.Add(obstacle.RequiredPieceId);
             }
+            if (game != null && (obstacle.Type == BoardObstacleType.Breakable || obstacle.Type == BoardObstacleType.FallingUnbreakable))
+                game.AwardObstacleRemovalScore();
             onObstacleProgressChanged?.Invoke();
         }
 

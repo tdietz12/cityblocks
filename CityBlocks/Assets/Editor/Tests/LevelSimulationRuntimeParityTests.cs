@@ -106,6 +106,7 @@ namespace CityBlocks.EditorTests
                 var game = root.AddComponent<GameController>();
                 game.queue = root.AddComponent<QueueController>();
                 game.grid = root.AddComponent<GridController>();
+                game.grid.game = game;
                 game.tower = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tower.prefab");
                 var run = new LevelRunData();
                 PrefabRunPersistence.InitializeStartingBoard(definition, run);
@@ -158,7 +159,26 @@ namespace CityBlocks.EditorTests
                 Check(fallback == catalog.FindTower(1) && game.CaptureQueuePieces()[2].prefabId == fallback.GetComponent<BoardPieceDefinition>().SaveId &&
                     LevelSimulationDefinition.CaptureSynthetic(definition).SelectWeighted(0, excludeFalling: true).Id == fallback.GetComponent<BoardPieceDefinition>().SaveId,
                     "a falling-only weighted pool uses the same catalog fallback in gameplay and simulation");
-                return "PASS: " + Assertions + " falling objective queue assertions in Edit Mode.";
+                Check(game.score == 100 && game.DisplayedScore == 100 && game.TurnMergeCount == 0 && numeric.Score == 200,
+                    "each falling removal awards 100 without incrementing the combo");
+
+                var breakableObject = new GameObject("Two-hit breakable");
+                breakableObject.transform.SetParent(root.transform);
+                var breakable = breakableObject.AddComponent<BoardObstacle>();
+                breakable.Initialize(BoardObstacleType.Breakable, 0, 0, 2, Vector3.zero);
+                var obstacles = new BoardObstacle[3, 4];
+                obstacles[0, 0] = breakable;
+                Field(game.grid, "totalColumns", 3);
+                Field(game.grid, "totalRows", 4);
+                Field(game.grid, "obstacles", obstacles);
+                game.grid.DamageAdjacentBreakables(1, 0);
+                Check(breakable.Durability == 1 && game.score == 100, "partial damage awards nothing");
+                game.grid.DamageAdjacentBreakables(1, 0);
+                game.grid.DamageAdjacentBreakables(1, 0);
+                Check(obstacles[0, 0] == null && game.grid.ObstacleRun.breakablesRemoved == 1 && game.score == 200 &&
+                    game.recordScore == 200 && game.DisplayedScore == 200 && game.TurnMergeCount == 0,
+                    "the final hit awards 100 once and updates the displayed score and record");
+                return "PASS: " + Assertions + " falling queue and obstacle scoring assertions in Edit Mode.";
             }
             finally
             {
@@ -279,7 +299,7 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                     board[0, 1] = LevelSimulationEngineTests.Tower(1); board[2, 1] = LevelSimulationEngineTests.Tower(1);
                 }
                 if (fixture == 4) { board[1, 0] = LevelSimulationEngineTests.Tower(5); board[1, 1] = LevelSimulationEngineTests.Tower(7); board[1, 2] = LevelSimulationEngineTests.Tower(1); }
-                if (fixture == 5) { board[0, 0] = LevelSimulationEngineTests.Breakable(2); board[0, 1] = LevelSimulationEngineTests.Tower(1); board[1, 0] = LevelSimulationEngineTests.Tower(1); }
+                if (fixture == 5) { board[0, 0] = LevelSimulationEngineTests.Breakable(2); board[0, 1] = LevelSimulationEngineTests.Tower(1); board[1, 0] = LevelSimulationEngineTests.Tower(1); board[2, 0] = LevelSimulationEngineTests.Breakable(1); }
                 if (fixture == 6) { board[1, 0] = LevelSimulationEngineTests.Falling; board[1, 1] = LevelSimulationEngineTests.Tower(4); }
                 if (fixture == 7) { incoming = LevelSimulationEngineTests.Breakable(3); board[1, 0] = LevelSimulationEngineTests.Tower(5); }
                 if (fixture == 8) incoming = LevelSimulationEngineTests.Falling;
@@ -334,21 +354,24 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                 new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(4), LevelSimulationEngineTests.Tower(9) },
                 weightedFallingReplacement: true);
             yield return WaitForSettlement(); Compare();
-            var batches = new List<(int centerTier, bool sidesCleared, int score)>();
+            var mergePoints = new List<int>();
+            _game.onMergeScoreAwarded += (_, _, points, _, _) => mergePoints.Add(points);
+            var batches = new List<(int centerTier, bool sidesCleared)>();
             _grid.onMergeCompleted += () =>
             {
                 var towers = _grid.CapturePrefabTowerState();
                 batches.Add((towers.Find(t => t.column == 1 && t.row == 0)?.towerLevel ?? 0,
-                    !towers.Exists(t => t.column != 1 && t.row == 0), _game.score));
+                    !towers.Exists(t => t.column != 1 && t.row == 0)));
             };
             _game.GetCellHit(1, 0);
             Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.Place, 1)), "numeric center placement accepted");
             yield return WaitForSettlement();
-            Check(batches.Count == 3, "exactly three runtime merge batches; actual=" + batches.Count);
-            Check(batches[0] == (3, true, 30), "opening tier 3 in center; actual=" + batches[0]);
-            Check(batches[1] == (5, true, 130), "both tier-3 sides absorbed by center; actual=" + batches[1]);
-            Check(batches[2] == (7, true, 340) && _run.fallingUnbreakablesRemoved == 4,
-                "both tier-5 sides absorbed and all four obstacles exited; actual=" + batches[2]);
+            Check(batches.Count == 3 && mergePoints.Count == 3, "exactly three runtime merge batches; actual=" + batches.Count);
+            Check(batches[0] == (3, true) && mergePoints[0] == 30, "opening tier 3 in center; actual=" + batches[0]);
+            Check(batches[1] == (5, true) && mergePoints[1] == 100, "both tier-3 sides absorbed by center; actual=" + batches[1]);
+            Check(batches[2] == (7, true) && mergePoints[2] == 210, "both tier-5 sides absorbed; actual=" + batches[2]);
+            Check(_run.fallingUnbreakablesRemoved == 4 && _game.score == 740 && _game.DisplayedScore == 740,
+                "four exits award exactly 400 on top of 340 merge points; actual=" + _game.score);
             Compare();
             Cleanup(); yield return null;
         }

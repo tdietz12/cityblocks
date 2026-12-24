@@ -74,7 +74,7 @@ MonoBehaviour:
     weight: 1
   levelNumber: 14
   _notes: teaches multi-match breakables
-  difficulty: 1
+  difficulty: 0
   columns: 4
   rows: 6
   grid: []
@@ -93,7 +93,7 @@ MonoBehaviour:
   showAdAfterWin: 1
   returnToMainMenuAfterCompletion: 1
   firstWinRewards:
-    coins: 50
+    coins: 20
     deleteUses: 0
     levelUpUses: 0
     lookAheadUses: 0
