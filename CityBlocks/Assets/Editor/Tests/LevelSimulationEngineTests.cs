@@ -147,6 +147,8 @@ namespace CityBlocks.EditorTests
                 "ordered setting also appends a replacement without duplicating required provenance");
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
             Check(s.FallingRemoved == 2 && s.Outcome == SimulationOutcome.Won, "all required exits complete");
+            Check(s.Queue.Count == 3 && s.Queue.Exists(token => token.Piece.Kind == BoardPieceKind.FallingUnbreakable),
+                "final required exit adds no replacement and preserves the earlier replacement already queued");
             var explicitTarget= new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true) };
             s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: explicitTarget));
             Check(s.Outcome == SimulationOutcome.Won && s.Queue[0].Piece.Kind == BoardPieceKind.FallingUnbreakable, "target permits remaining ordered obstacles");

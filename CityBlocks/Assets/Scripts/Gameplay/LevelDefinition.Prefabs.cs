@@ -158,24 +158,62 @@ namespace Gameplay
             return true;
         }
 
-        public GameObject SelectWeightedPrefab(double sample)
+        internal bool HasRemovedRequiredPieces(BoardPieceKind kind, LevelRunData run)
+        {
+            for (int row = 0; row < rows; row++)
+                for (int column = 0; column < columns; column++)
+                {
+                    GameObject prefab = StartingPrefabAt(column, row);
+                    if (prefab != null && prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
+                        !run.removedRequiredPieceIds.Contains("board:" + column + ":" + row)) return false;
+                }
+            for (int entry = 0; entry < OrderedQueue.Count; entry++)
+                if (OrderedQueue[entry].prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
+                    !run.removedRequiredPieceIds.Contains("queue:" + entry)) return false;
+            return true;
+        }
+
+        internal GameObject NonFallingQueueFallback()
+        {
+            GameObject fallback = null;
+            int lowestTower = int.MaxValue;
+            foreach (GameObject prefab in PieceCatalog.Prefabs)
+            {
+                BoardPieceDefinition piece = prefab.GetComponent<BoardPieceDefinition>();
+                if (!piece.CanEnterQueue || piece.Kind == BoardPieceKind.FallingUnbreakable) continue;
+                if (fallback == null) fallback = prefab;
+                if (piece.Kind != BoardPieceKind.Tower || piece.TowerLevel >= lowestTower) continue;
+                fallback = prefab;
+                lowestTower = piece.TowerLevel;
+            }
+            return fallback;
+        }
+
+        public GameObject SelectWeightedPrefab(double sample) => SelectWeightedPrefab(sample, false);
+
+        public GameObject SelectWeightedPrefab(double sample, bool excludeFalling)
         {
             if (!ValidatePrefabQueue(out string error)) throw new InvalidOperationException(error);
             if (double.IsNaN(sample) || double.IsInfinity(sample) || sample < 0d || sample >= 1d)
                 throw new ArgumentOutOfRangeException(nameof(sample), "Selection sample must be in [0, 1).");
             double total = 0d;
-            foreach (WeightedPrefabEntry entry in _weightedQueue) total += entry.weight;
+            foreach (WeightedPrefabEntry entry in _weightedQueue)
+                if (IsEligibleQueueWeight(entry, excludeFalling)) total += entry.weight;
+            if (total == 0d) return NonFallingQueueFallback();
             double threshold = sample * total;
             GameObject lastPositive = null;
             foreach (WeightedPrefabEntry entry in _weightedQueue)
             {
-                if (entry.weight <= 0f) continue;
+                if (!IsEligibleQueueWeight(entry, excludeFalling)) continue;
                 lastPositive = entry.prefab;
                 if (threshold < entry.weight) return entry.prefab;
                 threshold -= entry.weight;
             }
             return lastPositive;
         }
+
+        private static bool IsEligibleQueueWeight(WeightedPrefabEntry entry, bool excludeFalling) =>
+            entry.weight > 0f && (!excludeFalling || entry.prefab.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.FallingUnbreakable);
 
         private bool ValidatePiece(GameObject prefab, string location, bool queued, out string error)
         {
@@ -281,6 +319,12 @@ namespace Gameplay
                         return false;
                     }
                 }
+            }
+            if (objectives.Exists(objective => objective.type == LevelObjectiveType.RemoveAllFallingUnbreakables) &&
+                !_weightedQueue.Exists(entry => IsEligibleQueueWeight(entry, true)) && NonFallingQueueFallback() == null)
+            {
+                error = "The piece catalog needs a non-falling queue piece for refills after the falling unbreakable objective is complete.";
+                return false;
             }
             if (firstWinRewards == null || !firstWinRewards.IsValid)
             {

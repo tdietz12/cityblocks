@@ -87,6 +87,6 @@ MonoBehaviour:
   firstWinRewards:
     coins: 50
     deleteUses: 0
-    levelUpUses: 1
+    levelUpUses: 2
     lookAheadUses: 0
     extraTurnsUses: 0

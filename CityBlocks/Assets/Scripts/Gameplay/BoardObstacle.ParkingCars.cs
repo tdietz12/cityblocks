@@ -16,6 +16,58 @@ namespace Gameplay
         private GameObject[] _validCarPrefabs;
         private System.Random _carRandom;
         private bool _carLayoutResolved;
+        private int _previewedParkingHits;
+
+        internal void PreviewParkingHit(float duration)
+        {
+            if (Type != BoardObstacleType.Breakable || _parkedCars == null || Durability <= _previewedParkingHits) return;
+            _previewedParkingHits++;
+            RemoveParkingCars(Durability - _previewedParkingHits, Application.isPlaying ? duration : 0f);
+        }
+
+        internal void CancelParkingHitPreviews()
+        {
+            if (_previewedParkingHits == 0) return;
+            _previewedParkingHits = 0;
+            RefreshParkingCars(Durability);
+        }
+
+        private void ApplyParkingHit()
+        {
+            if (_previewedParkingHits > 0)
+            {
+                _previewedParkingHits--;
+                return;
+            }
+            RemoveParkingCars(Durability, Application.isPlaying ? 0.18f : 0f);
+        }
+
+        private void RemoveParkingCars(int remainingDurability, float duration)
+        {
+            if (_parkedCars == null) return;
+            int targetCount = ParkingCarCount(remainingDurability, _parkedCars.Length);
+            for (int index = targetCount; index < _parkedCars.Length; index++)
+            {
+                GameObject car = _parkedCars[index];
+                _parkedCars[index] = null;
+                if (car == null) continue;
+                if (duration > 0f && car.activeInHierarchy)
+                {
+                    Vector3 center = _parkingLotTileInstance.transform.position;
+                    center.y = car.transform.position.y;
+                    Vector3 forward = _carSpots[index].forward;
+                    // The animation owns the car now, so destroying the lot cannot cut the drive short.
+                    car.transform.SetParent(null, true);
+                    car.AddComponent<ParkingCarDeparture>().Begin(center, forward, duration);
+                }
+                else
+                {
+                    car.SetActive(false);
+                    if (Application.isPlaying) Destroy(car);
+                    else DestroyImmediate(car);
+                }
+            }
+        }
 
         public static int ParkingCarCount(int remainingDurability, int spotCount)
         {
@@ -59,17 +111,9 @@ namespace Gameplay
             }
             if (_parkedCars == null) return;
             int targetCount = ParkingCarCount(remainingDurability, _carSpots.Length);
-            for (int index = 0; index < _parkedCars.Length; index++)
+            RemoveParkingCars(remainingDurability, 0f);
+            for (int index = 0; index < targetCount; index++)
             {
-                if (index >= targetCount)
-                {
-                    if (_parkedCars[index] == null) continue;
-                    _parkedCars[index].SetActive(false);
-                    if (Application.isPlaying) Destroy(_parkedCars[index]);
-                    else DestroyImmediate(_parkedCars[index]);
-                    _parkedCars[index] = null;
-                    continue;
-                }
                 if (_parkedCars[index] != null || _carSpots[index] == null) continue;
                 GameObject prefab = _validCarPrefabs[_carRandom.Next(_validCarPrefabs.Length)];
                 // Configure while inactive, before any authored scripts/physics can run.

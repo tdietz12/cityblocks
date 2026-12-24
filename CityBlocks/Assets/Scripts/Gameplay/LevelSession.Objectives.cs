@@ -42,17 +42,7 @@ namespace Gameplay
             if (run == null || ObjectiveCurrent(objective) < ObjectiveTarget(objective)) return false;
             BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
             if (game.grid.RemainingObstacles(PrefabRunPersistence.ObstacleType(kind)) != 0) return false;
-            for (int row = 0; row < Definition.rows; row++)
-                for (int column = 0; column < Definition.columns; column++)
-                {
-                    GameObject prefab = Definition.StartingPrefabAt(column, row);
-                    if (prefab != null && prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
-                        !run.removedRequiredPieceIds.Contains("board:" + column + ":" + row)) return false;
-                }
-            for (int entry = 0; entry < Definition.OrderedQueue.Count; entry++)
-                if (Definition.OrderedQueue[entry].prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
-                    !run.removedRequiredPieceIds.Contains("queue:" + entry)) return false;
-            return true;
+            return Definition.HasRemovedRequiredPieces(kind, run);
         }
 
         private System.Collections.IEnumerator SaveAfterInitialSettlement()

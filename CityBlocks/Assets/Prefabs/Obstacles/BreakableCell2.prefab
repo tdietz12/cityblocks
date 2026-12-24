@@ -13,7 +13,12 @@ PrefabInstance:
       propertyPath: m_Name
       value: BreakableCell2
       objectReference: {fileID: 0}
-    - target: {fileID: 810000000000000004, guid: 7dc4cc9ca0e94302abbc55d30deb0c45,
+    - target: {fileID: 2299611892395821544, guid: 7dc4cc9ca0e94302abbc55d30deb0c45,
+        type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3478507166790221081, guid: 7dc4cc9ca0e94302abbc55d30deb0c45,
         type: 3}
       propertyPath: m_IsActive
       value: 1

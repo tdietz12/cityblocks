@@ -51,10 +51,13 @@ namespace CityBlocks.LevelSimulation
         internal ReadOnlyCollection<SimulationWeight> Weighted { get; }
         internal ReadOnlyCollection<SimulationObjective> Objectives { get; }
         internal SimulationPiece FallingUnbreakableReplacement { get; }
+        private readonly SimulationPiece _nonFallingQueueFallback;
+        internal IReadOnlyList<string> RequiredFallingIds { get; }
         internal SimulationPiece StartingAt(int c, int r) => _board[c, r];
         internal LevelSimulationDefinition(int number, int moves, SimulationPiece[,] board,
             IEnumerable<SimulationPiece> ordered, IEnumerable<SimulationWeight> weighted,
-            IEnumerable<SimulationObjective> goals, string guid = "synthetic", int campaignPosition = 0)
+            IEnumerable<SimulationObjective> goals, string guid = "synthetic", int campaignPosition = 0,
+            SimulationPiece nonFallingQueueFallback = null)
         {
             if (board == null || moves < 0 || campaignPosition < 0) throw new ArgumentException("Invalid board/move limit/position.");
             _board = (SimulationPiece[,])board.Clone();
@@ -63,6 +66,8 @@ namespace CityBlocks.LevelSimulation
             Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
             Objectives = new List<SimulationObjective>(goals).AsReadOnly();
             Validate();
+            RequiredFallingIds = RequiredIds(BoardPieceKind.FallingUnbreakable).AsReadOnly();
+            _nonFallingQueueFallback = nonFallingQueueFallback;
             foreach (var piece in Ordered)
                 if (piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = piece; break; }
             if (FallingUnbreakableReplacement == null)
@@ -74,6 +79,7 @@ namespace CityBlocks.LevelSimulation
             foreach (var p in _board) append(p);
             text.Append("|ordered"); foreach (var p in Ordered) append(p);
             text.Append("|weighted"); foreach (var w in Weighted) { append(w.Piece); text.Append(':').Append(w.Weight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
+            if (_nonFallingQueueFallback != null) { text.Append("|fallback"); append(_nonFallingQueueFallback); }
             foreach (var g in Objectives) text.Append('|').Append((int)g.Type).Append(':').Append(g.Target).Append(':').Append(g.UseTarget);
             using (var hash = System.Security.Cryptography.SHA256.Create()) Fingerprint = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
         }
@@ -121,14 +127,17 @@ namespace CityBlocks.LevelSimulation
             for (int i = 0; i < Ordered.Count; i++) if (Ordered[i].Kind == kind) ids.Add("queue:" + i);
             return ids;
         }
-        internal SimulationPiece SelectWeighted(double sample)
+        internal SimulationPiece SelectWeighted(double sample, bool excludeFalling = false)
         {
             if (double.IsNaN(sample) || sample < 0 || sample >= 1) throw new ArgumentOutOfRangeException(nameof(sample));
-            double total = 0; foreach (var w in Weighted) total += w.Weight;
+            double total = 0;
+            foreach (var w in Weighted)
+                if (!excludeFalling || w.Piece.Kind != BoardPieceKind.FallingUnbreakable) total += w.Weight;
+            if (total == 0) return _nonFallingQueueFallback ?? throw new InvalidOperationException("A non-falling queue fallback is required.");
             double value = sample * total; SimulationPiece last = null;
             foreach (var w in Weighted)
             {
-                if (w.Weight <= 0) continue;
+                if (w.Weight <= 0 || (excludeFalling && w.Piece.Kind == BoardPieceKind.FallingUnbreakable)) continue;
                 last = w.Piece; if (value < w.Weight) return w.Piece; value -= w.Weight;
             }
             return last;
@@ -165,8 +174,11 @@ namespace CityBlocks.LevelSimulation
             var weighted = new List<SimulationWeight>(); foreach (var w in level.WeightedQueue) weighted.Add(new SimulationWeight(convert(w.prefab), w.weight));
             var goals = new List<SimulationObjective>(); foreach (var g in level.objectives)
                 goals.Add(new SimulationObjective(g.type, g.type == LevelObjectiveType.ReachTowerLevel ? convert(g.towerPrefab).Level : g.target, g.useRemovalTarget));
+            var fallback = goals.Exists(g => g.Type == LevelObjectiveType.RemoveAllFallingUnbreakables) &&
+                !weighted.Exists(w => w.Weight > 0 && w.Piece.Kind != BoardPieceKind.FallingUnbreakable)
+                ? convert(level.SelectWeightedPrefab(0, excludeFalling: true)) : null;
             return new LevelSimulationDefinition(stableId, level.moveLimit, board, ordered, weighted, goals,
-                sourceGuid, position);
+                sourceGuid, position, fallback);
         }
     }
 }

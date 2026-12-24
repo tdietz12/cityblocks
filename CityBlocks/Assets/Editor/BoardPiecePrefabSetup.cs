@@ -113,6 +113,14 @@ namespace CityBlocks.EditorTools
             if (obstacle != null && kind == BoardPieceKind.Breakable)
             {
                 var obstacleData = new SerializedObject(obstacle);
+                var badge = obstacleData.FindProperty("_durabilityBadge").objectReferenceValue as GameObject;
+                if (badge != null)
+                {
+                    Undo.RecordObject(badge, "Set breakable badge visibility");
+                    badge.SetActive(durability > 1);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(badge);
+                }
+
                 SerializedProperty pips = obstacleData.FindProperty("durabilityPips");
                 for (int index = 0; index < pips.arraySize; index++)
                 {

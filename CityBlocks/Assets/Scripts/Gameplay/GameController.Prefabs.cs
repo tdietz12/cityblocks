@@ -61,12 +61,39 @@ namespace Gameplay
         {
             if (!UsesPrefabQueue) { AddTowerToQueue(GetNextQueueLevel()); return; }
             if (!levelDefinition.ValidatePrefabQueue(out string error)) throw new InvalidOperationException(error);
+            bool excludeFalling = !CanQueueFallingUnbreakables();
             int index = queueIndex;
-            GameObject prefab = index < levelDefinition.OrderedQueue.Count ? levelDefinition.OrderedQueue[index].prefab :
-                levelDefinition.SelectWeightedPrefab(Math.Min(UnityEngine.Random.value, 0.999999999d));
-            var record = new QueuePieceSaveData { prefabId = prefab.GetComponent<BoardPieceDefinition>().SaveId, orderedEntryIndex = index < levelDefinition.OrderedQueue.Count ? index : -1 };
+            while (excludeFalling && index < levelDefinition.OrderedQueue.Count &&
+                levelDefinition.OrderedQueue[index].prefab.GetComponent<BoardPieceDefinition>().Kind == BoardPieceKind.FallingUnbreakable)
+                index++;
+            bool ordered = index < levelDefinition.OrderedQueue.Count;
+            GameObject prefab = ordered ? levelDefinition.OrderedQueue[index].prefab :
+                levelDefinition.SelectWeightedPrefab(Math.Min(UnityEngine.Random.value, 0.999999999d), excludeFalling);
+            var record = new QueuePieceSaveData { prefabId = prefab.GetComponent<BoardPieceDefinition>().SaveId, orderedEntryIndex = ordered ? index : -1 };
             AddPrefabToQueue(record);
-            queueIndex++;
+            queueIndex = index + 1;
+        }
+
+        private bool CanQueueFallingUnbreakables()
+        {
+            LevelRunData run = grid == null ? null : grid.ObstacleRun;
+            if (run == null) return true;
+
+            bool hasFallingObjective = false;
+            foreach (LevelObjective objective in levelDefinition.objectives)
+            {
+                if (objective.type != LevelObjectiveType.RemoveAllFallingUnbreakables) continue;
+                hasFallingObjective = true;
+                if (objective.useRemovalTarget)
+                {
+                    if (run.fallingUnbreakablesRemoved < objective.target) return true;
+                }
+                // For a finite goal, extra pieces cannot help once all required occurrences are gone.
+                // Any optional pieces still on the board or already queued resolve normally.
+                else if (run.fallingUnbreakablesRemoved < run.requiredFallingUnbreakables ||
+                    !levelDefinition.HasRemovedRequiredPieces(BoardPieceKind.FallingUnbreakable, run)) return true;
+            }
+            return !hasFallingObjective;
         }
 
         private void AddPrefabToQueue(QueuePieceSaveData record)
@@ -134,7 +161,7 @@ namespace Gameplay
 
         internal void EnqueueFallingUnbreakableReplacement()
         {
-            if (!UsesPrefabQueue || queue == null) return;
+            if (!UsesPrefabQueue || queue == null || !CanQueueFallingUnbreakables()) return;
 
             foreach (PrefabQueueEntry entry in levelDefinition.OrderedQueue)
                 if (TryEnqueueFallingUnbreakable(entry.prefab)) return;

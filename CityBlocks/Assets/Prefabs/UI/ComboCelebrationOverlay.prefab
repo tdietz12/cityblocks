@@ -317,8 +317,6 @@ MonoBehaviour:
   _headlineLabel: {fileID: 4596234012429410027}
   _vfxContainer: {fileID: 3801993728556856863}
   _levelUpRingTexture: {fileID: 2800000, guid: 559fdffa3e96002409a6a2fb135dfabb, type: 3}
-  _levelUpEffectPrefab: {fileID: 6528022482712934154, guid: ddcb5961848def845ba3b2927a13c8a1,
-    type: 3}
   _startDelay: 0.2
   _totalDuration: 2.25
   _fadeInDuration: 0.18

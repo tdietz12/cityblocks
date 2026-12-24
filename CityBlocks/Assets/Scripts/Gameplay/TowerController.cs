@@ -240,6 +240,9 @@ namespace Gameplay
                 Destroy(motion.gameObject);
             }
             _absorptions.Clear();
+            if (grid != null)
+                foreach (List<Vector2Int> cells in _pendingMergeDamage)
+                    grid.CancelAdjacentParkingHitPreviews(cells);
             _pendingMergeDamage.Clear();
             _placementPending = false;
             _forcedTopMatch = null;
@@ -314,6 +317,7 @@ namespace Gameplay
             {
                 yield return new WaitForSeconds(_preMergeDelay);
             }
+            QueueMergeDamage(new List<Vector2Int> { new Vector2Int(col, topRow) });
             yield return Absorb(new List<TowerController> { top }, slideSelfDownToTarget: true, selfSlideDestination: targetPosition, shrinkTargetDuringSelfSlide: top);
             grid.grid[col, row] = null;
             row = topRow;
@@ -323,7 +327,6 @@ namespace Gameplay
             DisplayTowerForCurrentLevel(level);
             grid.game.AwardMergeScore(level, transform.position);
             onTowerLevelUpEvent?.Invoke(level);
-            _pendingMergeDamage.Add(new List<Vector2Int> { new Vector2Int(col, row) });
             PlayMergeFeedback();
             yield return Merge();
         }
@@ -347,6 +350,12 @@ namespace Gameplay
         }
 
         private readonly List<List<Vector2Int>> _pendingMergeDamage = new List<List<Vector2Int>>();
+
+        private void QueueMergeDamage(List<Vector2Int> cells)
+        {
+            _pendingMergeDamage.Add(cells);
+            grid.PreviewAdjacentParkingHits(cells, _absorptionDuration);
+        }
 
         private IEnumerator Merge()
         {
@@ -403,6 +412,7 @@ namespace Gameplay
                 levelUpCells.Add(new Vector2Int(neighbour.col, neighbour.row));
             }
 
+            QueueMergeDamage(levelUpCells);
             Vector3 mergeDestination = lowerNeighbour != null ? grid.WorldPosition(col, lowerNeighbour.row) : transform.position;
             // Vertical merge: slide the upper tower down into the lower tower while shrinking the lower tower.
             // Horizontal merge: shrink horizontal neighbours into the falling/surviving tower.
@@ -418,7 +428,6 @@ namespace Gameplay
             }
             level += matches.Count;
             DisplayTowerForCurrentLevel(level);
-            _pendingMergeDamage.Add(levelUpCells);
             grid.game.AwardMergeScore(level, transform.position);
             onTowerLevelUpEvent?.Invoke(level);
             PlayMergeFeedback();

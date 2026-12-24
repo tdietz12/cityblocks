@@ -226,18 +226,17 @@ namespace Gameplay
         /// but damage any single neighboring obstacle only once for this level-up.
         /// </summary>
         public List<int> DamageAdjacentBreakables(IList<Vector2Int> levelUpCells, bool dropTowers = true, bool resolveGravity = true)
-{
+        {
             HashSet<int> affectedColumns = new HashSet<int>();
-            HashSet<Vector2Int> checkedObstacles = new HashSet<Vector2Int>();
-            if (levelUpCells != null)
+            foreach (Vector2Int position in AdjacentObstacleCells(levelUpCells))
             {
-                foreach (Vector2Int cell in levelUpCells)
-                {
-                    DamageBreakable(cell.x - 1, cell.y, checkedObstacles, affectedColumns);
-                    DamageBreakable(cell.x + 1, cell.y, checkedObstacles, affectedColumns);
-                    DamageBreakable(cell.x, cell.y - 1, checkedObstacles, affectedColumns);
-                    DamageBreakable(cell.x, cell.y + 1, checkedObstacles, affectedColumns);
-                }
+                BoardObstacle obstacle = obstacles[position.x, position.y];
+                if (obstacle == null || !obstacle.Damage()) continue;
+                obstacles[position.x, position.y] = null;
+                RecordObstacleRemoval(obstacle);
+                if (Application.isPlaying) Destroy(obstacle.gameObject);
+                else DestroyImmediate(obstacle.gameObject);
+                affectedColumns.Add(position.x);
             }
             if (resolveGravity)
                 foreach (int affectedColumn in affectedColumns)
@@ -245,18 +244,36 @@ namespace Gameplay
             return new List<int>(affectedColumns);
         }
 
-        private void DamageBreakable(int column, int row, HashSet<Vector2Int> checkedObstacles,
-            HashSet<int> affectedColumns)
+        internal void PreviewAdjacentParkingHits(IList<Vector2Int> levelUpCells, float duration)
         {
-            Vector2Int position = new Vector2Int(column, row);
-            if (!IsAvailable(column, row) || obstacles == null || !checkedObstacles.Add(position)) return;
-            BoardObstacle obstacle = obstacles[column, row];
-            if (obstacle == null || !obstacle.Damage()) return;
-            obstacles[column, row] = null;
-            RecordObstacleRemoval(obstacle);
-            if (Application.isPlaying) Destroy(obstacle.gameObject);
-            else DestroyImmediate(obstacle.gameObject);
-            affectedColumns.Add(column);
+            foreach (Vector2Int position in AdjacentObstacleCells(levelUpCells))
+                if (obstacles[position.x, position.y] != null)
+                    obstacles[position.x, position.y].PreviewParkingHit(duration);
+        }
+
+        internal void CancelAdjacentParkingHitPreviews(IList<Vector2Int> levelUpCells)
+        {
+            if (isTearingDown) return;
+            foreach (Vector2Int position in AdjacentObstacleCells(levelUpCells))
+                if (obstacles[position.x, position.y] != null)
+                    obstacles[position.x, position.y].CancelParkingHitPreviews();
+        }
+
+        private static readonly Vector2Int[] AdjacentOffsets =
+        {
+            Vector2Int.left, Vector2Int.right, Vector2Int.down, Vector2Int.up
+        };
+
+        private IEnumerable<Vector2Int> AdjacentObstacleCells(IList<Vector2Int> levelUpCells)
+        {
+            if (obstacles == null || levelUpCells == null) yield break;
+            HashSet<Vector2Int> visited = new HashSet<Vector2Int>();
+            foreach (Vector2Int cell in levelUpCells)
+                foreach (Vector2Int offset in AdjacentOffsets)
+                {
+                    Vector2Int position = cell + offset;
+                    if (IsAvailable(position.x, position.y) && visited.Add(position)) yield return position;
+                }
         }
 
         public void ResolveGravity(int column, bool dropTowers = true)

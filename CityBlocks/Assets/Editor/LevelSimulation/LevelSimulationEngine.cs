@@ -6,7 +6,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v6-batched-falling-replacement";
+        internal const string Version = "numeric-engine-v7-falling-objective-queue-stop";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
 {
             var s = new LevelSimulationState(d, seed);
@@ -26,13 +26,37 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
         }
         private static void FillQueue(LevelSimulationState s)
         {
+            bool excludeFalling = !CanQueueFallingUnbreakables(s);
             while (s.Queue.Count < 3)
             {
-                int index = s.QueueCursor++;
+                int index = s.QueueCursor;
+                while (excludeFalling && index < s.Definition.Ordered.Count &&
+                    s.Definition.Ordered[index].Kind == BoardPieceKind.FallingUnbreakable) index++;
                 bool ordered = index < s.Definition.Ordered.Count;
-                var p = ordered ? s.Definition.Ordered[index] : s.Definition.SelectWeighted(s.EnvironmentRandom.NextUnit());
+                var p = ordered ? s.Definition.Ordered[index] : s.Definition.SelectWeighted(s.EnvironmentRandom.NextUnit(), excludeFalling);
                 s.Queue.Add(new SimulationQueueToken(p, ordered ? index : -1));
+                s.QueueCursor = index + 1;
             }
+        }
+        private static bool CanQueueFallingUnbreakables(LevelSimulationState s)
+        {
+            bool hasFallingObjective = false;
+            foreach (var goal in s.Definition.Objectives)
+            {
+                if (goal.Type != LevelObjectiveType.RemoveAllFallingUnbreakables) continue;
+                hasFallingObjective = true;
+                if (goal.UseTarget)
+                {
+                    if (s.FallingRemoved < goal.Target) return true;
+                }
+                else
+                {
+                    if (s.FallingRemoved < s.Definition.RequiredFallingIds.Count) return true;
+                    foreach (var id in s.Definition.RequiredFallingIds)
+                        if (!s.RemovedRequired.Contains(id)) return true;
+                }
+            }
+            return !hasFallingObjective;
         }
         internal static bool CanPlace(LevelSimulationState s, int c)
         {
@@ -151,7 +175,7 @@ if (a.Kind == SimulationActionKind.Continue)
                 }
                 if (next == null)
                 {
-                    if (s.FallingRemoved > fallingRemovedBefore && s.Definition.FallingUnbreakableReplacement != null)
+                    if (s.FallingRemoved > fallingRemovedBefore && s.Definition.FallingUnbreakableReplacement != null && CanQueueFallingUnbreakables(s))
                         s.Queue.Add(new SimulationQueueToken(s.Definition.FallingUnbreakableReplacement, -1));
                     return;
                 }

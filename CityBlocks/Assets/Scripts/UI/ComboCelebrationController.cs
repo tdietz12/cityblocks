@@ -36,8 +36,6 @@ namespace UI
         [SerializeField] private RectTransform _vfxContainer;
         [Tooltip("Square ring texture used by LevelUpEffect/Ring.mat (Assets/Prefabs/Cell/Square.png).")]
         [SerializeField] private Texture2D _levelUpRingTexture;
-        [Tooltip("Optional 3D LevelUpEffect prefab to pulse on board towers when celebration erupts.")]
-        [SerializeField] private GameObject _levelUpEffectPrefab;
 
         [Header("Timing & Motion")]
         [SerializeField, Min(0f)] private float _startDelay = 0.2f;
@@ -560,27 +558,6 @@ namespace UI
                     item.Graphic.color = item.BaseColor;
                 }
                 _rubble[i] = item;
-            }
-
-            // 3. Also pulse the 3D LevelUpEffect on board towers in Play Mode if wired
-            if (Application.isPlaying && _levelUpEffectPrefab != null && _game != null && _game.grid != null && _game.grid.grid != null)
-            {
-                int cols = _game.grid.totalColumns;
-                int rows = _game.grid.totalRows;
-                int spawned3D = 0;
-                for (int c = 0; c < cols && spawned3D < 4; c++)
-                {
-                    for (int r = rows - 1; r >= 0 && spawned3D < 4; r--)
-                    {
-                        GameObject cellTower = _game.grid.grid[c, r];
-                        if (cellTower != null)
-                        {
-                            Instantiate(_levelUpEffectPrefab, cellTower.transform.position, _levelUpEffectPrefab.transform.rotation);
-                            spawned3D++;
-                            break;
-                        }
-                    }
-                }
             }
         }
 

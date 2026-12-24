@@ -4,6 +4,7 @@ namespace Gameplay
 {
     public partial class BoardObstacle : MonoBehaviour
     {
+        [SerializeField] private GameObject _durabilityBadge;
         [SerializeField] private GameObject[] durabilityPips;
 
         [Header("Damage Feedback")]
@@ -94,10 +95,12 @@ namespace Gameplay
             _exiting = false;
             target = position;
             transform.position = position;
+            _previewedParkingHits = 0;
             if (Type == BoardObstacleType.Breakable) CreateParkingLotTile();
             if (Type == BoardObstacleType.FallingUnbreakable && TryGetComponent(out _fallingVisual))
                 _fallingVisual.ResetDrive();
-            RefreshVisual();
+            RefreshParkingCars(Type == BoardObstacleType.Breakable ? Durability : 0);
+            RefreshDurabilityPips();
         }
 
         public void MoveTo(int row, Vector3 position)
@@ -110,21 +113,26 @@ namespace Gameplay
         {
             if (Type != BoardObstacleType.Breakable || Durability <= 0) return false;
             Durability--;
-            RefreshVisual();
+            ApplyParkingHit();
+            RefreshDurabilityPips();
             // Keep feedback independent of the lot so its final hit can finish after removal.
             if (Application.isPlaying && _damageEffectPrefab != null)
                 Instantiate(_damageEffectPrefab, transform.position, Quaternion.identity);
             return Durability <= 0;
         }
 
-        private void RefreshVisual()
+        private void RefreshDurabilityPips()
         {
-            RefreshParkingCars(Type == BoardObstacleType.Breakable ? Durability : 0);
-            if (durabilityPips == null) return;
-            for (int index = 0; index < durabilityPips.Length; index++)
-                if (durabilityPips[index] != null)
-                    durabilityPips[index].SetActive(Type == BoardObstacleType.Breakable &&
-                                                    index < Durability);
+            bool isBreakable = Type == BoardObstacleType.Breakable;
+            if (durabilityPips != null)
+            {
+                for (int index = 0; index < durabilityPips.Length; index++)
+                    if (durabilityPips[index] != null)
+                        durabilityPips[index].SetActive(isBreakable && index < Durability);
+            }
+
+            if (_durabilityBadge != null)
+                _durabilityBadge.SetActive(isBreakable && Durability > 1);
         }
 
         private void Update() => AdvanceMovement(Time.deltaTime);

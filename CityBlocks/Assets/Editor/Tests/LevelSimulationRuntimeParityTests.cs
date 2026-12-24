@@ -71,6 +71,104 @@ namespace CityBlocks.EditorTests
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        public static string RunFallingObjectiveQueueEditMode()
+        {
+            Assertions = 0;
+            CurrentCase = "falling objective queue cutoff";
+            var previous = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(
+                UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+            UnityEngine.SceneManagement.SceneManager.SetActiveScene(scene);
+            var definition = ScriptableObject.CreateInstance<LevelDefinition>();
+            var randomState = UnityEngine.Random.state;
+            try
+            {
+                var catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
+                var falling = catalog.FindObstacle(BoardPieceKind.FallingUnbreakable);
+                var tower = catalog.FindTower(9);
+                string fallingId = falling.GetComponent<BoardPieceDefinition>().SaveId;
+                string towerId = tower.GetComponent<BoardPieceDefinition>().SaveId;
+                definition.columns = definition.rows = 3;
+                var ordered = new List<PrefabQueueEntry>();
+                foreach (var prefab in new[] { falling, falling, tower, tower, falling, tower })
+                    ordered.Add(new PrefabQueueEntry { prefab = prefab });
+                var weights = new List<WeightedPrefabEntry>
+                {
+                    new WeightedPrefabEntry { prefab = falling, weight = float.MaxValue },
+                    new WeightedPrefabEntry { prefab = tower, weight = 1 }
+                };
+                var goal = new LevelObjective { type = LevelObjectiveType.RemoveAllFallingUnbreakables, target = 1, useRemovalTarget = true };
+                definition.ConfigurePrefabData(catalog,
+                    new List<PrefabGridRow> { new PrefabGridRow(3), new PrefabGridRow(3), new PrefabGridRow(3) }, ordered, weights,
+                    new List<LevelObjective> { goal, new LevelObjective { type = LevelObjectiveType.ReachScore, target = 100000 } });
+
+                var root = new GameObject("Isolated queue fixture"); root.SetActive(false);
+                var game = root.AddComponent<GameController>();
+                game.queue = root.AddComponent<QueueController>();
+                game.grid = root.AddComponent<GridController>();
+                game.tower = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Tower.prefab");
+                var run = new LevelRunData();
+                PrefabRunPersistence.InitializeStartingBoard(definition, run);
+                game.grid.BindObstacleProgress(run);
+                game.ConfigurePrefabRun(definition, run);
+                game.RebuildQueueFromSaved();
+
+                var add = typeof(GameController).GetMethod("AddNextQueuePiece", Flags);
+                var replace = typeof(GameController).GetMethod("EnqueueFallingUnbreakableReplacement", Flags);
+                var pieces = (List<GameObject>)typeof(QueueController).GetField("towerQueue", Flags).GetValue(game.queue);
+                void ConsumePreview()
+                {
+                    var piece = pieces[0]; pieces.RemoveAt(0);
+                    UnityEngine.Object.DestroyImmediate(piece);
+                    add.Invoke(game, null);
+                }
+                Check(game.CaptureQueuePieces()[0].prefabId == fallingId, "falling entries are still drawn before completion");
+                ConsumePreview();
+                var marker = root.AddComponent<BoardObstacle>();
+                marker.Initialize(BoardObstacleType.FallingUnbreakable, 0, 0, 0, Vector3.zero);
+                marker.SetSaveIdentity(fallingId, "queue:0");
+                typeof(GridController).GetMethod("RecordObstacleRemoval", Flags).Invoke(game.grid, new object[] { marker });
+                replace.Invoke(game, null);
+                var queue = game.CaptureQueuePieces();
+                Check(run.fallingUnbreakablesRemoved == 1 && queue.Count == 3 && queue[0].prefabId == fallingId,
+                    "completing exit adds no replacement and an existing preview remains");
+
+                game.grid.BindObstacleProgress(JsonUtility.FromJson<LevelRunData>(JsonUtility.ToJson(run)));
+                ConsumePreview();
+                queue = game.CaptureQueuePieces();
+                Check(game.QueueIndex == 6 && queue[2].orderedEntryIndex == 5 && queue[2].prefabId == towerId,
+                    "saved completion skips the future authored falling entry without shifting the next ID");
+                ConsumePreview();
+                queue = game.CaptureQueuePieces();
+                Check(queue[2].orderedEntryIndex == -1 && queue[2].prefabId == towerId,
+                    "a positive-weight falling obstacle cannot appear in later weighted draws");
+
+                var numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(definition), 17);
+                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0)) &&
+                    numeric.FallingRemoved == 1 && numeric.Outcome == SimulationOutcome.Playing && numeric.Queue.Count == 3 &&
+                    numeric.Queue[0].Piece.Id == fallingId, "numeric completion also preserves the existing preview without a replacement");
+                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 1)) &&
+                    numeric.QueueCursor == 6 && numeric.Queue[2].OrderedIndex == 5, "numeric queue skips the same authored index");
+                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 2)) &&
+                    numeric.Queue[2].Piece.Id == towerId, "numeric weighted draw preserves the remaining weighted piece");
+
+                weights.RemoveAt(1);
+                var fallback = definition.SelectWeightedPrefab(0, excludeFalling: true);
+                ConsumePreview();
+                Check(fallback == catalog.FindTower(1) && game.CaptureQueuePieces()[2].prefabId == fallback.GetComponent<BoardPieceDefinition>().SaveId &&
+                    LevelSimulationDefinition.CaptureSynthetic(definition).SelectWeighted(0, excludeFalling: true).Id == fallback.GetComponent<BoardPieceDefinition>().SaveId,
+                    "a falling-only weighted pool uses the same catalog fallback in gameplay and simulation");
+                return "PASS: " + Assertions + " falling objective queue assertions in Edit Mode.";
+            }
+            finally
+            {
+                UnityEngine.Random.state = randomState;
+                UnityEngine.Object.DestroyImmediate(definition);
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+                UnityEngine.SceneManagement.SceneManager.SetActiveScene(previous);
+            }
+        }
+
         private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null, bool weightedFallingReplacement = false)
         {
             _catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");

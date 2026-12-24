@@ -16,86 +16,63 @@ MonoBehaviour:
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
   _prefabGrid:
   - cells:
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
     - {fileID: 7310317151500346445, guid: c3cb711e0ee1ae647aaadd6b7bfab172, type: 3}
-    - {fileID: 1126658763851482489, guid: 49dc6bd58a1e40743b73b72ebe7d6bcc, type: 3}
-    - {fileID: 7310317151500346445, guid: c3cb711e0ee1ae647aaadd6b7bfab172, type: 3}
-    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-  - cells:
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
-    - {fileID: 7310317151500346445, guid: c3cb711e0ee1ae647aaadd6b7bfab172, type: 3}
-    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
     - {fileID: 0}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
-    - {fileID: 635194909454524460, guid: 7dc4cc9ca0e94302abbc55d30deb0c45, type: 3}
-    - {fileID: 0}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
     - {fileID: 0}
   - cells:
     - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+    - {fileID: 0}
+  - cells:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
   _orderedQueue: []
   _weightedQueue:
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 2
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 2
   - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
       type: 3}
-    weight: 1
+    weight: 2
   - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
       type: 3}
-    weight: 1
-  - prefab: {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c,
-      type: 3}
-    weight: 1
-  - prefab: {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216,
-      type: 3}
-    weight: 1
+    weight: 2
   levelNumber: 14
   _notes: 
   difficulty: 0
-  columns: 7
-  rows: 6
+  columns: 4
+  rows: 5
   grid: []
   unavailableCells: []
   startingBlocks: []
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 40
+  moveLimit: 50
   objectives:
   - type: 3
-    target: 4
+    target: 5
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
-  - type: 2
-    target: 1
+  - type: 1
+    target: 5000
     towerPrefab: {fileID: 0}
     useRemovalTarget: 0
   tutorialSteps: []

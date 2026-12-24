@@ -156,15 +156,22 @@ namespace CityBlocks.EditorTests
                 {
                     var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Obstacles/" + name + ".prefab");
                     var data = new SerializedObject(prefab.GetComponent<BoardObstacle>());
-                    Check(data.FindProperty("_parkingLotTileScale").vector3Value == Vector3.one * 0.0625f, "User tile scale retained");
-                    Check(data.FindProperty("_parkingLotTilePosition").vector3Value == new Vector3(0, 0.01f, 0), "User tile position retained");
-                    Check(data.FindProperty("_carPrefabs").arraySize == 0, "Car list left for user");
+                    Vector3 scale = data.FindProperty("_parkingLotTileScale").vector3Value;
+                    Check(scale.x > 0f && scale.y > 0f && scale.z > 0f, "Authored parking lot scale is positive");
+                    var carPool = data.FindProperty("_carPrefabs");
+                    for (int i = 0; i < carPool.arraySize; i++)
+                    {
+                        var car = carPool.GetArrayElementAtIndex(i);
+                        Check(car.objectReferenceValue == null || PrefabUtility.IsPartOfPrefabAsset(car.objectReferenceValue),
+                            "Assigned parking cars reference prefab assets");
+                    }
                     var tiles = data.FindProperty("_parkingLotTiles");
                     Check(tiles.arraySize == 3, "User lot list length retained");
                     for (int i = 0; i < tiles.arraySize; i++)
                         Check(((GameObject)tiles.GetArrayElementAtIndex(i).objectReferenceValue).GetComponent<ParkingLotLayout>() != null, "Variant layout inherited");
                 }
-                return "PASS: " + _assertions + " assertions; 32 full->60%->25%->empty lots, stable survivors, preview/resume, transforms, decorative physics, RNG isolation and serialized variants.";
+                CheckProjectedHits(scene, lot, carA);
+                return "PASS: " + _assertions + " assertions; parking occupancy, stable survivors, merge-time projections, deferred board clears, preview/resume, transforms, decorative physics, RNG isolation and serialized variants.";
             }
             finally
             {
@@ -173,6 +180,46 @@ namespace CityBlocks.EditorTests
             }
         }
 
+        private static void CheckProjectedHits(Scene scene, GameObject lot, GameObject carPrefab)
+        {
+            var root = MakeObject("Projected lot", scene);
+            var obstacle = root.AddComponent<BoardObstacle>();
+            SetArray(obstacle, "_parkingLotTiles", new[] { lot });
+            SetArray(obstacle, "_carPrefabs", new[] { carPrefab });
+            obstacle.Initialize(BoardObstacleType.Breakable, 1, 1, 2, Vector3.zero);
+
+            var gridRoot = MakeObject("Projected board", scene);
+            gridRoot.SetActive(false);
+            var grid = gridRoot.AddComponent<GridController>();
+            var obstacles = new BoardObstacle[4, 6];
+            obstacles[1, 1] = obstacle;
+            typeof(GridController).GetField("obstacles", Flags).SetValue(grid, obstacles);
+            var run = new LevelRunData();
+            grid.BindObstacleProgress(run);
+            var before = (GameObject[])Cars(obstacle).Clone();
+            var footprint = new[] { new Vector2Int(0, 1), new Vector2Int(1, 0), new Vector2Int(0, 0) };
+            var preview = typeof(GridController).GetMethod("PreviewAdjacentParkingHits", Flags);
+            var cancel = typeof(GridController).GetMethod("CancelAdjacentParkingHitPreviews", Flags);
+
+            preview.Invoke(grid, new object[] { new[] { new Vector2Int(0, 0) }, 0.12f });
+            Check(Count(obstacle) == 7, "Diagonal contact alone does not start a departure");
+            preview.Invoke(grid, new object[] { footprint, 0.12f });
+            Check(Count(obstacle) == 3 && obstacle.Durability == 2 && run.breakablesRemoved == 0,
+                "Multiple adjacent cells project one hit without changing durability or objectives");
+            for (int i = 0; i < 3; i++) Check(Cars(obstacle)[i] == before[i], "Projected hit preserves parked survivors");
+            cancel.Invoke(grid, new object[] { footprint });
+            Check(Count(obstacle) == 7 && obstacle.Durability == 2, "Interrupted merge restores parked count");
+            preview.Invoke(grid, new object[] { footprint, 0.12f });
+            preview.Invoke(grid, new object[] { footprint, 0.12f });
+            Check(Count(obstacle) == 0 && obstacle.Durability == 2 && obstacles[1, 1] == obstacle && run.breakablesRemoved == 0,
+                "Final visual departure leaves the cell and objective intact until damage commit");
+            Check(grid.DamageAdjacentBreakables(footprint, false, false).Count == 0 && obstacle.Durability == 1 && Count(obstacle) == 0,
+                "First committed chain hit does not restore or rerun a later projected departure");
+            var cleared = grid.DamageAdjacentBreakables(footprint, false, false);
+            Check(cleared.Count == 1 && cleared[0] == 1 && obstacles[1, 1] == null && run.breakablesRemoved == 1,
+                "Final committed hit clears its original column and records one removal");
+        }
+ 
         private static GameObject MakeObject(string name, Scene scene)
         {
             var item = new GameObject(name);

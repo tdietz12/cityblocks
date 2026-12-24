@@ -102,10 +102,8 @@ namespace CityBlocks.EditorTests
 
                 var vfxContainer = (RectTransform)Get(celebration, "_vfxContainer");
                 var ringTexture = (Texture2D)Get(celebration, "_levelUpRingTexture");
-                var levelUpPrefab = (GameObject)Get(celebration, "_levelUpEffectPrefab");
                 Check(vfxContainer != null, "_vfxContainer must be wired on ComboCelebrationController");
                 Check(ringTexture != null && ringTexture.name == "Square", "_levelUpRingTexture must reference Assets/Prefabs/Cell/Square.png");
-                Check(levelUpPrefab != null && levelUpPrefab.name == "LevelUpEffect", "_levelUpEffectPrefab must reference Assets/Prefabs/LevelUpEffect/LevelUpEffect.prefab");
                 for (int i = 0; i < vfxContainer.childCount; i++)
                 {
                     Check(!vfxContainer.GetChild(i).name.StartsWith("Confetti_"), "Legacy Confetti_ objects must not exist in SeismicVfxContainer");
