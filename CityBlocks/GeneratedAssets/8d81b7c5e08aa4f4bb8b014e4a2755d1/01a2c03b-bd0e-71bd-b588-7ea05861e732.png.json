@@ -1,0 +1,41 @@
+{
+    "asset": "8d81b7c5e08aa4f4bb8b014e4a2755d1",
+    "fileName": "01a2c03b-bd0e-71bd-b588-7ea05861e732.png",
+    "prompt": "Single isolated square mobile UI icon: thick rounded golden-orange clockwise turn arrow enclosing a large cream plus symbol; clear negative space between arrow and plus. Toy-like miniature low-poly city styling, like the reference for matte surfaces, warm daylight and beveled block geometry only. Nearly front view, clean readable silhouette at 24 pixels, centered in a square on transparent alpha background. No scenery, frame, badge backing, glow, cast shadow, lettering or numbers.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "c0bfd07197a8741469814e8075270769",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

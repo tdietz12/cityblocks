@@ -16,61 +16,55 @@ MonoBehaviour:
   _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
   _prefabGrid:
   - cells:
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 0}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
   - cells:
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 0}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
   - cells:
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 635194909454524460, guid: 5f2b94feb0984475bfd89217735b6540, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
   - cells:
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
-    - {fileID: 5238058649005113204, guid: 8bc08b47d76bc43c49b9fe9e8591708a, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
   - cells:
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
   - cells:
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 635194909454524460, guid: 64a8ba863bb443f8a84d4b87d5700373, type: 3}
   _orderedQueue: []
   _weightedQueue:
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 2
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 4
   - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
       type: 3}
-    weight: 3
-  - prefab: {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c,
-      type: 3}
-    weight: 3
-  - prefab: {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216,
-      type: 3}
-    weight: 3
-  - prefab: {fileID: 7310317151500346445, guid: c3cb711e0ee1ae647aaadd6b7bfab172,
-      type: 3}
-    weight: 3
+    weight: 4
   - prefab: {fileID: 1746468565520891538, guid: 60dfeff95cfe84c52a9f752228222ffc,
       type: 3}
     weight: 1
@@ -83,7 +77,7 @@ MonoBehaviour:
   levelNumber: 1
   _notes: 
   difficulty: 0
-  columns: 6
+  columns: 5
   rows: 6
   grid: []
   unavailableCells: []
@@ -91,11 +85,20 @@ MonoBehaviour:
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 70
+  moveLimit: 60
   objectives:
+  - type: 3
+    target: 1
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
   - type: 2
     target: 1
     towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  - type: 0
+    target: 1
+    towerPrefab: {fileID: 3112047542119440853, guid: de48983ca22af9e4f961af632ca7295c,
+      type: 3}
     useRemovalTarget: 0
   tutorialSteps: []
   showAdAfterWin: 1

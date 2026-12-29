@@ -49,6 +49,7 @@ namespace UI
         [SerializeField] private Sprite deleteIcon;
         [SerializeField] private Sprite levelUpIcon;
         [SerializeField] private Sprite lookAheadIcon;
+        [SerializeField] private Sprite extraTurnsIcon;
         [Tooltip("Shown when a day grants more than one kind of power-up.")]
         [SerializeField] private Sprite bundleIcon;
 
@@ -347,7 +348,7 @@ private void OnDestroy()
             if (tile.coinIcon != null)
             {
                 tile.coinIcon.gameObject.SetActive(!collected && configured.coins > 0);
-                tile.coinIcon.color = coinColor;
+                tile.coinIcon.color = Color.white;
             }
             if (tile.coinLabel != null)
             {
@@ -363,6 +364,7 @@ private void OnDestroy()
             if (reward.deleteUses > 0) return deleteIcon;
             if (reward.levelUpUses > 0) return levelUpIcon;
             if (reward.deleteRowUses > 0) return lookAheadIcon;
+            if (reward.extraTurnsUses > 0 && extraTurnsIcon != null) return extraTurnsIcon;
             return bundleIcon;
         }
 

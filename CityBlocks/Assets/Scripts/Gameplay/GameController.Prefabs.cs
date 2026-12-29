@@ -61,20 +61,34 @@ namespace Gameplay
         {
             if (!UsesPrefabQueue) { AddTowerToQueue(GetNextQueueLevel()); return; }
             if (!levelDefinition.ValidatePrefabQueue(out string error)) throw new InvalidOperationException(error);
-            bool excludeFalling = !CanQueueFallingUnbreakables();
+            bool goalAllowsFalling = FallingUnbreakableGoalAllowsQueueing();
+            bool excludeFalling = !goalAllowsFalling || HasActiveFallingUnbreakable();
             int index = queueIndex;
-            while (excludeFalling && index < levelDefinition.OrderedQueue.Count &&
-                levelDefinition.OrderedQueue[index].prefab.GetComponent<BoardPieceDefinition>().Kind == BoardPieceKind.FallingUnbreakable)
-                index++;
-            bool ordered = index < levelDefinition.OrderedQueue.Count;
+            while (!goalAllowsFalling && IsOrderedFallingUnbreakable(index)) index++;
+
+            // A temporary cap must not consume an authored piece or its tutorial/removal ID.
+            bool deferred = excludeFalling && IsOrderedFallingUnbreakable(index);
+            bool ordered = !deferred && index < levelDefinition.OrderedQueue.Count;
             GameObject prefab = ordered ? levelDefinition.OrderedQueue[index].prefab :
-                levelDefinition.SelectWeightedPrefab(Math.Min(UnityEngine.Random.value, 0.999999999d), excludeFalling);
+                levelDefinition.SelectWeightedPrefab(Math.Min(UnityEngine.Random.value, 0.999999999d), excludeFalling: true);
             var record = new QueuePieceSaveData { prefabId = prefab.GetComponent<BoardPieceDefinition>().SaveId, orderedEntryIndex = ordered ? index : -1 };
             AddPrefabToQueue(record);
-            queueIndex = index + 1;
+            if (!deferred) queueIndex = index + 1;
         }
 
-        private bool CanQueueFallingUnbreakables()
+        private bool IsOrderedFallingUnbreakable(int index) => index < levelDefinition.OrderedQueue.Count &&
+            levelDefinition.OrderedQueue[index].prefab.GetComponent<BoardPieceDefinition>().Kind == BoardPieceKind.FallingUnbreakable;
+
+        private bool HasActiveFallingUnbreakable()
+        {
+            if (grid != null && grid.RemainingObstacles(BoardObstacleType.FallingUnbreakable) > 0) return true;
+            foreach (GameObject preview in queue.towerQueue)
+                if (preview != null && preview.TryGetComponent(out BoardObstacle obstacle) &&
+                    obstacle.Type == BoardObstacleType.FallingUnbreakable) return true;
+            return false;
+        }
+
+        private bool FallingUnbreakableGoalAllowsQueueing()
         {
             LevelRunData run = grid == null ? null : grid.ObstacleRun;
             if (run == null) return true;
@@ -139,6 +153,7 @@ namespace Gameplay
             queue.ClearPieceCache();
             if (_savedQueuePieces != null) foreach (QueuePieceSaveData record in _savedQueuePieces) AddPrefabToQueue(record);
             while (queue.towerQueue.Count < 3) AddNextQueuePiece();
+            EnqueueFallingUnbreakableReplacement();
             _savedQueuePieces = CaptureQueuePieces();
             queue.visibleCount = lookAheadTurnsRemaining > 0 ? 3 : 2;
         }
@@ -161,7 +176,13 @@ namespace Gameplay
 
         internal void EnqueueFallingUnbreakableReplacement()
         {
-            if (!UsesPrefabQueue || queue == null || !CanQueueFallingUnbreakables()) return;
+            if (!UsesPrefabQueue || queue == null || !FallingUnbreakableGoalAllowsQueueing() || HasActiveFallingUnbreakable()) return;
+
+            if (IsOrderedFallingUnbreakable(queueIndex))
+            {
+                AddNextQueuePiece();
+                return;
+            }
 
             foreach (PrefabQueueEntry entry in levelDefinition.OrderedQueue)
                 if (TryEnqueueFallingUnbreakable(entry.prefab)) return;

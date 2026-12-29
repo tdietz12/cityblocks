@@ -53,19 +53,19 @@ namespace Gameplay
             StadiumPulseEffect.Spawn(origin, destination, Mathf.Abs(transform.lossyScale.x), _stadiumBadgeOverlayMaterial);
         }
 
-        private void CreateStadiumPatternBadge(float height)
-{
+        private void CreateStadiumPatternBadge()
+        {
             if (_stadiumPatternBadge != null) return;
             var badge = new GameObject("StadiumPatternBadge", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.Image));
             _stadiumPatternBadge = (RectTransform)badge.transform;
-            _stadiumPatternBadge.SetParent(_stadiumArt.transform, false);
-            float artScale = _stadiumArt.transform.localScale.x;
-            _stadiumPatternBadge.localPosition = _stadiumArt.transform.InverseTransformPoint(transform.TransformPoint(new Vector3(0f, height + 0.11f, 0f)));
+            _stadiumPatternBadge.SetParent(transform, false);
+            // Match the tower Canvas and breakable DurabilityBadge offsets in board-piece space.
+            _stadiumPatternBadge.localPosition = new Vector3(0f, 0f, -0.2f);
             _stadiumPatternBadge.localRotation = Quaternion.Euler(60f, 0f, 0f);
             // The Breakable outer panel alone is scaled to 75%; its inset and bars are unscaled.
             const float canvasUnitsPerBoardUnit = 100f;
             const float breakableFrameScale = 0.75f;
-            _stadiumPatternBadge.localScale = Vector3.one / (canvasUnitsPerBoardUnit * artScale);
+            _stadiumPatternBadge.localScale = Vector3.one / canvasUnitsPerBoardUnit;
             _stadiumPatternBadge.sizeDelta = Vector2.one * (33.5f * breakableFrameScale);
             Canvas canvas = badge.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -179,7 +179,7 @@ namespace Gameplay
                 anchor.localScale = Vector3.one * scale;
                 anchor.localPosition = -new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) * scale;
             }
-            CreateStadiumPatternBadge(bounds.size.y * anchor.localScale.y);
+            CreateStadiumPatternBadge();
             _stadiumArt.SetActive(true);
         }
 

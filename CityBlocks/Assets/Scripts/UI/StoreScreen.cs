@@ -22,6 +22,10 @@ namespace UI
 
         private TMPro.TMP_Text[] offerLabels;
         private UnityEngine.Events.UnityAction[] buyActions;
+        private Action returnToContinue;
+        private string continueCheckoutProduct;
+        private long previousFeedbackSequence;
+        private long? continueCheckoutAttempt;
         private static GameObject visiblePanel;
         public static bool IsVisible => visiblePanel != null && visiblePanel.activeInHierarchy;
 
@@ -57,6 +61,7 @@ namespace UI
             CloudServices.PlayerWallet.Changed += RefreshCardOwnership;
             LevelProgressStore.Saved += RefreshCardOwnership;
             UnityIapProvider.StorePricesChanged += RefreshPriceLabels;
+            UnityIapProvider.PurchaseFeedbackChanged += OnPurchaseFeedbackChanged;
             RefreshCardOwnership();
             RefreshPriceLabels();
         }
@@ -67,12 +72,32 @@ namespace UI
             CloudServices.PlayerWallet.Changed -= RefreshCardOwnership;
             LevelProgressStore.Saved -= RefreshCardOwnership;
             UnityIapProvider.StorePricesChanged -= RefreshPriceLabels;
+            UnityIapProvider.PurchaseFeedbackChanged -= OnPurchaseFeedbackChanged;
         }
 
         private void Update()
         {
+            if (returnToContinue != null && !IsShowing)
+            {
+                var onClosed = returnToContinue;
+                returnToContinue = null;
+                onClosed();
+            }
             RefreshButtons();
             if (dailySpecialWindow != null && dailySpecialWindow.activeInHierarchy) RefreshPriceLabels();
+        }
+
+        private void OnPurchaseFeedbackChanged(PurchaseFeedback feedback)
+        {
+            if (returnToContinue == null || continueCheckoutProduct == null || !IsStoreOpen() ||
+                feedback == null || feedback.IsRestore || feedback.ProductId != continueCheckoutProduct ||
+                feedback.Sequence <= previousFeedbackSequence ||
+                !ReferenceEquals(UnityIapProvider.Instance?.CurrentPurchaseFeedback, feedback)) return;
+
+            if (feedback.State == PurchaseFeedbackState.Pending)
+                continueCheckoutAttempt = feedback.Attempt;
+            else if (feedback.State == PurchaseFeedbackState.Success && continueCheckoutAttempt == feedback.Attempt)
+                CloseDailySpecial();
         }
 
         private void RefreshPriceLabels()
@@ -167,6 +192,16 @@ namespace UI
         public void OpenNoAdsOffer() => OpenStore();
 
         public bool IsShowing => dailySpecialWindow != null && dailySpecialWindow.activeInHierarchy;
+
+        internal bool TryOpenForContinue(Action onClosed)
+        {
+            if (!isActiveAndEnabled || onClosed == null || returnToContinue != null) return false;
+            OpenStore();
+            if (!IsShowing || !IsStoreOpen()) return false;
+            returnToContinue = onClosed;
+            return true;
+        }
+
         public bool CanOpenFromReward => isActiveAndEnabled && Gameplay.PowerUpStore.CanAccessStore &&
             dailySpecialWindow != null && offers.Length > 0;
 
@@ -207,6 +242,8 @@ namespace UI
 
         public void CloseDailySpecial()
         {
+            continueCheckoutProduct = null;
+            continueCheckoutAttempt = null;
             UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, false);
             if (noAdsWindow != null && noAdsWindow != dailySpecialWindow) UIPanelAnimator.SetAnimatedActive(noAdsWindow, false);
         }
@@ -217,6 +254,12 @@ namespace UI
         {
             if (index < 0 || index >= offers.Length || !CanBuy(offers[index])) return;
             var offer = offers[index];
+            if (returnToContinue != null)
+            {
+                continueCheckoutProduct = offer.productId;
+                previousFeedbackSequence = UnityIapProvider.Instance.CurrentPurchaseFeedback?.Sequence ?? 0;
+                continueCheckoutAttempt = null;
+            }
             LevelAnalytics.CheckoutStarted(offer.productId, offer.priceValue, offer.currencyCode);
             PowerUpStore.RequestPurchase(offer.productId);
         }

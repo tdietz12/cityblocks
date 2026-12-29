@@ -213,7 +213,7 @@ if (r < 0) return 0;
             internal static string Explain(SimulationAction action, BotValue value, bool limited)
             {
                 string resource = action.Kind == SimulationActionKind.Place ? "Place normally; preserve inventory" :
-                    action.Kind == SimulationActionKind.ActivateStadium ? "Activate Stadium; spend one board move without placing a piece" :
+                    action.Kind == SimulationActionKind.ActivateStadium ? "Activate Stadium; spend no move or inventory" :
                     "Virtual " + action.Kind + "; spend one inventory use";
                 return resource + ". Settled objective/bottleneck progress=" + value.Progress.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; searched winning fraction=" + value.Wins.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +

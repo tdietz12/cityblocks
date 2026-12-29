@@ -1,0 +1,41 @@
+{
+    "asset": "0a9c957f48d0f4b7bb932188cbfbbe00",
+    "fileName": "01a2c03a-b969-7759-9f4d-e306db96e444.png",
+    "prompt": "Single small mobile game icon for LEVEL UP: one compact turquoise toy skyscraper with three large dark windows and one large mint upward arrow above/front of the rooftop, visually overlapping but readable. Match the provided miniature low-poly voxel city reference in material and lighting ONLY: tactile beveled toy geometry, matte warm daylight, clean color planes, simplified forms. Slight isometric front view, bold instantly readable silhouette at 24px. Centered occupying 86% of square with even padding, true transparent alpha background. No scenery, frame, glow, detached accents, cast shadow, lettering or numbers.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "c0bfd07197a8741469814e8075270769",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

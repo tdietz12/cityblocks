@@ -6,7 +6,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v9-stadium";
+        internal const string Version = "numeric-engine-v12-deterministic-falling-queue";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
         {
             var s = new LevelSimulationState(d, seed);
@@ -21,24 +21,49 @@ namespace CityBlocks.LevelSimulation
 s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
                 if (p.Kind == BoardPieceKind.Tower) s.HighestLevel = Math.Max(s.HighestLevel, p.Level);
             }
-            FillQueue(s); Settle(s); // Initial settlement does not auto-complete objectives.
+            FillQueue(s);
+            EnqueueFallingUnbreakableReplacement(s);
+            Settle(s); // Initial settlement does not auto-complete objectives.
             return s;
         }
         private static void FillQueue(LevelSimulationState s)
         {
-            bool excludeFalling = !CanQueueFallingUnbreakables(s);
             while (s.Queue.Count < 3)
             {
+                bool goalAllowsFalling = FallingUnbreakableGoalAllowsQueueing(s);
+                bool excludeFalling = !goalAllowsFalling || HasActiveFallingUnbreakable(s);
                 int index = s.QueueCursor;
-                while (excludeFalling && index < s.Definition.Ordered.Count &&
-                    s.Definition.Ordered[index].Kind == BoardPieceKind.FallingUnbreakable) index++;
-                bool ordered = index < s.Definition.Ordered.Count;
-                var p = ordered ? s.Definition.Ordered[index] : s.Definition.SelectWeighted(s.EnvironmentRandom.NextUnit(), excludeFalling);
+                while (!goalAllowsFalling && IsOrderedFallingUnbreakable(s, index)) index++;
+                bool deferred = excludeFalling && IsOrderedFallingUnbreakable(s, index);
+                bool ordered = !deferred && index < s.Definition.Ordered.Count;
+                var p = ordered ? s.Definition.Ordered[index] : s.Definition.SelectWeighted(s.EnvironmentRandom.NextUnit(), excludeFalling: true);
                 s.Queue.Add(new SimulationQueueToken(p, ordered ? index : -1));
-                s.QueueCursor = index + 1;
+                if (!deferred) s.QueueCursor = index + 1;
             }
         }
-        private static bool CanQueueFallingUnbreakables(LevelSimulationState s)
+        private static bool IsOrderedFallingUnbreakable(LevelSimulationState s, int index) =>
+            index < s.Definition.Ordered.Count && s.Definition.Ordered[index].Kind == BoardPieceKind.FallingUnbreakable;
+
+        private static bool HasActiveFallingUnbreakable(LevelSimulationState s)
+        {
+            foreach (var token in s.Queue)
+                if (token.Piece.Kind == BoardPieceKind.FallingUnbreakable) return true;
+            foreach (var cell in s.Board)
+                if (cell?.Piece.Kind == BoardPieceKind.FallingUnbreakable) return true;
+            return false;
+        }
+        private static void EnqueueFallingUnbreakableReplacement(LevelSimulationState s)
+        {
+            if (!FallingUnbreakableGoalAllowsQueueing(s) || HasActiveFallingUnbreakable(s)) return;
+            if (IsOrderedFallingUnbreakable(s, s.QueueCursor))
+            {
+                int index = s.QueueCursor++;
+                s.Queue.Add(new SimulationQueueToken(s.Definition.Ordered[index], index));
+            }
+            else if (s.Definition.FallingUnbreakableReplacement != null)
+                s.Queue.Add(new SimulationQueueToken(s.Definition.FallingUnbreakableReplacement, -1));
+        }
+        private static bool FallingUnbreakableGoalAllowsQueueing(LevelSimulationState s)
         {
             bool hasFallingObjective = false;
             foreach (var goal in s.Definition.Objectives)
@@ -129,7 +154,6 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
 
             s.Board[sourceColumn, sourceRow] = null;
             s.StadiumActivations++;
-            RecordBoardMove(s);
             foreach (var tower in upgrades)
             {
                 tower.Level++;
@@ -221,8 +245,7 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
                 }
                 if (next == null)
                 {
-                    if (s.FallingRemoved > fallingRemovedBefore && s.Definition.FallingUnbreakableReplacement != null && CanQueueFallingUnbreakables(s))
-                        s.Queue.Add(new SimulationQueueToken(s.Definition.FallingUnbreakableReplacement, -1));
+                    if (s.FallingRemoved > fallingRemovedBefore) EnqueueFallingUnbreakableReplacement(s);
                     return;
                 }
                 next.MergeRequested = false; MergeChain(s, nc, nr, next);

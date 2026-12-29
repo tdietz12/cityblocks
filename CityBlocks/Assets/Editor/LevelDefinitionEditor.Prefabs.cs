@@ -21,7 +21,7 @@ namespace Editor
         private static readonly GUIContent RemovalTargetToggle = new GUIContent("Use target", "Require a specific count instead of removing every matching starting and ordered piece. Required if matching pieces can come from the random queue.");
         private const string BoardDragKey = "CityBlocks.LevelDefinitionEditor.BoardCell";
         private static string BoardCopyShortcut => Application.platform == RuntimePlatform.OSXEditor ? "Cmd-drag" : "Ctrl-drag";
-        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Click to choose a board piece, right-click to clear, or drag to an empty cell to move. Hold the copy modifier (Cmd on Mac, Ctrl elsewhere) while starting a drag to copy.");
+        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Click to choose a board piece, right-click to clear, or drag to move it and replace the destination. Hold the copy modifier (Cmd on Mac, Ctrl elsewhere) while starting a drag to replace the destination without clearing the source.");
         private int _boardPressControl;
         private Vector2 _boardPressPosition;
 
@@ -262,7 +262,7 @@ namespace Editor
 
         private SerializedProperty GetBoardDragSource(BoardCellDrag drag, SerializedProperty destination)
         {
-            if (drag.Inspector != this || drag.SourcePath == destination.propertyPath || destination.objectReferenceInstanceIDValue != 0)
+            if (drag.Inspector != this || drag.SourcePath == destination.propertyPath)
                 return null;
             var source = serializedObject.FindProperty(drag.SourcePath);
             return source != null && source.objectReferenceValue == drag.Prefab && IsStartingBoardPrefab(BoardCatalog, drag.Prefab) ? source : null;
@@ -369,7 +369,7 @@ namespace Editor
                 EditorUtility.SetDirty(levelDef);
                 serializedObject.Update();
             }
-            EditorGUILayout.HelpBox("Click a cell to choose a prefab; right-click to clear it. Drag a piece to an empty cell to move it, or use " + BoardCopyShortcut + " to copy it. You can also drag a catalog prefab in from the Project window. Row 0 is the far edge, shown at the top.", MessageType.Info);
+            EditorGUILayout.HelpBox("Click a cell to choose a prefab; right-click to clear it. Drag a piece to another cell to move it and replace anything there. Use " + BoardCopyShortcut + " to replace the destination without clearing the source. You can also drag a catalog prefab in from the Project window. Row 0 is the far edge, shown at the top.", MessageType.Info);
             SerializedProperty board = serializedObject.FindProperty("_prefabGrid");
             if (board.arraySize == levelDef.rows)
             {

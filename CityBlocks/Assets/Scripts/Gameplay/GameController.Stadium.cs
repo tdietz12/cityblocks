@@ -27,10 +27,8 @@ namespace Gameplay
                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject(pointer)) return false;
 
             moveResolving = true;
-            TotalMoves++;
             hasActiveRun = true;
             BeginComboTurn(false);
-            RecordBoardMove();
             AwardStadiumBreakableScore(grid.ClearStadium(column, row));
             return true;
         }

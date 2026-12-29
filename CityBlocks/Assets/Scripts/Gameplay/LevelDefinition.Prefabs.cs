@@ -113,6 +113,9 @@ namespace Gameplay
             return false;
         }
 
+        private bool HasWeightedFallingUnbreakable() => _weightedQueue.Exists(entry =>
+            entry.prefab.GetComponent<BoardPieceDefinition>().Kind == BoardPieceKind.FallingUnbreakable);
+
         public bool ValidatePrefabQueue(out string error)
         {
             if (_orderedQueue == null || _weightedQueue == null)
@@ -149,9 +152,9 @@ namespace Gameplay
                 }
                 total += entry.weight;
             }
-            if (total <= 0d)
+            if (total <= 0d && !HasWeightedFallingUnbreakable())
             {
-                error = "Level asset '" + name + "': weighted queue needs at least one positive weight.";
+                error = "Level asset '" + name + "': weighted queue needs a positive weight or a falling unbreakable source.";
                 return false;
             }
             error = null;
@@ -308,22 +311,22 @@ namespace Gameplay
                 else
                 {
                     BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
-                    if (objective.useRemovalTarget && (objective.target < 1 || (!HasRandomSource(kind) && objective.target > RequiredRemovalCount(kind))))
+                    bool hasRecurringSource = kind == BoardPieceKind.FallingUnbreakable ? HasWeightedFallingUnbreakable() : HasRandomSource(kind);
+                    if (objective.useRemovalTarget && (objective.target < 1 || (!hasRecurringSource && objective.target > RequiredRemovalCount(kind))))
                     {
-                        error = "Level asset '" + name + "': " + objective.type + " target must be positive and available from starting/ordered pieces or a positive-weight random source.";
+                        error = "Level asset '" + name + "': " + objective.type + " target must be positive and available from starting/ordered pieces or a recurring queue source.";
                         return false;
                     }
-                    if (!objective.useRemovalTarget && HasRandomSource(kind))
+                    if (!objective.useRemovalTarget && hasRecurringSource)
                     {
-                        error = "Level asset '" + name + "': " + objective.type + " requires a target because its weighted random source has no finite total.";
+                        error = "Level asset '" + name + "': " + objective.type + " requires a target because its queue source has no finite total.";
                         return false;
                     }
                 }
             }
-            if (objectives.Exists(objective => objective.type == LevelObjectiveType.RemoveAllFallingUnbreakables) &&
-                !_weightedQueue.Exists(entry => IsEligibleQueueWeight(entry, true)) && NonFallingQueueFallback() == null)
+            if (!_weightedQueue.Exists(entry => IsEligibleQueueWeight(entry, true)) && NonFallingQueueFallback() == null)
             {
-                error = "The piece catalog needs a non-falling queue piece for refills after the falling unbreakable objective is complete.";
+                error = "The piece catalog needs a non-falling queue piece for refills while falling unbreakables are blocked.";
                 return false;
             }
             if (firstWinRewards == null || !firstWinRewards.IsValid)

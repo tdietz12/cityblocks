@@ -6,12 +6,17 @@ namespace Gameplay
     [RequireComponent(typeof(LineRenderer))]
     internal sealed class StadiumPulseEffect : MonoBehaviour
     {
-        private const int Samples = 7;
-        private const float TravelSeconds = 0.12f;
-        private const float FadeSeconds = 0.10f;
+        private const int Samples = 9;
+        private const int StreakCount = 9;
+        private const float TravelSeconds = 0.16f;
+        private const float FadeSeconds = 0.12f;
+        private const float StaggerSeconds = 0.008f;
+        private const float MaxDelay = 3f * StaggerSeconds;
         private static readonly Color32 Gold = new Color32(255, 209, 56, 255);
+        private static readonly Color32 PaleGold = new Color32(255, 234, 147, 255);
 
-        private LineRenderer _line;
+        private readonly LineRenderer[] _streaks = new LineRenderer[StreakCount];
+        private readonly Vector3[] _spreadOffsets = new Vector3[StreakCount];
         private Vector3 _origin;
         private Vector3 _destination;
         private float _boardScale;
@@ -24,14 +29,38 @@ namespace Gameplay
             pulse._origin = origin;
             pulse._destination = destination;
             pulse._boardScale = boardScale;
-            pulse._line = effect.GetComponent<LineRenderer>();
-            pulse._line.sharedMaterial = material;
-            pulse._line.useWorldSpace = true;
-            pulse._line.positionCount = Samples;
-            pulse._line.numCapVertices = 3;
-            pulse._line.widthCurve = AnimationCurve.Linear(0f, 0.35f, 1f, 1f);
-            pulse._line.shadowCastingMode = ShadowCastingMode.Off;
-            pulse._line.receiveShadows = false;
+
+            Vector3 along = Vector3.ProjectOnPlane(destination - origin, Vector3.up).normalized;
+            Vector3 across = along == Vector3.zero ? Vector3.right : Vector3.Cross(Vector3.up, along);
+            var taper = AnimationCurve.Linear(0f, 0.25f, 1f, 1f);
+
+            for (int i = 0; i < StreakCount; i++)
+            {
+                LineRenderer line;
+                if (i == 0)
+                {
+                    line = effect.GetComponent<LineRenderer>();
+                }
+                else
+                {
+                    var streak = new GameObject("Streak", typeof(LineRenderer));
+                    streak.transform.SetParent(effect.transform, false);
+                    line = streak.GetComponent<LineRenderer>();
+                    float angle = (i - 1) * (2f * Mathf.PI / (StreakCount - 1));
+                    pulse._spreadOffsets[i] = (across * (0.38f * Mathf.Cos(angle)) +
+                        Vector3.up * (0.31f * Mathf.Sin(angle))) * boardScale;
+                }
+
+                pulse._streaks[i] = line;
+                line.sharedMaterial = material;
+                line.useWorldSpace = true;
+                line.positionCount = Samples;
+                line.numCapVertices = 3;
+                line.widthCurve = taper;
+                line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
+            }
+
             pulse.DrawAt(0f);
             return pulse;
         }
@@ -39,7 +68,7 @@ namespace Gameplay
         private void Update()
         {
             _elapsed += Time.deltaTime;
-            if (_elapsed >= TravelSeconds + FadeSeconds)
+            if (_elapsed >= TravelSeconds + FadeSeconds + MaxDelay)
             {
                 Destroy(gameObject);
                 return;
@@ -49,23 +78,34 @@ namespace Gameplay
 
         private void DrawAt(float elapsed)
         {
-            float travel = Mathf.Clamp01(elapsed / TravelSeconds);
-            float fade = Mathf.Clamp01((elapsed - TravelSeconds) / FadeSeconds);
-            float head = travel;
-            float tail = Mathf.Lerp(Mathf.Max(0f, travel - 0.38f), 1f, fade);
-            _line.widthMultiplier = (0.055f + 0.025f * Mathf.Sin(fade * Mathf.PI)) * (1f - fade) * _boardScale;
-            Color tip = Gold;
-tip.a = 1f - fade;
-            _line.endColor = tip;
-            tip.a *= 0.2f;
-            _line.startColor = tip;
-
-            for (int i = 0; i < Samples; i++)
+            for (int streak = 0; streak < StreakCount; streak++)
             {
-                float t = Mathf.Lerp(tail, head, i / (Samples - 1f));
-                Vector3 position = Vector3.Lerp(_origin, _destination, t);
-                position.y += t * (1f - t) * 1.1f * _boardScale;
-                _line.SetPosition(i, position);
+                var line = _streaks[streak];
+                bool isCore = streak == 0;
+                float age = elapsed - (isCore ? 0f : (1 + (streak - 1) % 3) * StaggerSeconds);
+                line.enabled = age > 0f && age < TravelSeconds + FadeSeconds;
+                if (!line.enabled) continue;
+
+                float travel = Mathf.Clamp01(age / TravelSeconds);
+                float fade = Mathf.Clamp01((age - TravelSeconds) / FadeSeconds);
+                float tailLength = isCore ? 0.48f : (streak % 2 == 0 ? 0.24f : 0.34f);
+                float tail = Mathf.Lerp(Mathf.Max(0f, travel - tailLength), 1f, fade);
+                line.widthMultiplier = (isCore ? 0.11f : 0.075f) * (1f - fade) * _boardScale;
+
+                Color tip = isCore || streak % 2 == 0 ? Gold : PaleGold;
+                tip.a = (isCore ? 1f : 0.84f) * (1f - fade);
+                line.endColor = tip;
+                tip.a *= 0.2f;
+                line.startColor = tip;
+
+                for (int sample = 0; sample < Samples; sample++)
+                {
+                    float t = Mathf.Lerp(tail, travel, sample / (Samples - 1f));
+                    float arc = t * (1f - t);
+                    Vector3 position = Vector3.Lerp(_origin, _destination, t);
+                    position += (Vector3.up * (1.6f * _boardScale) + 4f * _spreadOffsets[streak]) * arc;
+                    line.SetPosition(sample, position);
+                }
             }
         }
     }

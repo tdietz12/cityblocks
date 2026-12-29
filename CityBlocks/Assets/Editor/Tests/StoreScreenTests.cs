@@ -55,6 +55,7 @@ namespace CityBlocks.EditorTests
                 panel.SetActive(true); screen.CloseDailySpecial(); Check(!panel.activeSelf, "Serialized close alias failed.");
                 panel.SetActive(true); screen.CloseNoAdsOffer(); Check(!panel.activeSelf, "No Ads close alias failed.");
                 screen.CloseDailySpecial(); Check(!panel.activeSelf, "Repeated close reopened store.");
+                CheckContinueNavigation(preview, screen, panel);
                 // An empty catalog must not open, log analytics, request metadata or alter purchase state.
                 typeof(global::UI.StoreScreen).GetField("offers", InstanceFlags).SetValue(screen, Array.Empty<Gameplay.StoreOfferDefinition>());
                 screen.OpenDailySpecial(); screen.OpenNoAdsOffer(); screen.ToggleStore();
@@ -69,6 +70,39 @@ namespace CityBlocks.EditorTests
                 UnityEngine.SceneManagement.SceneManager.SetActiveScene(original); EditorSceneManager.CloseScene(preview, true);
                 if (original.isDirty != dirty) throw new Exception("StoreScreen fixture changed original scene.");
             }
+        }
+
+        private static void CheckContinueNavigation(UnityEngine.SceneManagement.Scene scene, global::UI.StoreScreen screen, GameObject storePanel)
+        {
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/LevelRulesUI.prefab");
+            var host = (GameObject)PrefabUtility.InstantiatePrefab(source, scene);
+            var rules = host.GetComponentInChildren<global::UI.LevelRulesUI>(true);
+            var loss = (GameObject)new SerializedObject(rules).FindProperty("lossPanel").objectReferenceValue;
+            var session = host.AddComponent<Gameplay.LevelSession>();
+            var awaitingFailure = typeof(Gameplay.LevelSession).GetField("awaitingFailureDecision", InstanceFlags);
+            awaitingFailure.SetValue(session, true);
+            var rulesType = typeof(global::UI.LevelRulesUI);
+            rulesType.GetField("session", InstanceFlags).SetValue(rules, session);
+            rulesType.GetField("continueStore", InstanceFlags).SetValue(rules, screen);
+            var open = rulesType.GetMethod("OpenContinueStore", InstanceFlags);
+            var update = typeof(global::UI.StoreScreen).GetMethod("Update", InstanceFlags);
+
+            loss.SetActive(true);
+            open.Invoke(rules, null);
+            Check(screen.IsShowing && !loss.activeInHierarchy, "The loss overlay still blocks the Store.");
+            update.Invoke(screen, null);
+            Check(!loss.activeInHierarchy, "The loss overlay returned while the Store was still open.");
+            screen.CloseDailySpecial();
+            update.Invoke(screen, null);
+            Check(!storePanel.activeSelf && loss.activeInHierarchy && session.AwaitingFailureDecision && session.ContinuesUsed == 0,
+                "Closing the Store did not return to the same failed attempt without spending a continue.");
+
+            open.Invoke(rules, null);
+            Check(screen.IsShowing && !loss.activeInHierarchy, "The Store did not reopen from Continue.");
+            awaitingFailure.SetValue(session, false);
+            screen.CloseDailySpecial();
+            update.Invoke(screen, null);
+            Check(!loss.activeInHierarchy, "Closing the Store restored an obsolete failure prompt.");
         }
     }
 }

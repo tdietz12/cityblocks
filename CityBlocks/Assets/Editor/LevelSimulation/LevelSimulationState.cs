@@ -11,7 +11,8 @@ namespace CityBlocks.LevelSimulation
     {
         internal readonly SimulationActionKind Kind;
         internal readonly int Column, Row;
-        internal bool IsBoardMove => Kind == SimulationActionKind.Place || Kind == SimulationActionKind.ActivateStadium;
+        internal bool IsBoardMove => Kind == SimulationActionKind.Place;
+        internal bool IsBoardAction => IsBoardMove || Kind == SimulationActionKind.ActivateStadium;
         internal SimulationAction(SimulationActionKind kind, int column = 0, int row = 0) { Kind = kind; Column = column; Row = row; }
         public override string ToString() => Kind + ":" + Column + ":" + Row;
     }
@@ -52,7 +53,7 @@ namespace CityBlocks.LevelSimulation
         internal int MoveLimit { get; }
         internal int Placements { get; }
         internal int StadiumActivations { get; }
-        internal int BoardMoves => Placements + StadiumActivations;
+        internal int BoardMoves => Placements;
         internal SimulationOutcome Outcome { get; }
         internal int Score { get; }
 internal int HighestLevel { get; }
@@ -116,7 +117,7 @@ internal SimulationCell[,] Board;
         internal List<SimulationMergeEvent> LastMerges = new List<SimulationMergeEvent>();
         internal string LastAction;
         internal int StadiumActivations;
-        internal int BoardMoves => Placements + StadiumActivations;
+        internal int BoardMoves => Placements;
         internal List<SimulationTransition> Trace = new List<SimulationTransition>();
         internal LevelSimulationState(LevelSimulationDefinition definition, uint seed)
 { Definition = definition; Board = new SimulationCell[definition.Columns, definition.Rows]; EnvironmentRandom = new LevelSimulationRandom(seed); MovesRemaining = definition.MoveLimit; }

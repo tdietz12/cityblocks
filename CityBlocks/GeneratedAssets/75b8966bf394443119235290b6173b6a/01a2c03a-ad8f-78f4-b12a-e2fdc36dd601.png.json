@@ -1,0 +1,41 @@
+{
+    "asset": "75b8966bf394443119235290b6173b6a",
+    "fileName": "01a2c03a-ad8f-78f4-b12a-e2fdc36dd601.png",
+    "prompt": "Single small mobile game icon for COINS: one chunky nearly front-facing gold coin with an embossed simple three-building stepped city skyline, raised cream-gold rim and a visible darker amber bevel on bottom right. Match the provided miniature low-poly voxel city reference in material and lighting ONLY: tactile beveled toy geometry, matte warm daylight, clean color planes, simplified forms. Strong instantly readable silhouette at 24px. Centered occupying 86% of square with even padding, true transparent alpha background, no scenery, frame, glow, detached accents, cast shadow, lettering or numbers.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "c0bfd07197a8741469814e8075270769",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

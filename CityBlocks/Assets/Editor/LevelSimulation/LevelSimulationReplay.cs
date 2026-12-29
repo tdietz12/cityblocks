@@ -40,7 +40,7 @@ internal SimulationAction ToAction() => new SimulationAction((SimulationActionKi
         public uint environmentSeed, policySeed;
         public bool traceComplete = true;
         public int placements, stadiumActivations, decisions, score, highestLevel, movesRemaining, continues, breakablesRemoved, fallingRemoved;
-        internal int BoardMoves => checked(placements + stadiumActivations);
+        internal int BoardMoves => placements;
 public long notionalCoins;
         public int continueMovesGranted, continueMovesUsed, boosterMovesGranted, boosterMovesUsed;
         public int peakOccupancy, minimumLegalColumns, mergeEvents, maximumChain, maximumBatch;
@@ -155,7 +155,7 @@ if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlac
                 {
                     if (a == null || !Enum.IsDefined(typeof(SimulationActionKind), a.kind) || a.column < 0 || a.column >= batch.definition.columns || a.row < 0 || a.row >= batch.definition.rows ||
                         string.IsNullOrEmpty(a.beforeHash) || string.IsNullOrEmpty(a.afterHash) || a.scoreGain < 0 || a.mergeEvents < 0 || a.absorbed < 0 ||
-                        (a.ToAction().IsBoardMove && string.IsNullOrEmpty(a.pieceId)))
+                        (a.ToAction().IsBoardAction && string.IsNullOrEmpty(a.pieceId)))
                         throw new ArgumentException("Invalid captured action/trace hash.");
                     if (a.kind == (int)SimulationActionKind.Place) placements++;
                     if (a.kind == (int)SimulationActionKind.ActivateStadium) activations++;
@@ -217,8 +217,8 @@ internal static string ToJson(SimulationBatchRecord batch) { ValidateBatch(batch
             if (!LevelSimulationEngine.IsLegal(_state, action)) throw new ArgumentException("Illegal captured action at replay step " + ActionIndex);
             string sourceId = action.Kind == SimulationActionKind.Place ? _state.Queue[0].Piece.Id :
                 action.Kind == SimulationActionKind.ActivateStadium ? _state.Board[action.Column, action.Row].Piece.Id : null;
-            if (action.IsBoardMove && record.pieceId != sourceId)
-                throw new ArgumentException("Captured board-move piece identity mismatch at replay step " + ActionIndex);
+            if (action.IsBoardAction && record.pieceId != sourceId)
+                throw new ArgumentException("Captured board action piece identity mismatch at replay step " + ActionIndex);
             var next = _state.Clone();
             LevelSimulationEngine.Apply(next, action, false);
             int absorbed = 0; foreach (var merge in next.LastMerges) absorbed += merge.Absorbed;

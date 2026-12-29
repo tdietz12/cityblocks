@@ -82,10 +82,10 @@ namespace CityBlocks.EditorTests
                 int cursor = s.QueueCursor; uint rng = s.EnvironmentRandom.State;
                 string key = s.ExactKey();
                 Check(!LevelSimulationEngine.Apply(s, new SimulationAction(tap.Kind, -1, 0)) && key == s.ExactKey(), "invalid Stadium tap changes nothing");
-                Check(LevelSimulationEngine.Apply(s, tap) && s.StadiumActivations == 1 && s.Placements == 0 && s.BoardMoves == 1 && s.MovesRemaining == 0,
-                    "Stadium activation costs one move, not a placement");
-                Check(s.LookAheadTurns == 0 && s.QueueCursor == cursor && s.EnvironmentRandom.State == rng && s.Queue.Count == 3 &&
-                    s.Queue[2].Piece == next[2] && new LevelSimulationObservation(s).VisibleQueue.Count == 2, "tap ticks Look Ahead without drawing or popping the queue");
+                Check(LevelSimulationEngine.Apply(s, tap) && s.StadiumActivations == 1 && s.Placements == 0 && s.BoardMoves == 0 && s.MovesRemaining == 1,
+                    "Stadium activation preserves the last move");
+                Check(s.LookAheadTurns == 1 && s.QueueCursor == cursor && s.EnvironmentRandom.State == rng && s.Queue.Count == 3 &&
+                    s.Queue[2].Piece == next[2] && new LevelSimulationObservation(s).VisibleQueue.Count == 3, "tap preserves Look Ahead and the queue");
                 bool row = pattern == StadiumTargetPattern.Row, column = pattern == StadiumTargetPattern.Column, adjacent = pattern == StadiumTargetPattern.Neighbors;
                 Check(s.Board[1, 0]?.Level == (row ? 5 : 6) && s.Board[4, 0]?.Level == (row ? 3 : 2) &&
                     s.Board[0, column ? 1 : 0]?.Level == (adjacent ? 8 : 7), "only in-footprint towers upgrade; both supported and falling towers remain");
@@ -93,7 +93,7 @@ namespace CityBlocks.EditorTests
                     s.Board[3, 0]?.Piece.Kind == BoardPieceKind.FixedUnbreakable, "one hit to durable lot; no Stadium chain or fixed obstacle damage");
                 Check(s.Score == (column ? 0 : 50) && s.BreakablesRemoved == (column ? 0 : 1) && s.LastMerges.Count == 0 &&
                     s.RemovedRequired.Contains("board:0:0") != column, "only direct final hits award score and removal provenance");
-                Check(s.Outcome == SimulationOutcome.MovesLimit && !LevelSimulationEngine.Apply(s, tap), "exhausted tap cannot repeat");
+                Check(s.Outcome == SimulationOutcome.Playing && !LevelSimulationEngine.Apply(s, tap), "consumed Stadium cannot repeat and the attempt stays playable");
             }
 
             var cascade = new SimulationPiece[5, 3];
@@ -131,8 +131,8 @@ namespace CityBlocks.EditorTests
             Check(!state.StateEquals(twin), "state key distinguishes Stadium variants that exist only in visible queue");
             Check(!LevelSimulationEngine.IsLegal(state, tap) && LevelSimulationEngine.Apply(state, new SimulationAction(SimulationActionKind.Place, 1)) &&
                 state.Board[1, 0]?.Piece == rowStadium && LevelSimulationEngine.IsLegal(state, tap), "queued Stadium is a drop before it is a tap");
-            Check(LevelSimulationEngine.Apply(state, tap) && state.Board[1, 0] == null && state.Score == 0 && state.BoardMoves == 2,
-                "empty activation costs a move and gives no score");
+            Check(LevelSimulationEngine.Apply(state, tap) && state.Board[1, 0] == null && state.Score == 0 && state.BoardMoves == 1,
+                "only placing the queued Stadium costs a move; activating it is free and gives no score on an empty footprint");
         }
         internal static SimulationPiece[,] CenteredCascadeBoard(int columns = 3, int middle = 1)
         {
@@ -221,15 +221,18 @@ namespace CityBlocks.EditorTests
             var removal = new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 0) };
             s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: removal));
             Check(s.FallingRemoved == 1 && s.Outcome == SimulationOutcome.Playing, "future ordered occurrence blocks premature win");
-            Check(s.Queue.Count == 4 && s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable && s.Queue[3].OrderedIndex == -1,
-                "ordered setting also appends a replacement without duplicating required provenance");
-            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1));
+            Check(s.Queue.Count == 4 && s.Queue[3].Piece.Kind == BoardPieceKind.FallingUnbreakable && s.Queue[3].OrderedIndex == 1,
+                "the next authored falling piece is released with its required ID only after the first exits");
+            for (int i = 0; i < 3; i++)
+                Check(LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 0)), "advance filler previews to the second falling piece");
+            LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 2));
             Check(s.FallingRemoved == 2 && s.Outcome == SimulationOutcome.Won, "all required exits complete");
-            Check(s.Queue.Count == 3 && s.Queue.Exists(token => token.Piece.Kind == BoardPieceKind.FallingUnbreakable),
-                "final required exit adds no replacement and preserves the earlier replacement already queued");
+            Check(s.Queue.Count == 3 && !s.Queue.Exists(token => token.Piece.Kind == BoardPieceKind.FallingUnbreakable),
+                "final required exit adds no replacement");
             var explicitTarget= new[] { new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true) };
             s = Place(Make(new SimulationPiece[3, 3], queue: new[] { Falling, Falling, Tower(9) }, goals: explicitTarget));
-            Check(s.Outcome == SimulationOutcome.Won && s.Queue[0].Piece.Kind == BoardPieceKind.FallingUnbreakable, "target permits remaining ordered obstacles");
+            Check(s.Outcome == SimulationOutcome.Won && !s.Queue.Exists(token => token.Piece.Kind == BoardPieceKind.FallingUnbreakable),
+                "target completion does not release a deferred falling entry");
             board = new SimulationPiece[3, 3]; board[1, 0] = Fixed;
             var fallingFirst = new[] { Falling, Tower(9), Tower(9) };
             s = Place(Make(board, queue: fallingFirst));
@@ -250,20 +253,24 @@ namespace CityBlocks.EditorTests
             s.Outcome = SimulationOutcome.MovesLimit; LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
             Check(s.NotionalCoins == 3000, "500/1000/1500 notional costs");
             s = LevelSimulationEngine.Create(Make(new SimulationPiece[3, 3]), 4, new[] { 1, 1, 1, 1 });
-            int cursor = s.QueueCursor;
+            int cursor = s.QueueCursor, moves = s.MovesRemaining;
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.LookAhead));
-            Check(s.LookAheadTurns == 3 && s.QueueCursor == cursor && s.Inventory[2] == 0, "look-ahead reveals without queue advance");
+            Check(s.LookAheadTurns == 3 && s.QueueCursor == cursor && s.Inventory[2] == 0 && s.MovesRemaining == moves && s.BoardMoves == 0,
+                "Look Ahead uses inventory but no move or queue piece");
             for (int i = 0; i < 3; i++) LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, i));
-            Check(s.LookAheadTurns == 0, "look-ahead expires after three placements");
-            int moves = s.MovesRemaining; cursor = s.QueueCursor;
+            Check(s.LookAheadTurns == 0 && s.MovesRemaining == moves - 3 && s.BoardMoves == 3, "three placements spend moves and expire Look Ahead");
+            moves = s.MovesRemaining; cursor = s.QueueCursor;
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.ExtraTurns));
-            Check(s.MovesRemaining == moves + 3 && s.QueueCursor == cursor, "extra turns +3 not +5");
+            Check(s.MovesRemaining == moves + 3 && s.QueueCursor == cursor && s.BoardMoves == 3, "Extra Turns grants three moves without counting as one");
             board = new SimulationPiece[3, 3]; board[1, 0] = Tower(4); board[0, 0] = Breakable(2);
             s = LevelSimulationEngine.Create(Make(board), 2, new[] { 1, 1, 0, 0 });
+            moves = s.MovesRemaining;
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.LevelUp, 1, 0));
-            Check(s.Board[1, 0].Level == 5 && s.HighestLevel == 4 && s.Board[0, 0].Durability == 2 && s.Placements == 0, "direct level-up mirrors historical level/damage semantics");
+            Check(s.Board[1, 0].Level == 5 && s.HighestLevel == 4 && s.Board[0, 0].Durability == 2 && s.BoardMoves == 0 && s.MovesRemaining == moves,
+                "Level Up mirrors historical level/damage semantics without spending a move");
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Delete, 1, 0));
-            Check(s.Board[1, 0] == null && s.Inventory[0] == 0 && s.QueueCursor == 3, "delete is virtual tower-only");
+            Check(s.Board[1, 0] == null && s.Inventory[0] == 0 && s.QueueCursor == 3 && s.BoardMoves == 0 && s.MovesRemaining == moves,
+                "Delete uses inventory but no move or queue piece");
             Check(!LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Delete, 0, 0)), "cannot delete obstacle");
             RandomAndValidation();
         }

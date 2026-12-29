@@ -112,23 +112,30 @@ namespace CityBlocks.LevelSimulation
                 if (p == null || p.Kind == BoardPieceKind.FixedUnbreakable) throw new ArgumentException("Invalid ordered piece.");
                 inspect(p);
             }
-            double total = 0; var keys = new HashSet<string>();
+            double nonFallingTotal = 0;
+            bool hasWeightedFalling = false;
+            var keys = new HashSet<string>();
             foreach (var w in Weighted)
             {
                 if (w == null || w.Piece == null || w.Piece.Kind == BoardPieceKind.FixedUnbreakable || !keys.Add(w.Piece.Id) ||
                     double.IsNaN(w.Weight) || double.IsInfinity(w.Weight) || w.Weight < 0) throw new ArgumentException("Invalid weighted source.");
-                inspect(w.Piece); total += w.Weight;
+                inspect(w.Piece);
+                if (w.Piece.Kind == BoardPieceKind.FallingUnbreakable) hasWeightedFalling = true;
+                else nonFallingTotal += w.Weight;
             }
-            if (total <= 0 || double.IsInfinity(total)) throw new ArgumentException("Positive finite queue weight required.");
+            if (double.IsInfinity(nonFallingTotal) || (nonFallingTotal <= 0 && (!hasWeightedFalling || _nonFallingQueueFallback == null)))
+                throw new ArgumentException("A positive non-falling queue weight or catalog fallback is required.");
             foreach (var g in Objectives)
             {
                 if (g == null || !Enum.IsDefined(typeof(LevelObjectiveType), g.Type)) throw new ArgumentException("Invalid objective.");
                 bool removal = g.Type == LevelObjectiveType.RemoveAllBreakables || g.Type == LevelObjectiveType.RemoveAllFallingUnbreakables;
                 if (!removal) { if (g.Target < 1) throw new ArgumentException("Positive target required."); continue; }
                 var kind = g.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
-                bool random = false; foreach (var w in Weighted) random |= w.Weight > 0 && w.Piece.Kind == kind;
-                if (!g.UseTarget && random) throw new ArgumentException("No-target removal has an infinite random source.");
-                if (g.UseTarget && (g.Target < 1 || (!random && g.Target > RequiredIds(kind).Count))) throw new ArgumentException("Unattainable removal target.");
+                bool hasRecurringSource = kind == BoardPieceKind.FallingUnbreakable && hasWeightedFalling;
+                if (kind == BoardPieceKind.Breakable)
+                    foreach (var w in Weighted) hasRecurringSource |= w.Weight > 0 && w.Piece.Kind == kind;
+                if (!g.UseTarget && hasRecurringSource) throw new ArgumentException("No-target removal has an infinite queue source.");
+                if (g.UseTarget && (g.Target < 1 || (!hasRecurringSource && g.Target > RequiredIds(kind).Count))) throw new ArgumentException("Unattainable removal target.");
             }
         }
         internal List<string> RequiredIds(BoardPieceKind kind)
@@ -193,8 +200,7 @@ namespace CityBlocks.LevelSimulation
             var weighted = new List<SimulationWeight>(); foreach (var w in level.WeightedQueue) weighted.Add(new SimulationWeight(convert(w.prefab), w.weight));
             var goals = new List<SimulationObjective>(); foreach (var g in level.objectives)
                 goals.Add(new SimulationObjective(g.type, g.type == LevelObjectiveType.ReachTowerLevel ? convert(g.towerPrefab).Level : g.target, g.useRemovalTarget));
-            var fallback = goals.Exists(g => g.Type == LevelObjectiveType.RemoveAllFallingUnbreakables) &&
-                !weighted.Exists(w => w.Weight > 0 && w.Piece.Kind != BoardPieceKind.FallingUnbreakable)
+            var fallback = !weighted.Exists(w => w.Weight > 0 && w.Piece.Kind != BoardPieceKind.FallingUnbreakable)
                 ? convert(level.SelectWeightedPrefab(0, excludeFalling: true)) : null;
             return new LevelSimulationDefinition(stableId, level.moveLimit, board, ordered, weighted, goals,
                 sourceGuid, position, fallback);

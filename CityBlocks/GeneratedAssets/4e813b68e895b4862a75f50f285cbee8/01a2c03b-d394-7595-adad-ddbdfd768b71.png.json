@@ -1,0 +1,41 @@
+{
+    "asset": "4e813b68e895b4862a75f50f285cbee8",
+    "fileName": "01a2c03b-d394-7595-adad-ddbdfd768b71.png",
+    "prompt": "A single pair of chunky toy binoculars in blue turquoise with two dark blue glass lenses and cream lens glints, for a mobile UI pictogram. Miniature low-poly voxel toy material like the reference city, matte daylight, clean bevels, slight isometric front view, readable silhouette at 24 pixels. Center in square, isolated, transparent background. No scene, frame, glow, lettering, numbers or detached accents.",
+    "negativePrompt": "",
+    "model": "gemini-nano-banana-3",
+    "modelName": "Nano Banana 3",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": [
+            {
+                "doodleReferenceType": 7,
+                "doodle": [],
+                "label": "Image",
+                "strength": 0.25,
+                "invertStrength": false,
+                "assetReferenceGuid": "c0bfd07197a8741469814e8075270769",
+                "unlabeledIndex": -1
+            }
+        ]
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": []
+    }
+}

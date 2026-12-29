@@ -71,7 +71,7 @@ namespace CityBlocks.LevelSimulation
             }
             visible = next.LookAheadTurns > 0 ? 3 : 2;
             if (next.Queue.Count > visible) next.Queue.RemoveRange(visible, next.Queue.Count - visible);
-            if (action.IsBoardMove || action.Kind == SimulationActionKind.Delete || action.Kind == SimulationActionKind.LevelUp)
+            if (action.IsBoardAction || action.Kind == SimulationActionKind.Delete || action.Kind == SimulationActionKind.LevelUp)
                 LevelBotPolicy.ResolveOutcome(next, _root);
             _transitions[key] = next;
             return next;
@@ -100,8 +100,8 @@ namespace CityBlocks.LevelSimulation
                 if (next == null) branch = LevelBotPolicy.Evaluate(state, _root);
                 else
                 {
-                    int remainingDepth = depth - (action.IsBoardMove ? 1 : 0);
-                    int remainingBoosters = boostersLeft - (action.IsBoardMove ? 0 : 1);
+                    int remainingDepth = depth - (action.IsBoardAction ? 1 : 0);
+                    int remainingBoosters = boostersLeft - (action.IsBoardAction ? 0 : 1);
                     branch = remainingDepth <= 0 || Stopped() ? LevelBotPolicy.Evaluate(next, _root) : Search(next, remainingDepth, remainingBoosters);
                     if (depth == 1 || next.Outcome != SimulationOutcome.Playing)
                         branch = new BotValue(branch.Wins, branch.Survival, branch.Progress, branch.Cost,

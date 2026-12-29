@@ -175,20 +175,33 @@ namespace CityBlocks.EditorTests
                     UnityEngine.Object.DestroyImmediate(piece);
                     add.Invoke(game, null);
                 }
-                Check(game.CaptureQueuePieces()[0].prefabId == fallingId, "falling entries are still drawn before completion");
-                ConsumePreview();
+                Check(game.CaptureQueuePieces().FindAll(piece => piece.prefabId == fallingId).Count == 1 && game.QueueIndex == 1,
+                    "the first preview reserves the slot without consuming the next authored entry");
+                replace.Invoke(game, null);
+                Check(pieces.Count == 3, "a queued falling obstacle blocks exit replacements");
                 var marker = root.AddComponent<BoardObstacle>();
                 marker.Initialize(BoardObstacleType.FallingUnbreakable, 0, 0, 0, Vector3.zero);
                 marker.SetSaveIdentity(fallingId, "queue:0");
-                typeof(GridController).GetMethod("RecordObstacleRemoval", Flags).Invoke(game.grid, new object[] { marker });
+                var fallingBoard = new BoardObstacle[3, 3];
+                fallingBoard[0, 0] = marker;
+                Field(game.grid, "obstacles", fallingBoard);
+                ConsumePreview();
                 replace.Invoke(game, null);
-                var queue = game.CaptureQueuePieces();
-                Check(run.fallingUnbreakablesRemoved == 1 && queue.Count == 3 && queue[0].prefabId == fallingId,
-                    "completing exit adds no replacement and an existing preview remains");
+                Check(game.QueueIndex == 1 && game.CaptureQueuePieces().TrueForAll(piece => piece.prefabId == towerId),
+                    "a falling obstacle on the board blocks both regular refills and exit replacements");
+                fallingBoard[0, 0] = null;
+                typeof(GridController).GetMethod("RecordObstacleRemoval", Flags).Invoke(game.grid, new object[] { marker, true, true });
+                replace.Invoke(game, null);
+                Check(run.fallingUnbreakablesRemoved == 1 && pieces.Count == 3,
+                    "completing the target prevents a replacement after exit");
 
                 game.grid.BindObstacleProgress(JsonUtility.FromJson<LevelRunData>(JsonUtility.ToJson(run)));
                 ConsumePreview();
-                queue = game.CaptureQueuePieces();
+                Check(game.QueueIndex == 3 && game.CaptureQueuePieces()[2].orderedEntryIndex == 2,
+                    "the completed target skips the deferred entry on resume");
+                ConsumePreview();
+                ConsumePreview();
+                var queue = game.CaptureQueuePieces();
                 Check(game.QueueIndex == 6 && queue[2].orderedEntryIndex == 5 && queue[2].prefabId == towerId,
                     "saved completion skips the future authored falling entry without shifting the next ID");
                 ConsumePreview();
@@ -197,12 +210,16 @@ namespace CityBlocks.EditorTests
                     "a positive-weight falling obstacle cannot appear in later weighted draws");
 
                 var numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(definition), 17);
+                Check(numeric.QueueCursor == 1 && numeric.Queue.FindAll(token => token.Piece.Id == fallingId).Count == 1,
+                    "numeric previews also reserve only one slot");
                 Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0)) &&
-                    numeric.FallingRemoved == 1 && numeric.Outcome == SimulationOutcome.Playing && numeric.Queue.Count == 3 &&
-                    numeric.Queue[0].Piece.Id == fallingId, "numeric completion also preserves the existing preview without a replacement");
-                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 1)) &&
+                    numeric.FallingRemoved == 1 && numeric.Score == 50 && numeric.Outcome == SimulationOutcome.Playing && numeric.Queue.Count == 3 &&
+                    numeric.Queue.TrueForAll(token => token.Piece.Id == towerId), "numeric completion scores once and adds no replacement");
+                LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0));
+                LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0));
+                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0)) &&
                     numeric.QueueCursor == 6 && numeric.Queue[2].OrderedIndex == 5, "numeric queue skips the same authored index");
-                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 2)) &&
+                Check(LevelSimulationEngine.Apply(numeric, new SimulationAction(SimulationActionKind.Place, 0)) &&
                     numeric.Queue[2].Piece.Id == towerId, "numeric weighted draw preserves the remaining weighted piece");
 
                 weights.RemoveAt(1);
@@ -211,7 +228,7 @@ namespace CityBlocks.EditorTests
                 Check(fallback == catalog.FindTower(1) && game.CaptureQueuePieces()[2].prefabId == fallback.GetComponent<BoardPieceDefinition>().SaveId &&
                     LevelSimulationDefinition.CaptureSynthetic(definition).SelectWeighted(0, excludeFalling: true).Id == fallback.GetComponent<BoardPieceDefinition>().SaveId,
                     "a falling-only weighted pool uses the same catalog fallback in gameplay and simulation");
-                Check(game.score == 50 && game.DisplayedScore == 50 && game.TurnMergeCount == 0 && numeric.Score == 100,
+                Check(game.score == 50 && game.DisplayedScore == 50 && game.TurnMergeCount == 0,
                     "each falling removal awards 50 without incrementing the combo");
 
                 var breakableObject = new GameObject("Two-hit breakable");
@@ -230,6 +247,33 @@ namespace CityBlocks.EditorTests
                 Check(obstacles[0, 0] == null && game.grid.ObstacleRun.breakablesRemoved == 1 && game.score == 100 &&
                     game.recordScore == 100 && game.DisplayedScore == 100 && game.TurnMergeCount == 0,
                     "the final hit awards 50 once and updates the displayed score and record");
+
+                CurrentCase = "deterministic zero-weight falling source";
+                foreach (var preview in pieces) UnityEngine.Object.DestroyImmediate(preview);
+                pieces.Clear();
+                ordered.Clear();
+                weights[0].weight = 0;
+                goal.target = 2;
+                var freshRun = new LevelRunData();
+                PrefabRunPersistence.InitializeStartingBoard(definition, freshRun);
+                game.grid.BindObstacleProgress(freshRun);
+                game.ConfigurePrefabRun(definition, freshRun);
+                game.RebuildQueueFromSaved();
+                replace.Invoke(game, null);
+                queue = game.CaptureQueuePieces();
+                string fallbackId = fallback.GetComponent<BoardPieceDefinition>().SaveId;
+                Check(queue.Count == 4 && queue.GetRange(0, 3).TrueForAll(piece => piece.prefabId == fallbackId) &&
+                    queue[3].prefabId == fallingId && queue[3].orderedEntryIndex == -1,
+                    "zero weight still adds a single falling preview behind three regular fallbacks on startup");
+
+                var atZero = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(definition), 17);
+                weights[0].weight = float.MaxValue;
+                var atMax = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(definition), 17);
+                Check(atZero.Queue.Count == 4 && atMax.Queue.Count == 4 && atZero.QueueCursor == atMax.QueueCursor &&
+                    atZero.EnvironmentRandom.State == atMax.EnvironmentRandom.State, "falling weight does not change initialization draws");
+                for (int i = 0; i < queue.Count; i++)
+                    Check(queue[i].prefabId == atZero.Queue[i].Piece.Id && queue[i].prefabId == atMax.Queue[i].Piece.Id,
+                        "queue identity matches across both weights at slot " + i);
                 return "PASS: " + Assertions + " falling queue and obstacle scoring assertions in Edit Mode.";
             }
             finally
@@ -316,7 +360,7 @@ namespace CityBlocks.EditorTests
             Check(new HashSet<string>(_run.removedRequiredPieceIds).SetEquals(_numeric.RemovedRequired), "required occurrence progress");
             var queue = _game.CaptureQueuePieces(); Check(queue.Count == _numeric.Queue.Count && _game.QueueIndex == _numeric.QueueCursor, "queue count/cursor");
             for (int i = 0; i < queue.Count; i++) Check(queue[i].prefabId == _numeric.Queue[i].Piece.Id && queue[i].orderedEntryIndex == _numeric.Queue[i].OrderedIndex, "queue identity " + i);
-            Check(_game.TotalMoves == _numeric.BoardMoves, "total board moves, including Stadium activations");
+            Check(_game.TotalMoves == _numeric.BoardMoves, "total board moves count placements only");
             Check(_game.LookAheadTurnsRemaining == _numeric.LookAheadTurns, "Look Ahead duration");
             var session = _root.GetComponent<LevelSession>();
             if (session == null)
@@ -409,6 +453,26 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                 Cleanup(); yield return null;
             }
 
+            CurrentCase = "one falling unbreakable across board and queue";
+            var supportedFallingBoard = new SimulationPiece[3, 3];
+            supportedFallingBoard[1, 0] = LevelSimulationEngineTests.Tower(4);
+            Setup(supportedFallingBoard, new[] { LevelSimulationEngineTests.Falling, LevelSimulationEngineTests.Falling, LevelSimulationEngineTests.Tower(9) });
+            yield return WaitForSettlement(); Compare();
+            Check(_game.QueueIndex == 1, "the second authored falling piece is deferred while the first is queued");
+            _game.GetCellHit(1, 0);
+            Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.Place, 1)), "numeric falling piece lands on support");
+            yield return WaitForSettlement(); Compare();
+            Check(_grid.RemainingObstacles(BoardObstacleType.FallingUnbreakable) == 1 && _game.QueueIndex == 1 &&
+                _game.CaptureQueuePieces().TrueForAll(piece => piece.prefabId != "falling-unbreakable"), "settled board piece blocks another preview");
+            _game.powerUp = GameController.PowerUpType.delete;
+            typeof(GameController).GetMethod("ApplyDeletePowerUp", Flags).Invoke(_game, new object[] { 1, 0 });
+            Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.Delete, 1, 0)), "numeric support deletion accepted");
+            yield return WaitForSettlement(); Compare();
+            Check(_run.fallingUnbreakablesRemoved == 1 && _game.QueueIndex == 2 &&
+                _game.CaptureQueuePieces().FindAll(piece => piece.prefabId == "falling-unbreakable" && piece.orderedEntryIndex == 1).Count == 1,
+                "exit releases the next authored falling piece with its original identity");
+            Cleanup(); yield return null;
+
             CurrentCase = "synthetic Level 11 centered cascade";
             Setup(LevelSimulationEngineTests.CenteredCascadeBoard(),
                 new[] { LevelSimulationEngineTests.Tower(1), LevelSimulationEngineTests.Tower(4), LevelSimulationEngineTests.Tower(9) },
@@ -455,8 +519,8 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                typeof(GameController).GetMethod("TryActivateStadium", Flags).Invoke(_game, new object[] { 1, 0 });
                Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0)), "numeric Stadium tap accepted");
                yield return WaitForSettlement(); Compare();
-               Check(_game.TotalMoves == 1 && _numeric.Placements == 0 && _numeric.StadiumActivations == 1,
-                   "tap spent one move without placing the queued Stadium");
+               Check(_game.TotalMoves == 0 && _numeric.Placements == 0 && _numeric.StadiumActivations == 1,
+                   "tap leaves the move count unchanged without placing the queued Stadium");
                Cleanup(); yield return null;
            }
        }

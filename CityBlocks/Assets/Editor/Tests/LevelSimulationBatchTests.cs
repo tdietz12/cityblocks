@@ -82,12 +82,12 @@ namespace CityBlocks.EditorTests
             }
             var batch = Complete(d, new SimulationBatchOptions(4, 42, new[] { BotPolicyMode.None }, new int[4], 3, 0, search));
             var summary = LevelSimulationReport.Summarize(batch, "None");
-            Check(summary.BeforeContinues.Wins == 4 && summary.AllWinningMoves.Mean == 2, "winning move count includes the Stadium tap");
+            Check(summary.BeforeContinues.Wins == 4 && summary.AllWinningMoves.Mean == 1, "winning move count excludes the Stadium tap");
             var json = LevelSimulationReplay.ToJson(batch);
             batch = LevelSimulationReplay.FromJson(json);
             var run = batch.runs[0];
-            Check(run.placements == 1 && run.stadiumActivations == 1 && run.columnPlacements[0] == 1 && run.BoardMoves == 2 && run.movesRemaining == 0,
-                "tap is not a placement and spends a move");
+            Check(run.placements == 1 && run.stadiumActivations == 1 && run.columnPlacements[0] == 1 && run.BoardMoves == 1 && run.movesRemaining == 1,
+                "tap is tracked separately and does not spend a move");
             Check(run.actions[1].ToAction().Kind == SimulationActionKind.ActivateStadium && run.actions[1].pieceId == column.Id, "tap records actual Stadium and coordinates");
             var replay = new LevelSimulationReplay(batch, 0); replay.Seek(replay.ActionCount);
             Check(replay.StateSnapshot.StateHash() == run.finalHash && replay.StateSnapshot.Score == 50, "portable replay resolves the same blast and cascade");
@@ -107,8 +107,9 @@ namespace CityBlocks.EditorTests
             var rowStadium = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Row);
             board[0, 0] = column; board[1, 0] = rowStadium; board[2, 0] = LevelSimulationEngineTests.Breakable(1);
             s = LevelSimulationEngine.Create(Definition(1, board, goals: goal), 17);
-            Check(LevelSearchBot.Choose(new LevelSimulationObservation(s), settings: search).Action.ToString() ==
-                new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0).ToString(), "choose the only winning Stadium when two can be tapped");
+            var immediateSearch = new BotSearchSettings(1, 200, 3, 1);
+            Check(LevelSearchBot.Choose(new LevelSimulationObservation(s), settings: immediateSearch).Action.ToString() ==
+                new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0).ToString(), "choose the only immediately winning Stadium at a one-action horizon");
 
             board = new SimulationPiece[3, 3]; board[2, 0] = LevelSimulationEngineTests.Breakable(1);
             d = Definition(2, board, new[] { rowStadium, T(9), T(9) }, goal);
@@ -119,12 +120,12 @@ namespace CityBlocks.EditorTests
             batch = Complete(d, new SimulationBatchOptions(1, 42, new[] { BotPolicyMode.None }, new int[4], 3, 1, search));
             run = batch.runs[0];
             Check(run.outcome == "won" && run.beforeContinueOutcome == "moves_limit" && run.continueMovesGranted == 5 &&
-                run.continueMovesUsed == 1 && run.stadiumActivations == 1 && run.movesRemaining == 4,
-                "a Stadium tap debits one virtual continue move without affecting the placement heatmap");
+                run.continueMovesUsed == 0 && run.stadiumActivations == 1 && run.movesRemaining == 5,
+                "a Stadium tap leaves the virtual continue move bank intact");
             Check(LevelSimulationReport.RunsCsv(batch).Contains("stadium_activations,board_moves"), "CSV reports taps and total moves separately");
             replay = new LevelSimulationReplay(LevelSimulationReplay.FromJson(LevelSimulationReplay.ToJson(batch)), 0);
             replay.Seek(replay.ActionCount);
-            Check(replay.StateSnapshot.BoardMoves == 2 && replay.StateSnapshot.MovesRemaining == 4, "continued Stadium win replays exactly");
+            Check(replay.StateSnapshot.BoardMoves == 1 && replay.StateSnapshot.MovesRemaining == 5, "continued Stadium win replays exactly");
         }
         private static void Statistics()
         {

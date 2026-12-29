@@ -102,7 +102,7 @@ namespace Gameplay
             // Keep old level initialization unchanged until the prefab migration is applied.
             if (PieceCatalog == null || grid == null || _mergeOwner != null) return;
             for (int column = 0; column < totalColumns; column++) ResolveGravity(column);
-            if (!_fallingReplacementPending || !IsBoardMotionSettled()) return;
+            if (!_fallingReplacementPending) return;
 
             if (game != null) game.EnqueueFallingUnbreakableReplacement();
             _fallingReplacementPending = false;

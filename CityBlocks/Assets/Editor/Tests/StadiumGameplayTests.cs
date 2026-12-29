@@ -180,8 +180,9 @@ Check(stadium.GetComponent<BoardPieceDefinition>().CanEnterQueue && stadium.GetC
                 for (int col = 0; col < 5; col++) if (col != 2) obstacles[col, 3] = null;
                 Check(Call<bool>(game, "CommitStadiumMove", 2, 1), "settled Stadium commits on the final available move");
                 Check(!Call<bool>(game, "CommitStadiumMove", 2, 1) && !Call<bool>(game, "CommitStadiumMove", 2, 3), "repeat taps cannot double-spend or chain-activate");
-                Check(game.TotalMoves == 1 && session.MovesRemaining == 0 && game.IsResolvingMove, "one move spent and settlement locked");
-                Check(game.QueueIndex == 11 && queueItems.Count == 1 && queueItems[0] == head && queue.visibleCount == 2, "queue not consumed; Look Ahead ticks once");
+                Check(game.TotalMoves == 0 && session.MovesRemaining == 1 && game.IsResolvingMove, "tap is free and settlement locks input");
+                Check(game.QueueIndex == 11 && queueItems.Count == 1 && queueItems[0] == head && queue.visibleCount == 3 && game.LookAheadTurnsRemaining == 1,
+                    "tap preserves the queue and Look Ahead duration");
                 Check(game.score == 50 && game.recordScore == 50 && awards.Count == 1 && awards[0] == BoardPieceKind.Breakable, "only the lot scores; no upgrade points or duplicate lot award");
                 Check(towers[0, 1] == upgraded && TowerLevel(upgraded) == 4 && Get<bool>(upgraded.GetComponent<TowerController>(), "merge") &&
                     !Get<bool>(upgraded.GetComponent<TowerController>(), "drop"), "stationary tower gains exactly one tier and requests a normal merge check");
@@ -203,6 +204,7 @@ Check(stadium.GetComponent<BoardPieceDefinition>().CanEnterQueue && stadium.GetC
                 Check(!grid.IsSettled(), "the board waits for the new merge check before resolving the turn");
                 Check(!grid.CaptureObstacles().Exists(o => o.column == 2 && o.row == 1), "consumed Stadium absent from save snapshot");
                 Set(game, "moveResolving", false);
+                typeof(LevelSession).GetProperty("MovesRemaining").SetValue(session, 0);
                 Check(!Call<bool>(game, "CommitStadiumMove", 2, 3), "out of moves blocks a fresh Stadium");
                 var preview = UnityEngine.Object.Instantiate(stadium, root.transform).GetComponent<BoardObstacle>();
                 preview.Initialize(BoardObstacleType.Stadium, 0, 0, 0, Vector3.zero);
@@ -233,8 +235,8 @@ Check(stadium.GetComponent<BoardPieceDefinition>().CanEnterQueue && stadium.GetC
                 Call<object>(other, "AdvanceMovement", duration);
                 Check(grid.IsSettled() && other.transform.position == end, "Stadium finishes moving at the bottom without exiting");
                 typeof(LevelSession).GetProperty("MovesRemaining").SetValue(session, 1);
-                Check(Call<bool>(game, "CommitStadiumMove", 2, 0) && game.TotalMoves == 2 && game.score == 50 &&
-                    session.MovesRemaining == 0 && emptyObstacles[2, 0] == null, "empty blast removes the Stadium and costs a move but gives no score");
+                Check(Call<bool>(game, "CommitStadiumMove", 2, 0) && game.TotalMoves == 0 && game.score == 50 &&
+                    session.MovesRemaining == 1 && emptyObstacles[2, 0] == null, "empty blast removes the Stadium for free and gives no score");
 
                 var breakablePrefab = catalog.FindObstacle(BoardPieceKind.Breakable, 1);
                 var breakableImages = breakablePrefab.GetComponentsInChildren<UnityEngine.UI.Image>(true);

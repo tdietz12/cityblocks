@@ -842,9 +842,21 @@ namespace UI
 
         private void OpenContinueStore()
         {
-            if (continueStorePrefab == null) return;
+            if (continueStorePrefab == null || session == null || !session.AwaitingFailureDecision ||
+                lossPanel == null || !lossPanel.activeInHierarchy) return;
             if (continueStore == null) continueStore = Instantiate(continueStorePrefab);
-            continueStore.OpenDailySpecial(); // Same Store UI; closing it never resumes/spends automatically.
+            var failedSession = session;
+            string failedAttempt = session.AttemptId;
+            if (continueStore.TryOpenForContinue(() => RestoreContinuePanel(failedSession, failedAttempt)))
+                lossPanel.SetActive(false); // Remove the higher-sorted loss overlay and its raycasts immediately.
+        }
+
+        private void RestoreContinuePanel(LevelSession failedSession, string failedAttempt)
+        {
+            if (this == null || !isActiveAndEnabled || session == null || session != failedSession ||
+                session.AttemptId != failedAttempt || !session.AwaitingFailureDecision) return;
+            RefreshContinueControls();
+            SetPanelActive(lossPanel, true);
         }
 
         /// <summary>
