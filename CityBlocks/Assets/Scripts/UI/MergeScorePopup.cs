@@ -6,6 +6,11 @@ namespace UI
     {
         [SerializeField] private TMPro.TMP_Text _label;
         [SerializeField] private CanvasGroup _group;
+        [SerializeField] private Sprite _stadiumTowerIcon;
+        [SerializeField] private Sprite _stadiumBreakableIcon;
+        private UnityEngine.UI.Image _stadiumIcon;
+        private const float IconSize = 32f;
+        private const float IconGap = 5f;
         [SerializeField, Min(0f)] private float _multiplierBurstDuration = 0.15f;
         [SerializeField, Range(1f, 3f)] private float _multiplierBurstScale = 2.0f;
         private bool _bursting;
@@ -54,9 +59,42 @@ namespace UI
             return _label.GetPreferredValues("+" + points).x * 0.5f + 8f;
         }
 
+        internal Sprite StadiumIconFor(Gameplay.BoardPieceKind kind) => kind == Gameplay.BoardPieceKind.Breakable
+            ? _stadiumBreakableIcon : _stadiumTowerIcon;
+
+        internal float HalfStadiumWidth(int points, Sprite icon) => HalfTextWidth(points) +
+            (icon != null ? (IconSize + IconGap) * 0.5f : 0f);
+
+        internal void SetStadiumIcon(Sprite icon)
+        {
+            Cache();
+            Vector4 margin = _label.margin;
+            margin.x = icon != null ? IconSize + IconGap : 0f;
+            _label.margin = margin;
+            if (icon == null)
+            {
+                if (_stadiumIcon != null) _stadiumIcon.gameObject.SetActive(false);
+                return;
+            }
+            if (_stadiumIcon == null)
+            {
+                var child = new GameObject("StadiumTargetIcon", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                child.transform.SetParent(_rect, false);
+                _stadiumIcon = child.GetComponent<UnityEngine.UI.Image>();
+                _stadiumIcon.pixelsPerUnitMultiplier = 8f;
+                _stadiumIcon.raycastTarget = false;
+                _stadiumIcon.preserveAspect = true;
+                _stadiumIcon.rectTransform.sizeDelta = Vector2.one * IconSize;
+            }
+            _stadiumIcon.sprite = icon;
+            _stadiumIcon.rectTransform.anchoredPosition = new Vector2(-_label.GetPreferredValues("+" + Points).x * 0.5f - IconGap * 0.5f, 0f);
+            _stadiumIcon.gameObject.SetActive(true);
+        }
+
         public void Begin(int points, Vector2 origin, float riseDuration, float flightDuration, float riseDistance)
         {
             Cache();
+            if (_stadiumIcon != null) SetStadiumIcon(null);
             Lease++;
             _multiplierApplied = true;
             _bursting = false;

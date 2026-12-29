@@ -911,6 +911,18 @@ namespace UI
             Refresh();
         }
 
+        internal RectTransform GetTutorialHudTarget(TutorialPlacementSpotlight.HudFocus focus)
+        {
+            switch (focus)
+            {
+                case TutorialPlacementSpotlight.HudFocus.Score: return scoreText != null ? scoreText.transform.parent as RectTransform : null;
+                case TutorialPlacementSpotlight.HudFocus.LevelUp: return levelUpPowerUpButton != null ? levelUpPowerUpButton.transform as RectTransform : null;
+                case TutorialPlacementSpotlight.HudFocus.Delete: return deletePowerUpButton != null ? deletePowerUpButton.transform as RectTransform : null;
+                case TutorialPlacementSpotlight.HudFocus.LookAhead: return lookAheadPowerUpButton != null ? lookAheadPowerUpButton.transform as RectTransform : null;
+                default: return null;
+            }
+        }
+
         public void SetTutorialContentVisible(bool visible)
         {
             SetPanelActive(tutorialPanel, visible);

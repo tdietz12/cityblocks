@@ -11,6 +11,7 @@ namespace CityBlocks.LevelSimulation
     {
         private readonly LevelSimulationDefinition _definition;
         private readonly SimulationBatchOptions _options;
+        private readonly long _actionCap;
         private readonly SimulationBatchRecord _report;
         private readonly Func<LevelSimulationObservation, BotPolicyMode, BotSearchSettings, uint, Func<bool>, BotDecision> _decide;
         private LevelSimulationState _state;
@@ -32,6 +33,7 @@ internal int RequestedRuns => _options.Runs * _options.Policies.Count;
         {
             _definition = definition ?? throw new ArgumentNullException(nameof(definition));
             _options = options ?? throw new ArgumentNullException(nameof(options));
+            _actionCap = ActionCap(_definition, _options);
             _decide = decisionProvider ?? LevelSearchBot.Choose;
 _report = new SimulationBatchRecord { simulatorVersion = LevelSimulationEngine.Version, policyVersion = LevelSearchBot.Version + "/" + LevelBotPolicy.Version,
                 randomVersion = LevelSimulationRandom.Version, status = "ready", definition = LevelSimulationReplay.CaptureDefinition(definition), settings = options.Capture(),
@@ -120,7 +122,7 @@ if (_run != null) FinishRun("cancelled", "batch_cancelled");
                 Apply(new SimulationAction(SimulationActionKind.Continue), "Virtual +5 moves; no coin wallet or purchase API."); return;
             }
             if (_state.Placements >= _options.MaxPlacements) { FinishRun("capped", "placement_cap"); return; }
-            if (_run.actions.Count >= _options.MaxPlacements + TotalInventory() + _options.MaxContinues)
+            if (_run.actions.Count >= _actionCap)
             { FinishRun("capped", "action_cap"); return; }
             uint decisionSeed = LevelSimulationRandom.Derive(_run.policySeed, _run.decisions);
             var decision = _decide(new LevelSimulationObservation(_state), _options.Policies[_nextPolicy], _options.Search, decisionSeed, () => _cancelled);
@@ -141,25 +143,34 @@ if (decision.BudgetLimited) _run.budgetLimitedDecisions++;
             else if (_state.Outcome == SimulationOutcome.MovesLimit && string.IsNullOrEmpty(_run.beforeContinueOutcome)) _run.beforeContinueOutcome = "moves_limit";
             else if (_state.Outcome == SimulationOutcome.Playing && _state.Placements >= _options.MaxPlacements) FinishRun("capped", "placement_cap");
         }
-        private int TotalInventory() { int sum = 0; foreach (int n in _options.Inventory) sum += n; return sum; }
+        internal static long ActionCap(LevelSimulationDefinition definition, SimulationBatchOptions options)
+        {
+            long cap = (long)options.MaxPlacements + options.MaxContinues;
+            foreach (int n in options.Inventory) cap += n;
+            for (int c = 0; c < definition.Columns; c++) for (int r = 0; r < definition.Rows; r++)
+                if (definition.StartingAt(c, r)?.Kind == BoardPieceKind.Stadium) cap++;
+            bool queuedStadium = definition.NonFallingQueueFallback?.Kind == BoardPieceKind.Stadium;
+            foreach (var piece in definition.Ordered) queuedStadium |= piece.Kind == BoardPieceKind.Stadium;
+            foreach (var weight in definition.Weighted) queuedStadium |= weight.Weight > 0 && weight.Piece.Kind == BoardPieceKind.Stadium;
+            return cap + (queuedStadium ? options.MaxPlacements : 0);
+        }
         private void Apply(SimulationAction action, string reason)
         {
             string before = _state.StateHash(); int score = _state.Score;
-            string piece = action.Kind == SimulationActionKind.Place ? _state.Queue[0].Piece.Id : null;
             if ((action.Kind == SimulationActionKind.Continue && _state.MovesRemaining > int.MaxValue - 5) ||
                 (action.Kind == SimulationActionKind.ExtraTurns && _state.MovesRemaining > int.MaxValue - 3)) throw new InvalidOperationException("Move grant would overflow.");
             try
             {
+                if (!LevelSimulationEngine.IsLegal(_state, action)) throw new InvalidOperationException("Rejected bot/continue action.");
+                string piece = action.Kind == SimulationActionKind.Place ? _state.Queue[0].Piece.Id :
+                    action.Kind == SimulationActionKind.ActivateStadium ? _state.Board[action.Column, action.Row].Piece.Id : null;
                 if (!LevelSimulationEngine.Apply(_state, action, false)) throw new InvalidOperationException("Rejected bot/continue action.");
-                if (action.Kind == SimulationActionKind.Place)
+                if (action.Kind == SimulationActionKind.Place) _run.columnPlacements[action.Column]++;
+                if (action.IsBoardMove && _definition.MoveLimit > 0)
                 {
-                    _run.columnPlacements[action.Column]++;
-                    if (_definition.MoveLimit > 0)
-                    {
-                        var bank = _banks.Find(b => b.Remaining > 0);
-                        if (bank == null) throw new InvalidOperationException("Virtual move-bank ledger drift.");
-                        bank.Remaining--; if (bank.Kind == 1) _run.boosterMovesUsed++; if (bank.Kind == 2) _run.continueMovesUsed++;
-                    }
+                    var bank = _banks.Find(b => b.Remaining > 0);
+                    if (bank == null) throw new InvalidOperationException("Virtual move-bank ledger drift.");
+                    bank.Remaining--; if (bank.Kind == 1) _run.boosterMovesUsed++; if (bank.Kind == 2) _run.continueMovesUsed++;
                 }
                 if (action.Kind == SimulationActionKind.ExtraTurns && _definition.MoveLimit > 0)
                 { _banks.Add(new MoveBank { Kind = 1, Remaining = 3 }); _run.boosterMovesGranted += 3; }
@@ -193,6 +204,7 @@ if (decision.BudgetLimited) _run.budgetLimitedDecisions++;
             else
             {
                 _run.finalHash = _state.StateHash(); _run.placements = _state.Placements; _run.score = _state.Score; _run.highestLevel = _state.HighestLevel;
+                _run.stadiumActivations = _state.StadiumActivations;
                 _run.movesRemaining = _state.MovesRemaining; _run.continues = _state.Continues; _run.notionalCoins = _state.NotionalCoins;
                 _run.breakablesRemoved = _state.BreakablesRemoved; _run.fallingRemoved = _state.FallingRemoved;
                 _run.inventoryUsed = (int[])_state.UsedInventory.Clone();

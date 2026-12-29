@@ -165,5 +165,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UI.MergeScorePopup
   _label: {fileID: 3262160851001448824}
   _group: {fileID: 4880540952112767446}
+  _stadiumTowerIcon: {fileID: 21300000, guid: 9b6798742b4f648a0a98234b8496a8b8, type: 3}
+  _stadiumBreakableIcon: {fileID: 21300000, guid: 729478b931270450f9f09d16cb21bedc,
+    type: 3}
   _multiplierBurstDuration: 0.15
   _multiplierBurstScale: 2

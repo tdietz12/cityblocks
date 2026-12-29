@@ -195,17 +195,17 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
         private static readonly GUIContent LevelLabel= new GUIContent("Level asset", "Choose one LevelDefinition asset. Selecting it does not start a simulation.");
         private static readonly GUIContent RunsLabel = new GUIContent("Runs", "Number of attempts for the selected policy. To compare policies on the same trial seeds, run them separately with the same base seed.");
         private static readonly GUIContent SeedLabel = new GUIContent("Base seed", "Unsigned decimal seed (0–4294967295) used to derive the board's random draws and the bot's search samples for each trial.");
-        private static readonly GUIContent PlacementCapLabel = new GUIContent("Placement cap", "Maximum total placements per attempt, including after any continues. Unfinished capped attempts count as non-wins.");
+        private static readonly GUIContent PlacementCapLabel = new GUIContent("Placement cap", "Maximum queue placements per attempt, including after continues. Stadium activations do not count as placements. Unfinished capped attempts count as non-wins.");
         private static readonly GUIContent ContinueCapLabel = new GUIContent("Continue cap", "Maximum virtual +5-move coin continues after running out of moves. Applies even to the No power-ups policy. Set to 0 to disable continues.");
-        private static readonly GUIContent NoBoostersLabel = new GUIContent("No power-ups", "The bot never uses power-ups. This policy supplies the unassisted completion rate, which counts only wins before any coin continue.");
-        private static readonly GUIContent EmergencyLabel = new GUIContent("Emergency-only", "The bot considers power-ups only on the last move or when no safe placement is found.");
-        private static readonly GUIContent SearchLabel = new GUIContent("Search-selected", "The bot can consider available power-ups alongside placements on any turn, within the search limits.");
+        private static readonly GUIContent NoBoostersLabel = new GUIContent("No power-ups", "Ordinary board moves, including Stadium activations, are allowed. The unassisted completion rate counts wins before any coin continue.");
+        private static readonly GUIContent EmergencyLabel = new GUIContent("Emergency-only", "The bot considers power-ups only on the last move or when no safe board move is found.");
+        private static readonly GUIContent SearchLabel = new GUIContent("Search-selected", "The bot can consider available power-ups alongside placements and Stadium activations on any turn, within the search limits.");
         private static readonly GUIContent DeleteLabel = new GUIContent("Delete", "Starting virtual uses per attempt of Delete, which removes an eligible piece from the board.");
         private static readonly GUIContent LevelUpLabel = new GUIContent("LevelUp", "Starting virtual uses per attempt of LevelUp, which upgrades an eligible tower by one level.");
         private static readonly GUIContent LookAheadLabel = new GUIContent("LookAhead", "Starting virtual uses per attempt of LookAhead, which temporarily reveals an extra piece in the queue.");
         private static readonly GUIContent ExtraTurnsLabel = new GUIContent("ExtraTurns", "Starting virtual uses per attempt of ExtraTurns, which adds 3 moves on a move-limited level. This is separate from a +5-move coin continue.");
         private static readonly GUIContent AdvancedLabel = new GUIContent("Advanced", "Show or hide seed, attempt caps, and additional search limits.");
-        private static readonly GUIContent HorizonLabel = new GUIContent("Placement horizon", "Maximum number of placements the bot looks ahead per decision. Power-up actions do not consume placement depth.");
+        private static readonly GUIContent HorizonLabel = new GUIContent("Board-move horizon", "Maximum number of placements and Stadium activations the bot looks ahead per decision. Power-ups do not consume board-move depth.");
         private static readonly GUIContent NodeCapLabel = new GUIContent("Expanded node cap", "Maximum number of new simulated board transitions the bot evaluates per decision. Cached transitions do not count toward this cap.");
         private static readonly GUIContent BeamWidthLabel = new GUIContent("Beam width", "Number of top-ranked actions kept for deeper search at each non-root position.");
         private static readonly GUIContent ChanceSamplesLabel = new GUIContent("Chance samples", "Maximum number of samples for an unknown queue draw. If there are no more possible pieces than this, the bot evaluates all of them at their actual weights.");
@@ -399,7 +399,7 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                 {
                     var row = report.runs[i];
                     string text = (_selectedRun == i ? "▶ " : "") + "Row " + i + " • " + PolicyLabel(row.policy) + " • trial " + (row.runIndex + 1) + " • seed " + row.environmentSeed +
-                        " • " + row.beforeContinueOutcome + " → " + row.outcome + " • moves " + row.placements + " • continues " + (report.definition.moveLimit > 0 ? row.continues.ToString() : "N/A");
+                        " • " + row.beforeContinueOutcome + " → " + row.outcome + " • moves " + row.BoardMoves + " • continues " + (report.definition.moveLimit > 0 ? row.continues.ToString() : "N/A");
                     if (GUILayout.Button(new GUIContent(text, row.finishReason), _runButtonStyle, GUILayout.ExpandWidth(true))) { SelectRun(i); GUIUtility.ExitGUI(); }
                 }
             }
@@ -431,11 +431,12 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                 finally { EditorGUILayout.EndScrollView(); }
             }
             else DrawGrid();
-            GUILayout.Label("Row 0 is bottom. T = tower, B = remaining hits, X = fixed, F = falling. Numeric replay only; no gameplay objects are created.", _detailStyle);
+            GUILayout.Label("Row 0 is bottom. T = tower, B = remaining hits, X = fixed, F = falling. Stadium: S-R row, S-C column, S-N neighbors.", _detailStyle);
             var view = new LevelSimulationObservation(_replayState); var queue = new List<string>();
-            foreach (var p in view.VisibleQueue) queue.Add(PieceLabel(p.Kind, p.Level, p.Durability)); ShownQueueCount = queue.Count;
+            foreach (var p in view.VisibleQueue) queue.Add(PieceLabel(p, p.Level, p.Durability)); ShownQueueCount = queue.Count;
             GUILayout.Label("Visible queue only: " + string.Join(" → ", queue), _wrappedBoldStyle);
-            GUILayout.Label("Moves: " + (_replayState.Definition.MoveLimit > 0 ? _replayState.MovesRemaining.ToString() : "unlimited") + " • placed: " + _replayState.Placements +
+            GUILayout.Label("Moves left: " + (_replayState.Definition.MoveLimit > 0 ? _replayState.MovesRemaining.ToString() : "unlimited") +
+                " • used: " + _replayState.BoardMoves + " (" + _replayState.Placements + " placed, " + _replayState.StadiumActivations + " Stadium taps)" +
                 " • score: " + _replayState.Score + " • highest: " + _replayState.HighestLevel, _detailStyle);
             GUILayout.Label("Virtual coins: " + _replayState.NotionalCoins + " • continues: " + _replayState.Continues + " • inventory D/U/L/E: " + string.Join("/", _replayState.Inventory), _detailStyle);
             GUILayout.Label("Environment seed: " + row.environmentSeed + " • policy seed: " + row.policySeed + " • nodes: " + row.searchNodes + " • budget-limited decisions: " + row.budgetLimitedDecisions, _detailStyle);
@@ -451,7 +452,15 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
             else GUILayout.Label("Initial settled board. All subsequent actions are captured, not chosen again.", _detailStyle);
             if (!string.IsNullOrEmpty(row.error)) GUILayout.Label(row.error, _detailStyle);
         }
-        private static string PieceLabel(BoardPieceKind kind, int level, int durability) => kind == BoardPieceKind.Tower ? "T" + level : kind == BoardPieceKind.Breakable ? "B" + durability : kind == BoardPieceKind.FixedUnbreakable ? "X" : "F";
+        private static string PieceLabel(SimulationPiece piece, int level, int durability) => piece.Kind switch
+        {
+            BoardPieceKind.Tower => "T" + level,
+            BoardPieceKind.Breakable => "B" + durability,
+            BoardPieceKind.FixedUnbreakable => "X",
+            BoardPieceKind.Stadium => piece.StadiumPattern == StadiumTargetPattern.Row ? "S-R" :
+                piece.StadiumPattern == StadiumTargetPattern.Column ? "S-C" : "S-N",
+            _ => "F"
+        };
         internal Rect CellRectForVerification(int column, int row)
         {
             if (_replayState == null || column < 0 || column >= _replayState.Definition.Columns || row < 0 || row >= _replayState.Definition.Rows) throw new ArgumentOutOfRangeException("Cell coordinate");
@@ -468,7 +477,7 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                 Color color = new Color(0.14f, 0.14f, 0.16f);
                 if (p != null)
                 {
-                    label = PieceLabel(p.Piece.Kind, p.Level, p.Durability);
+                    label = PieceLabel(p.Piece, p.Level, p.Durability);
                     if (p.Piece.Kind == BoardPieceKind.Tower && p.Level >= 10000) label = p.Level.ToString("0.##e+0", CultureInfo.InvariantCulture);
                     color = p.Piece.Kind == BoardPieceKind.Tower ? new Color(0.12f, 0.26f, 0.38f) : p.Piece.Kind == BoardPieceKind.Breakable ? new Color(0.45f, 0.28f, 0.05f) :
                         p.Piece.Kind == BoardPieceKind.FallingUnbreakable ? new Color(0.13f, 0.38f, 0.27f) : new Color(0.22f, 0.22f, 0.24f);

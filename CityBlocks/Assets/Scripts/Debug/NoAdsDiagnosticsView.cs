@@ -68,6 +68,7 @@ namespace CloudServices.Debugging
             var dialogRect = (RectTransform)_dialog.transform;
             Stretch(dialogRect, new Vector2(12, 12), new Vector2(-12, -12));
             var background = _dialog.GetComponent<UnityEngine.UI.Image>();
+            background.pixelsPerUnitMultiplier = 8f;
             background.color = new Color(0.025f, 0.035f, 0.05f, 1);
             background.raycastTarget = true;
             var heading = Label(_dialog.transform, "Heading", 19);
@@ -91,8 +92,10 @@ namespace CloudServices.Debugging
             viewport.transform.SetParent(scrollObject.transform, false);
             Stretch((RectTransform)viewport.transform, Vector2.zero, Vector2.zero);
             viewport.GetComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
-            viewport.GetComponent<UnityEngine.UI.Image>().color = Color.white;
-            viewport.GetComponent<UnityEngine.UI.Image>().raycastTarget = true;
+            var viewportImage = viewport.GetComponent<UnityEngine.UI.Image>();
+            viewportImage.pixelsPerUnitMultiplier = 8f;
+            viewportImage.color = Color.white;
+            viewportImage.raycastTarget = true;
             var content = new GameObject("Content", typeof(RectTransform), typeof(UnityEngine.UI.VerticalLayoutGroup),
                 typeof(UnityEngine.UI.ContentSizeFitter));
             content.transform.SetParent(viewport.transform, false);
@@ -154,6 +157,7 @@ namespace CloudServices.Debugging
             var host = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
             host.transform.SetParent(parent, false);
             var image = host.GetComponent<UnityEngine.UI.Image>();
+            image.pixelsPerUnitMultiplier = 8f;
             image.color = new Color(0.18f, 0.24f, 0.30f, 1);
             var button = host.GetComponent<UnityEngine.UI.Button>();
             button.targetGraphic = image;

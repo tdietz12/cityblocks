@@ -30,7 +30,7 @@ namespace Gameplay
             return count;
         }
 
-        private void RecordObstacleRemoval(BoardObstacle obstacle)
+        private void RecordObstacleRemoval(BoardObstacle obstacle, bool awardScore = true, bool notify = true)
         {
             if (_obstacleRun != null)
             {
@@ -39,9 +39,9 @@ namespace Gameplay
                 if (!string.IsNullOrEmpty(obstacle.RequiredPieceId) && !_obstacleRun.removedRequiredPieceIds.Contains(obstacle.RequiredPieceId))
                     _obstacleRun.removedRequiredPieceIds.Add(obstacle.RequiredPieceId);
             }
-            if (game != null && (obstacle.Type == BoardObstacleType.Breakable || obstacle.Type == BoardObstacleType.FallingUnbreakable))
+            if (awardScore && game != null && (obstacle.Type == BoardObstacleType.Breakable || obstacle.Type == BoardObstacleType.FallingUnbreakable))
                 game.AwardObstacleRemovalScore();
-            onObstacleProgressChanged?.Invoke();
+            if (notify) onObstacleProgressChanged?.Invoke();
         }
 
         private void StartObstacleExit(BoardObstacle obstacle)

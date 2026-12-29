@@ -1060,7 +1060,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!225 &7502961384554845882
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -1655,11 +1655,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &4740100846324953019
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1755,7 +1750,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &2941736509642086528
 GameObject:
   m_ObjectHideFlags: 0
@@ -2107,7 +2102,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &3179908234482810421
 GameObject:
   m_ObjectHideFlags: 0
@@ -2186,7 +2181,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &3209082816871826637
 GameObject:
   m_ObjectHideFlags: 0
@@ -2467,11 +2462,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &1134135837766067965
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2583,7 +2573,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &3513680818678344269
 GameObject:
   m_ObjectHideFlags: 0
@@ -2863,11 +2853,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &441267192537433840
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3115,11 +3100,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &7626525733437390040
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3298,11 +3278,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &2221682340120242464
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3619,11 +3594,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &7042601944706457367
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4373,7 +4343,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &5917776655256225431
 GameObject:
   m_ObjectHideFlags: 0
@@ -4512,11 +4482,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 0
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!1 &5948733257706133693
 GameObject:
   m_ObjectHideFlags: 0
@@ -4730,7 +4695,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &6237762836750031396
 GameObject:
   m_ObjectHideFlags: 0
@@ -5010,11 +4975,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &7541099262063917664
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5110,7 +5070,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &6432407307991917820
 GameObject:
   m_ObjectHideFlags: 0
@@ -5740,7 +5700,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!114 &4708486156527935021
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5967,7 +5927,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &7496045249131928630
 GameObject:
   m_ObjectHideFlags: 0
@@ -6110,11 +6070,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &9143410132320469962
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6502,7 +6457,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &8000877866438913493
 GameObject:
   m_ObjectHideFlags: 0
@@ -6578,7 +6533,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &8073136818052477566
 GameObject:
   m_ObjectHideFlags: 0
@@ -6859,11 +6814,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &6908840782232061632
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7494,11 +7444,6 @@ MonoBehaviour:
   _pressDuration: 0.07
   _releaseOvershoot: 1.08
   _releaseDuration: 0.18
-  _enableIdlePulse: 1
-  _idlePulseScale: 1.035
-  _idlePulseFrequency: 1.8
-  _arrowGraphic: {fileID: 0}
-  _arrowNudgeDistance: 5
 --- !u!114 &4438371551234859831
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -7732,7 +7677,7 @@ MonoBehaviour:
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
+  m_PixelsPerUnitMultiplier: 8
 --- !u!1 &8950407087590510905
 GameObject:
   m_ObjectHideFlags: 0

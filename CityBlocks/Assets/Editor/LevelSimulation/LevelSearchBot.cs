@@ -7,7 +7,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal sealed class LevelSearchBot
     {
-        internal const string Version = "visible-expectimax-v1";
+        internal const string Version = "visible-expectimax-v2-stadium";
         private readonly LevelSimulationObservation _root;
         private readonly BotSearchSettings _settings;
         private readonly BotPolicyMode _mode;
@@ -71,7 +71,7 @@ namespace CityBlocks.LevelSimulation
             }
             visible = next.LookAheadTurns > 0 ? 3 : 2;
             if (next.Queue.Count > visible) next.Queue.RemoveRange(visible, next.Queue.Count - visible);
-            if (action.Kind == SimulationActionKind.Place || action.Kind == SimulationActionKind.Delete || action.Kind == SimulationActionKind.LevelUp)
+            if (action.IsBoardMove || action.Kind == SimulationActionKind.Delete || action.Kind == SimulationActionKind.LevelUp)
                 LevelBotPolicy.ResolveOutcome(next, _root);
             _transitions[key] = next;
             return next;
@@ -81,11 +81,11 @@ namespace CityBlocks.LevelSimulation
             if (_mode == BotPolicyMode.None || boosterActionsLeft <= 0) return false;
             if (_mode == BotPolicyMode.SearchSelected) return true;
             if (state.Definition.MoveLimit > 0 && state.MovesRemaining <= 1) return true;
-            var placements = LevelBotPolicy.Actions(state, false); if (placements.Count == 0) return true;
-            // Deterministic immediate failure depends on the visible current/next pieces, not hidden draws.
-            foreach (var action in placements)
+            var boardMoves = LevelBotPolicy.Actions(state, false); if (boardMoves.Count == 0) return true;
+            // Immediate failure depends on the visible current/next pieces, not hidden draws.
+            foreach (var action in boardMoves)
             {
-                var next = Transition(state, action, state.Definition.SelectWeighted(0.5));
+                var next = Transition(state, action, NeedsChance(state, action) ? state.Definition.SelectWeighted(0.5) : null);
                 if (next != null && (next.Outcome == SimulationOutcome.Playing || next.Outcome == SimulationOutcome.Won)) return false;
             }
             return true;
@@ -100,8 +100,8 @@ namespace CityBlocks.LevelSimulation
                 if (next == null) branch = LevelBotPolicy.Evaluate(state, _root);
                 else
                 {
-                    int remainingDepth = depth - (action.Kind == SimulationActionKind.Place ? 1 : 0);
-                    int remainingBoosters = boostersLeft - (action.Kind == SimulationActionKind.Place ? 0 : 1);
+                    int remainingDepth = depth - (action.IsBoardMove ? 1 : 0);
+                    int remainingBoosters = boostersLeft - (action.IsBoardMove ? 0 : 1);
                     branch = remainingDepth <= 0 || Stopped() ? LevelBotPolicy.Evaluate(next, _root) : Search(next, remainingDepth, remainingBoosters);
                     if (depth == 1 || next.Outcome != SimulationOutcome.Playing)
                         branch = new BotValue(branch.Wins, branch.Survival, branch.Progress, branch.Cost,

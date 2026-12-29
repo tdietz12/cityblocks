@@ -20,7 +20,8 @@ namespace Editor
         private static readonly GUIContent ScoreTargetLabel = new GUIContent("Score target", "Minimum score the player must reach to satisfy this objective.");
         private static readonly GUIContent RemovalTargetToggle = new GUIContent("Use target", "Require a specific count instead of removing every matching starting and ordered piece. Required if matching pieces can come from the random queue.");
         private const string BoardDragKey = "CityBlocks.LevelDefinitionEditor.BoardCell";
-        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Click to choose a board piece. Drag an existing piece to an empty cell to move it.");
+        private static string BoardCopyShortcut => Application.platform == RuntimePlatform.OSXEditor ? "Cmd-drag" : "Ctrl-drag";
+        private static readonly GUIContent BoardCellHint = new GUIContent(string.Empty, "Click to choose a board piece, right-click to clear, or drag to an empty cell to move. Hold the copy modifier (Cmd on Mac, Ctrl elsewhere) while starting a drag to copy.");
         private int _boardPressControl;
         private Vector2 _boardPressPosition;
 
@@ -29,6 +30,7 @@ namespace Editor
             public LevelDefinitionEditor Inspector;
             public string SourcePath;
             public GameObject Prefab;
+            public bool Copy;
         }
         private static readonly GUIContent OrderedPieceHint = new GUIContent(string.Empty, "Exact prefab supplied at this position in the ordered queue. Fixed unbreakables are board-only.");
         private static readonly GUIContent WeightedPieceHint = new GUIContent(string.Empty, "Prefab eligible for random draws after the ordered queue runs out. Fixed unbreakables are board-only.");
@@ -55,7 +57,7 @@ namespace Editor
             _orderedList.drawElementCallback = (rect, index, active, focused) =>
             {
                 var entry = _orderedList.serializedProperty.GetArrayElementAtIndex(index);
-                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.63f, Line), entry.FindPropertyRelative("prefab"), OrderedPieceHint, true);
+                DrawQueuePieceDropdown(new Rect(rect.x, rect.y + 2, rect.width * 0.63f, Line), entry.FindPropertyRelative("prefab"), OrderedPieceHint, false);
                 entry.isExpanded = EditorGUI.Foldout(new Rect(rect.x + rect.width * 0.67f, rect.y + 2, rect.width * 0.33f, Line), entry.isExpanded, TutorialStepsLabel, true);
                 if (entry.isExpanded)
                 {
@@ -79,7 +81,7 @@ namespace Editor
             _weightList.drawElementCallback = (rect, index, active, focused) =>
             {
                 var entry = _weightList.serializedProperty.GetArrayElementAtIndex(index);
-                DrawPieceField(new Rect(rect.x, rect.y + 2, rect.width * 0.60f, Line), entry.FindPropertyRelative("prefab"), WeightedPieceHint, true);
+                DrawQueuePieceDropdown(new Rect(rect.x, rect.y + 2, rect.width * 0.60f, Line), entry.FindPropertyRelative("prefab"), WeightedPieceHint, true);
                 var weightRect = new Rect(rect.x + rect.width * 0.62f, rect.y + 2, rect.width * 0.17f, Line);
                 EditorGUI.PropertyField(weightRect, entry.FindPropertyRelative("weight"), GUIContent.none);
                 DrawFieldHint(weightRect, WeightHint);
@@ -112,7 +114,7 @@ namespace Editor
                 DrawFieldHint(typeRect, ObjectiveTypeHint);
                 var kind = (LevelObjectiveType)type.enumValueIndex;
                 Rect second = new Rect(rect.x, rect.y + Line + 4, rect.width, Line);
-                if (kind == LevelObjectiveType.ReachTowerLevel) DrawPieceField(second, entry.FindPropertyRelative("towerPrefab"), TowerTargetHint, false, true);
+                if (kind == LevelObjectiveType.ReachTowerLevel) DrawTowerTargetField(second, entry.FindPropertyRelative("towerPrefab"), TowerTargetHint);
                 else if (kind == LevelObjectiveType.ReachScore) EditorGUI.PropertyField(second, entry.FindPropertyRelative("target"), ScoreTargetLabel);
                 else
                 {
@@ -138,7 +140,7 @@ namespace Editor
             };
         }
 
-        private void DrawPieceField(Rect rect, SerializedProperty property, GUIContent hint, bool queued, bool numberedOnly = false)
+        private void DrawTowerTargetField(Rect rect, SerializedProperty property, GUIContent hint)
         {
             GameObject old = property.objectReferenceValue as GameObject;
             Color previous = GUI.backgroundColor;
@@ -151,17 +153,63 @@ namespace Editor
             if (chosen != null)
             {
                 if (!BoardPieceDefinition.TryGet(chosen, out BoardPieceDefinition piece, out string error)) { RejectAssignment(error); return; }
-                if (queued && !piece.CanEnterQueue) { RejectAssignment("Level asset '" + levelDef.name + "': fixed unbreakable prefab '" + chosen.name + "' cannot enter either queue."); return; }
-                if (numberedOnly && piece.Kind != BoardPieceKind.Tower) { RejectAssignment("Reach Tower requires a numbered tower prefab."); return; }
-                if (queued && property.propertyPath.Contains("_weightedQueue"))
-                    for (int index = 0; index < _weightList.serializedProperty.arraySize; index++)
-                    {
-                        var other = _weightList.serializedProperty.GetArrayElementAtIndex(index).FindPropertyRelative("prefab");
-                        if (other.propertyPath != property.propertyPath && other.objectReferenceValue == chosen) { RejectAssignment("Weighted queue keys must be unique: '" + chosen.name + "'."); return; }
-                    }
+                if (piece.Kind != BoardPieceKind.Tower) { RejectAssignment("Reach Tower requires a numbered tower prefab."); return; }
             }
             property.objectReferenceValue = chosen;
             _assignmentError = null;
+        }
+
+        private void DrawQueuePieceDropdown(Rect rect, SerializedProperty property, GUIContent hint, bool weighted)
+        {
+            var current = property.objectReferenceValue as GameObject;
+            Color background = GUI.backgroundColor;
+            if (BoardPieceDefinition.TryGet(current, out BoardPieceDefinition piece, out _))
+                GUI.backgroundColor = PieceColor(piece.Kind, background);
+            string label = current != null ? current.name : property.objectReferenceInstanceIDValue == 0 ? "Empty" : "Missing prefab";
+            bool clicked = EditorGUI.DropdownButton(rect, new GUIContent(label, hint.tooltip), FocusType.Keyboard);
+            GUI.backgroundColor = background;
+            if (!clicked) return;
+
+            string path = property.propertyPath;
+            var menu = new GenericMenu { allowDuplicateNames = true };
+            menu.AddItem(new GUIContent("Empty"), property.objectReferenceInstanceIDValue == 0, () => SetQueuePieceFromMenu(path, null, weighted));
+            menu.AddSeparator(string.Empty);
+            var catalog = BoardCatalog;
+            bool hasChoices = false;
+            if (catalog != null && catalog.Prefabs != null)
+                foreach (var prefab in catalog.Prefabs)
+                {
+                    if (!CanSelectQueuePiece(catalog, prefab, path, weighted)) continue;
+                    hasChoices = true;
+                    menu.AddItem(new GUIContent(prefab.name), prefab == current, () => SetQueuePieceFromMenu(path, prefab, weighted));
+                }
+            if (!hasChoices) menu.AddDisabledItem(new GUIContent("No eligible prefabs in the piece catalog"));
+            menu.DropDown(rect);
+        }
+
+        private bool CanSelectQueuePiece(BoardPieceCatalog catalog, GameObject prefab, string path, bool weighted)
+        {
+            if (!IsStartingBoardPrefab(catalog, prefab) || !prefab.GetComponent<BoardPieceDefinition>().CanEnterQueue) return false;
+            if (weighted)
+                for (int index = 0; index < _weightList.serializedProperty.arraySize; index++)
+                {
+                    var other = _weightList.serializedProperty.GetArrayElementAtIndex(index).FindPropertyRelative("prefab");
+                    if (other.propertyPath != path && other.objectReferenceValue == prefab) return false;
+                }
+            return true;
+        }
+
+        private void SetQueuePieceFromMenu(string path, GameObject prefab, bool weighted)
+        {
+            if (this == null || levelDef == null || !levelDef.UsesPrefabDefinition) return;
+            serializedObject.Update();
+            var property = serializedObject.FindProperty(path);
+            if (property == null || (!ReferenceEquals(prefab, null) && !CanSelectQueuePiece(BoardCatalog, prefab, path, weighted))) return;
+            Undo.SetCurrentGroupName("Set Queue Prefab");
+            property.objectReferenceValue = prefab;
+            serializedObject.ApplyModifiedProperties();
+            _assignmentError = null;
+            Repaint();
         }
 
         private void RejectAssignment(string error)
@@ -225,18 +273,30 @@ namespace Editor
         private void DrawBoardCell(Rect rect, SerializedProperty cell, bool pointerOverGrid)
         {
             var evt = Event.current;
-            var current = cell.objectReferenceValue as GameObject;
             bool pointerOverCell = pointerOverGrid && rect.Contains(evt.mousePosition);
+            if (GUI.enabled && pointerOverCell && evt.type == EventType.ContextClick)
+            {
+                if (cell.objectReferenceInstanceIDValue != 0)
+                {
+                    Undo.SetCurrentGroupName("Clear Starting Board Cell");
+                    cell.objectReferenceValue = null;
+                    _assignmentError = null;
+                }
+                evt.Use();
+            }
+
+            var current = cell.objectReferenceValue as GameObject;
             bool pressedHere = GUI.enabled && evt.type == EventType.MouseDown && evt.button == 0 && pointerOverCell;
             if (evt.type == EventType.MouseDrag && _boardPressControl != 0 && GUIUtility.hotControl == _boardPressControl &&
                 cell.propertyPath == _boardPressPath && (evt.mousePosition - _boardPressPosition).sqrMagnitude >= 16f && current != null)
             {
+                bool copy = Application.platform == RuntimePlatform.OSXEditor ? evt.command : evt.control;
                 DragAndDrop.PrepareStartDrag();
                 DragAndDrop.objectReferences = Array.Empty<UnityEngine.Object>();
-                DragAndDrop.SetGenericData(BoardDragKey, new BoardCellDrag { Inspector = this, SourcePath = cell.propertyPath, Prefab = current });
+                DragAndDrop.SetGenericData(BoardDragKey, new BoardCellDrag { Inspector = this, SourcePath = cell.propertyPath, Prefab = current, Copy = copy });
                 GUIUtility.hotControl = 0;
                 _boardPressControl = 0;
-                DragAndDrop.StartDrag("Move " + current.name);
+                DragAndDrop.StartDrag((copy ? "Copy " : "Move ") + current.name);
                 evt.Use();
             }
 
@@ -247,13 +307,14 @@ namespace Editor
                 GameObject dropped = drag == null && objects.Length == 1 ? objects[0] as GameObject : null;
                 var source = drag == null ? null : GetBoardDragSource(drag, cell);
                 bool accepted = source != null || (drag == null && IsStartingBoardPrefab(BoardCatalog, dropped));
-                DragAndDrop.visualMode = !accepted ? DragAndDropVisualMode.Rejected : drag != null ? DragAndDropVisualMode.Move : DragAndDropVisualMode.Copy;
+                bool move = drag != null && !drag.Copy;
+                DragAndDrop.visualMode = !accepted ? DragAndDropVisualMode.Rejected : move ? DragAndDropVisualMode.Move : DragAndDropVisualMode.Copy;
                 if (accepted && evt.type == EventType.DragPerform)
                 {
                     DragAndDrop.AcceptDrag();
-                    Undo.SetCurrentGroupName(drag != null ? "Move Starting Board Piece" : "Set Starting Board Cell");
+                    Undo.SetCurrentGroupName(drag == null ? "Set Starting Board Cell" : move ? "Move Starting Board Piece" : "Copy Starting Board Piece");
                     cell.objectReferenceValue = drag != null ? drag.Prefab : dropped;
-                    if (source != null) source.objectReferenceValue = null;
+                    if (move && source != null) source.objectReferenceValue = null;
                     _assignmentError = null;
                 }
                 evt.Use();
@@ -283,6 +344,7 @@ namespace Editor
                 case BoardPieceKind.Breakable: return new Color(1f, 0.82f, 0.5f);
                 case BoardPieceKind.FixedUnbreakable: return new Color(0.75f, 0.85f, 0.95f);
                 case BoardPieceKind.FallingUnbreakable: return new Color(0.9f, 0.7f, 0.95f);
+                case BoardPieceKind.Stadium: return new Color(0.55f, 0.92f, 0.91f);
                 default: return fallback;
             }
         }
@@ -307,7 +369,7 @@ namespace Editor
                 EditorUtility.SetDirty(levelDef);
                 serializedObject.Update();
             }
-            EditorGUILayout.HelpBox("Click a cell to choose a valid starting prefab or Empty. Drag an existing piece to an empty cell to move it, or drag a catalog prefab in from the Project window. Row 0 is the far edge, shown at the top.", MessageType.Info);
+            EditorGUILayout.HelpBox("Click a cell to choose a prefab; right-click to clear it. Drag a piece to an empty cell to move it, or use " + BoardCopyShortcut + " to copy it. You can also drag a catalog prefab in from the Project window. Row 0 is the far edge, shown at the top.", MessageType.Info);
             SerializedProperty board = serializedObject.FindProperty("_prefabGrid");
             if (board.arraySize == levelDef.rows)
             {

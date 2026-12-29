@@ -702,3 +702,57 @@ One move-resolved notification → loss/milestone checks → save
 - Save capture and teardown fallback omit removed towers; load retains the resulting board. Reset/retry/configure clears pending state. Test empty board/no matches/null grid and repeated calls.
 - Campaign starting towers, objectives, obstacle damage, queues and all boosters retain existing behavior except the corrected direct booster highest-tier notification. Old queued towers below the new Endless minimum remain queued as explicitly scoped.
 - Run existing animation/score/combo checks where available. Report unavailable Play Mode/device/iOS build validation honestly; no testing has been performed for this new feature during planning.
+
+---
+
+# Campaign Tutorial Spotlight Rollout — Current Requested Scope
+
+Implement only this extension. The current `Level001_Tutorial1` prefab is the approved visual reference, not a rollout target. User selected **Update mismatched prompts**: preserve useful copy, and correct lessons that describe the wrong feature or use generic placeholder copy.
+
+# Project Overview
+- Game Title: CityBlocks.
+- High-Level Concept: Single-player city-building puzzle in which players place queued structures, merge matching towers, and meet campaign objectives. Teach the existing mechanics with the same spotlight treatment as Level 1’s first step.
+- Players: Single player.
+- Inspiration / Reference Games: Existing 2048 and Triple Town references; visual reference is CityBlocks’ own `Level001_Tutorial1`.
+- Tone / Art Direction: Colorful low-poly city, dimmed surroundings, navy rounded instruction card, gold headline, light body copy; no arrows, chevrons, or brackets.
+- Target Platform: iOS.
+- Screen Orientation / Resolution: Portrait; preserve existing canvas scaling and verify narrow and tall iPhone layouts.
+- Render Pipeline: URP-HighFidelity on Unity 6000.4.5f1; use the existing uGUI overlay, not post-processing or lighting changes.
+
+# Game Mechanics
+## Core Gameplay Loop
+Read a short instruction, see the playable board and next piece at normal brightness, then act using the existing game rules. Spotlight is visual guidance only. Retain every queue entry and trigger, `advanceOnGameMove`, hidden Continue buttons, the placement gate, analytics event timing, saved tutorial indices, and all normal booster/Stadium behavior. No requirement to use or purchase a booster; no tutorial progression redesign.
+
+## Controls and Input Methods
+Keep Legacy Input Manager touch/click handling. Board taps, existing HUD buttons, and any valid existing actions must behave the same while the spotlight is visible. Do not change physics hit testing, availability rules, or EventSystem setup. The new graphics do not receive raycasts.
+
+# UI
+```
+  [Existing HUD]
+  [ Navy card: GOLD TITLE / short light instruction ]
+
+           [ Board — normal brightness ]
+
+            [ Queue head — normal brightness ]
+  [Existing controls; lesson-specific HUD target can stay bright]
+```
+- Match Level 1’s dimming, padding, hierarchy and typography. Reuse `Assets/UI/FigmaImport/RoundedRect.png`, existing font and materials; use Image Pixels Per Unit Multiplier 8 for edited sliced UI Images. Do not modify world-space badges or shared sprite/font assets.
+- Default focus is the full board footprint and the current queue head, including a queued Stadium. Keep relevant board pieces readable as part of the board window, not with new outlines. Where the prompt names a booster or the score HUD and the element would otherwise dim, include just that control/card in the clear area using its real bound rectangle, not an arrow, another button, or hard-coded pixel coordinates. If already above the dimmer, leave it in place.
+- Retain correct lesson meaning for Level 1 step 2, Level 2 park land (don’t imply all cells are playable), Level 4 parking-lot damage, and Level 8 scoring. Reformat into readable headings and short body text.
+- Rewrite Level 6 for Level Up, Levels 14/15 for Delete/Bulldozer, Level 17 for Look Ahead (reveals an additional upcoming piece), and Level 20 for repeated adjacent merge hits on tougher parking lots. Rewrite Level 11 for falling obstacles after confirming the exit condition and wording with `GridController.ObstacleRules.cs`; avoid implying the obstacle can be damaged. Levels 25/26: distinguish row, column, and adjacent Stadiums; explain tapping an on-board Stadium, not the queue piece. Use the current direct behavior (upgrade towers, remove breakable parking lots in the one affected pattern); do not say all pieces are erased. Level 26’s prompt refers to the Stadium already on the board.
+
+# Key Asset & Context
+- Modify in place under `Assets/Resources/`: `Level001_Tutorial2.prefab`, `Level002_Tutorial1.prefab`, `Level004_Tutorial1.prefab`, `Level006_Tutorial1.prefab`, `Level008_Tutorial1.prefab`, `Level014_Tutorial1.prefab`, `Level017_Tutorial1.prefab`, `Level020_Tutorial1.prefab`, `Level025_Tutorial1.prefab`, `Level025_Tutorial2.prefab`, `Level026_Tutorial1.prefab`. The inventory found 11 remaining unique prefabs across 13 queue-step occurrences.
+- `Level014_Tutorial1` is shared by Levels 11, 14, and 15. Keep that GUID and shared Delete lesson for 14/15. Create `Assets/Resources/Level011_Tutorial1.prefab` for the different falling-obstacle lesson and swap only Level 11’s existing queue-entry-0 tutorial prefab reference in `Assets/Resources/Levels/Level011 - teaches falling unbreakables.asset`. Existing queue/tutorial indices and event timing remain unchanged; the authoring prefab name in Level 11’s tutorial analytics will reflect the new dedicated asset. Prefer this narrow asset split over runtime level-number branching; no other LevelDefinition edits.
+- `Assets/Scripts/UI/TutorialPlacementSpotlight.cs` already uses the assigned gameplay camera, generated cells, board tower renderers and queue-head renderers. `LevelTutorialController.Queue.cs` already binds it per step. Reuse this path; extend only if necessary for extra visual targets or to fix demonstrable stale bounds during animation/retry. `LevelRulesUI.cs` already owns the score and booster references; expose only read-only anchors if needed. `GridController.Stadium.cs` and `BoardObstacle.Stadium.cs` are read-only lesson sources. No new camera, rendering feature, package, or scene asset changes planned.
+
+# Implementation Steps
+1. **Build the common presentation and convert the direct board lessons.** Snapshot all serialized tutorial triggers and references; recheck dependencies for each target and Level 11. Use Level 1’s existing hierarchy as the reference and retain prefab roots, GUIDs, animator and button bindings. Author the rounded title/body cards and stretch, raycast-transparent spotlight in `Level001_Tutorial2`, `Level002_Tutorial1`, `Level004_Tutorial1`, and `Level020_Tutorial1`. Use the existing projector; check mask placement for different board sizes and confirm prompt legibility before continuing. Dependencies: current Level 1 reference prefab and queue binding.
+2. **Apply mechanic-specific lessons and finish remaining assets.** Convert Levels 6, 8, 14/15, and 17 using the same visual treatment. If needed, add an optional serialized HUD-target selector to the existing overlay and resolve the target via `LevelRulesUI` at bind time. Update projected mask windows as camera/queue/UI moves; keep reusable buffers, no global per-frame lookup, and render no dimmer before required windows are valid. Complete the Level 11 split and convert both Level 25 steps plus Level 26, validating each Stadium footprint and prompt against the actual prefab. Dependency: Step 1. Keep implementation batches reviewable, with one consolidated verification pass per batch.
+3. **Run end-to-end verification and report remaining gaps.** Inspect all authored placements, run representative Play Mode gameplay paths using isolated progress, and capture Game View evidence. Correct only tutorial styling, spotlight targeting or copy where evidence calls for it. Dependencies: Steps 1–2. Do not change editor reload settings or build/deploy to a device without separate authorization.
+
+# Verification & Testing
+- Verify references, tutorial order/index and move-to-advance settings for every queue occurrence, including Level 1 step 2, Level 11 versus 14/15, and both Level 25 entries. Confirm hidden Continue buttons stay hidden, no arrows/carets remain, and no visible graphics intercept board/HUD input. Level 1 step 1 stays unchanged.
+- Visually inspect narrow, standard and tall portrait Game Views with actual board/HUD and animation (including 3-column and 7-column boards). Both board and queue head remain bright while surroundings dim; later queued pieces are not intentionally highlighted. Check legible copy, safe-area fit, and no instruction overlap with board/HUD targets. Compare optional HUD highlight alignment across portrait sizes. Check that camera motion, queue updates, and missing/temporarily unready targets do not produce a stale or full-black mask.
+- Play through representative merge, park-land/obstacle, booster, and Stadium lessons with isolated progress; check accepted placement dismisses/advances exactly as before and rejected taps do not advance. Verify Stadium activation and subsequent merges retain existing behavior, without changing what counts as tutorial advancement. Check pause/resume, retry and restoring an in-progress step, and confirm non-tutorial campaign and Endless scenes have no spotlight.
+- Confirm no new compile errors, missing references or interactive regressions. Report which checks actually ran, and explicitly distinguish Editor layout checks, live Play Mode, and any unavailable iPhone verification.

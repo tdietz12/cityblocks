@@ -68,7 +68,7 @@ namespace Gameplay
                 for (int row = 0; row < totalRows; row++)
                 {
                     BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
-                    if (obstacle != null && (obstacle.IsMoving || ShouldFallingObstacleExit(obstacle, column, row))) return true;
+                    if (obstacle != null && (obstacle.IsMoving || StadiumCanFall(column, row) || ShouldFallingObstacleExit(obstacle, column, row))) return true;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -92,7 +92,7 @@ namespace Gameplay
                 for (int row = 0; row < totalRows; row++)
                 {
                     BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
-                    if (obstacle != null && (obstacle.IsMoving || ShouldFallingObstacleExit(obstacle, column, row))) return false;
+                    if (obstacle != null && (obstacle.IsMoving || StadiumCanFall(column, row) || ShouldFallingObstacleExit(obstacle, column, row))) return false;
                     GameObject block = grid[column, row];
                     if (block == null) continue;
                     TowerController tower = block.GetComponent<TowerController>();
@@ -198,9 +198,13 @@ namespace Gameplay
                     Debug.LogWarning("Skipped invalid saved obstacle position.");
                     continue;
                 }
-                BoardObstacle prefab = entry.type == BoardObstacleType.Breakable
-                    ? breakableObstaclePrefab : entry.type == BoardObstacleType.FixedUnbreakable
-                        ? fixedObstaclePrefab : fallingObstaclePrefab;
+                BoardObstacle prefab = entry.type switch
+                {
+                    BoardObstacleType.Breakable => breakableObstaclePrefab,
+                    BoardObstacleType.FixedUnbreakable => fixedObstaclePrefab,
+                    BoardObstacleType.FallingUnbreakable => fallingObstaclePrefab,
+                    _ => null
+                };
                 if (prefab == null)
                 {
                     Debug.LogError("Missing obstacle prefab for " + entry.type);
@@ -276,13 +280,38 @@ namespace Gameplay
                 }
         }
 
+        internal bool HasGravityAfterMerge(IList<Vector2Int> footprint)
+        {
+            foreach (Vector2Int cell in footprint)
+                for (int row = 0; row < totalRows - 1; row++)
+                {
+                    if (grid[cell.x, row] != null && FindLandingRow(cell.x, row) != row) return true;
+                    BoardObstacle obstacle = obstacles == null ? null : obstacles[cell.x, row];
+                    if (obstacle == null) continue;
+                    if (StadiumCanFall(cell.x, row)) return true;
+                    if (obstacle.Type == BoardObstacleType.FallingUnbreakable &&
+                        (FindLandingRow(cell.x, row) != row || ShouldFallingObstacleExit(obstacle, cell.x, row))) return true;
+                }
+            return false;
+        }
+
         public void ResolveGravity(int column, bool dropTowers = true)
         {
             if (column < 0 || column >= totalColumns) return;
             for (int row = 0; row < totalRows - 1; row++)
             {
                 BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
-                if (obstacle == null || obstacle.Type != BoardObstacleType.FallingUnbreakable || obstacle.IsMoving) continue;
+                if (obstacle == null || obstacle.IsMoving) continue;
+                if (obstacle.Type == BoardObstacleType.Stadium)
+                {
+                    int stadiumLanding = FindLandingRow(column, row);
+                    if (stadiumLanding == row) continue;
+                    obstacles[column, row] = null;
+                    obstacles[column, stadiumLanding] = obstacle;
+                    MoveStadium(obstacle, column, stadiumLanding);
+                    continue;
+                }
+                if (obstacle.Type != BoardObstacleType.FallingUnbreakable) continue;
                 if (ShouldFallingObstacleExit(obstacle, column, row))
                 {
                     StartObstacleExit(obstacle);
@@ -313,6 +342,7 @@ namespace Gameplay
         }
 
         private List<GameObject> instantiatedCells = new List<GameObject>();
+        internal IReadOnlyList<GameObject> InstantiatedCells => instantiatedCells;
 
         public void Load(GameSaveData gameSaveData, ProgressionData progressionData)
         {

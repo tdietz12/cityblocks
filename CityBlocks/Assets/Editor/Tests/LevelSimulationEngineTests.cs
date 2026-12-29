@@ -53,8 +53,86 @@ namespace CityBlocks.EditorTests
             s = Place(Make(board)); Check(s.Board[1, 2].Level == 2 && s.Score == 20, "special full-column merge");
             board[1, 2] = Fixed; s = LevelSimulationEngine.Create(Make(board), 1); key = s.ExactKey();
             Check(!LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Place, 1)) && s.ExactKey() == key, "obstacle blocks full column");
+            board = new SimulationPiece[3, 3];
+            board[0, 0] = Tower(1); board[0, 1] = Tower(2); board[2, 0] = Tower(2);
+            s = Place(Make(board));
+            Check(s.LastMerges.Count == 2 && s.LastMerges[1].Absorbed == 2 && s.LastMerges[1].ResultLevel == 4,
+                "a tower above an absorbed piece falls before the next batch, joining the same two-sided match");
+            Check(s.Board[0, 0] == null && s.Board[2, 0] == null && s.Board[1, 0]?.Level == 4 && s.Score == 100,
+                "both side towers are gone and both batches keep their normal scoring");
             MoreRules();
+            StadiumRules();
             return "PASS: " + Assertions + " synthetic numeric assertions; no published levels or services used.";
+        }
+        internal static SimulationPiece Stadium(StadiumTargetPattern pattern) =>
+            new SimulationPiece("stadium-" + pattern, BoardPieceKind.Stadium, stadiumPattern: pattern);
+
+        private static void StadiumRules()
+        {
+            var tap = new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0);
+            var next = new[] { Tower(9), Tower(8), Stadium(StadiumTargetPattern.Neighbors) };
+            foreach (StadiumTargetPattern pattern in Enum.GetValues(typeof(StadiumTargetPattern)))
+            {
+                var board = new SimulationPiece[5, 4];
+                board[1, 0] = Stadium(pattern); board[1, 1] = Tower(5);
+                board[0, 0] = Breakable(1); board[2, 0] = Breakable(2); board[4, 0] = Tower(2);
+                board[0, 1] = Tower(7); board[2, 1] = Stadium(StadiumTargetPattern.Row); board[3, 0] = Fixed;
+                var s = LevelSimulationEngine.Create(Make(board, 1, next), 17);
+                s.LookAheadTurns = 1;
+                int cursor = s.QueueCursor; uint rng = s.EnvironmentRandom.State;
+                string key = s.ExactKey();
+                Check(!LevelSimulationEngine.Apply(s, new SimulationAction(tap.Kind, -1, 0)) && key == s.ExactKey(), "invalid Stadium tap changes nothing");
+                Check(LevelSimulationEngine.Apply(s, tap) && s.StadiumActivations == 1 && s.Placements == 0 && s.BoardMoves == 1 && s.MovesRemaining == 0,
+                    "Stadium activation costs one move, not a placement");
+                Check(s.LookAheadTurns == 0 && s.QueueCursor == cursor && s.EnvironmentRandom.State == rng && s.Queue.Count == 3 &&
+                    s.Queue[2].Piece == next[2] && new LevelSimulationObservation(s).VisibleQueue.Count == 2, "tap ticks Look Ahead without drawing or popping the queue");
+                bool row = pattern == StadiumTargetPattern.Row, column = pattern == StadiumTargetPattern.Column, adjacent = pattern == StadiumTargetPattern.Neighbors;
+                Check(s.Board[1, 0]?.Level == (row ? 5 : 6) && s.Board[4, 0]?.Level == (row ? 3 : 2) &&
+                    s.Board[0, column ? 1 : 0]?.Level == (adjacent ? 8 : 7), "only in-footprint towers upgrade; both supported and falling towers remain");
+                Check(s.Board[2, 0]?.Durability == (column ? 2 : 1) && s.Board[2, 1]?.Piece.Kind == BoardPieceKind.Stadium &&
+                    s.Board[3, 0]?.Piece.Kind == BoardPieceKind.FixedUnbreakable, "one hit to durable lot; no Stadium chain or fixed obstacle damage");
+                Check(s.Score == (column ? 0 : 50) && s.BreakablesRemoved == (column ? 0 : 1) && s.LastMerges.Count == 0 &&
+                    s.RemovedRequired.Contains("board:0:0") != column, "only direct final hits award score and removal provenance");
+                Check(s.Outcome == SimulationOutcome.MovesLimit && !LevelSimulationEngine.Apply(s, tap), "exhausted tap cannot repeat");
+            }
+
+            var cascade = new SimulationPiece[5, 3];
+            cascade[1, 0] = Stadium(StadiumTargetPattern.Row); cascade[1, 1] = Tower(3);
+            cascade[0, 0] = Tower(2); cascade[2, 0] = Breakable(1); cascade[2, 1] = Stadium(StadiumTargetPattern.Neighbors);
+            cascade[1, 2] = Tower(7); cascade[0, 1] = Breakable(2);
+            var state = LevelSimulationEngine.Create(Make(cascade, 0, next), 1);
+            Check(LevelSimulationEngine.Apply(state, tap) && state.Outcome == SimulationOutcome.Playing && state.MovesRemaining == 0, "unlimited tap allowed");
+            Check(state.Score == 90 && state.LastMerges.Count == 1 &&
+                ((state.Board[1, 0]?.Level == 4) ^ (state.Board[0, 0]?.Level == 4)) && state.Board[0, 1]?.Durability == 1 &&
+                state.Board[2, 0]?.Piece.StadiumPattern == StadiumTargetPattern.Neighbors,
+                $"falling merge and off-footprint damage: score={state.Score}, merges={state.LastMerges.Count}, left={state.Board[0, 0]?.Level}, " +
+                $"center={state.Board[1, 0]?.Level}, durability={state.Board[0, 1]?.Durability}, Stadium={state.Board[2, 0]?.Piece.StadiumPattern}");
+
+            var full = new SimulationPiece[3, 3];
+            for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) full[c, r] = Fixed;
+            full[1, 0] = Stadium(StadiumTargetPattern.Row);
+            state = LevelSimulationEngine.Create(Make(full, 1, next), 1);
+            Check(!LevelSimulationEngine.BoardFull(state), "legal Stadium prevents board-full loss");
+            state.MovesRemaining = 0;
+            Check(LevelSimulationEngine.BoardFull(state) && !LevelSimulationEngine.IsLegal(state, tap), "exhausted Stadium does not prevent board-full loss");
+            full[0, 0] = Tower(3);
+            state = LevelSimulationEngine.Create(Make(full, 1, next, new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 4) }), 1);
+            Check(LevelSimulationEngine.Apply(state, tap) && state.Outcome == SimulationOutcome.Won && state.HighestLevel == 4 && state.Score == 0,
+                "last-move direct tower upgrade wins before checking losses");
+
+            var empty = new SimulationPiece[3, 3];
+            var rowStadium = Stadium(StadiumTargetPattern.Row);
+            var columnStadium = new SimulationPiece(rowStadium.Id, BoardPieceKind.Stadium, stadiumPattern: StadiumTargetPattern.Column);
+            Reject(() => Make(empty, queue: new[] { rowStadium, columnStadium }), "same ID cannot describe conflicting Stadium footprints");
+            Check(Make(empty, queue: new[] { rowStadium }).Fingerprint != Make(empty, queue: new[] { columnStadium }).Fingerprint,
+                "definition fingerprint includes the Stadium footprint");
+            state = LevelSimulationEngine.Create(Make(empty, queue: new[] { rowStadium }), 1);
+            var twin = state.Clone(); twin.Queue[0] = new SimulationQueueToken(columnStadium, 0);
+            Check(!state.StateEquals(twin), "state key distinguishes Stadium variants that exist only in visible queue");
+            Check(!LevelSimulationEngine.IsLegal(state, tap) && LevelSimulationEngine.Apply(state, new SimulationAction(SimulationActionKind.Place, 1)) &&
+                state.Board[1, 0]?.Piece == rowStadium && LevelSimulationEngine.IsLegal(state, tap), "queued Stadium is a drop before it is a tap");
+            Check(LevelSimulationEngine.Apply(state, tap) && state.Board[1, 0] == null && state.Score == 0 && state.BoardMoves == 2,
+                "empty activation costs a move and gives no score");
         }
         internal static SimulationPiece[,] CenteredCascadeBoard(int columns = 3, int middle = 1)
         {
@@ -84,7 +162,7 @@ namespace CityBlocks.EditorTests
             Check(cascade.Column == 1 && cascade.Row == 0 && cascade.ResultLevel == 5 && cascade.Absorbed == 2 && cascade.Points == 100,
                 $"tier-3 cascade should absorb both sides at center; got column {cascade.Column}, row {cascade.Row}, tier {cascade.ResultLevel}, absorbed {cascade.Absorbed}, score {cascade.Points}");
             Check(s.LastMerges.Count == 3 && s.LastMerges[2].Points == 210 && s.Board[0, 0] == null && s.Board[2, 0] == null && s.Board[1, 0]?.Level == 7 &&
-                s.FallingRemoved == 4 && s.Score == 740, "three merge batches plus four flat falling-obstacle bonuses");
+                s.FallingRemoved == 4 && s.Score == 540, "three merge batches plus four flat falling-obstacle bonuses");
             s = Place(Make(CenteredCascadeBoard(5, 3)), 3);
             Check(s.LastMerges.Count == 3 && s.LastMerges[1].Column == 3 && s.LastMerges[1].Absorbed == 2 &&
                 s.Board[3, 0]?.Level == 7, "the local match wins even when offset from the board center");
@@ -101,17 +179,17 @@ namespace CityBlocks.EditorTests
             var s = Place(Make(board));
             Check(s.LastMerges.Count == 2 && s.LastMerges[0].ResultLevel == 2 && s.LastMerges[1].ResultLevel == 3, "both chain merges precede support breaking");
             Check(s.LastMerges[0].Row == 1 && s.LastMerges[1].Row == 1, "chain stays at merge row until gravity");
-            Check(s.Board[1, 0].Level == 3 && s.Board[2, 1] == null && s.BreakablesRemoved == 1 && s.Score == 180, "chain then break then drop final state");
+            Check(s.Board[1, 0].Level == 3 && s.Board[2, 1] == null && s.BreakablesRemoved == 1 && s.Score == 130, "chain then break then drop final state");
             board[1, 0] = Breakable(2);
             s = Place(Make(board));
-            Check(s.BreakablesRemoved == 1 && s.Board[1, 0].Level == 3 && s.Score == 180, "two hits yield one removal bonus");
+            Check(s.BreakablesRemoved == 1 && s.Board[1, 0].Level == 3 && s.Score == 130, "two hits yield one removal bonus");
 
             board = new SimulationPiece[3, 3];
             board[0, 0] = Fixed; board[0, 1] = Fixed; board[0, 2] = Tower(2);
             board[1, 1] = Breakable(1); board[1, 2] = Tower(1);
             s = Place(Make(board));
             Check(s.LastMerges.Count == 2 && s.LastMerges[0].Row == 2 && s.LastMerges[1].Row == 2, "full-column chain precedes support breaking");
-            Check(s.Board[1, 0].Level == 3 && s.BreakablesRemoved == 1 && s.Score == 180, "full-column chain final state");
+            Check(s.Board[1, 0].Level == 3 && s.BreakablesRemoved == 1 && s.Score == 130, "full-column chain final state");
 
             board = new SimulationPiece[3, 3];
             board[0, 0] = Tower(2); board[0, 1] = Tower(1); board[1, 0] = Breakable(1);
@@ -124,10 +202,10 @@ namespace CityBlocks.EditorTests
         {
             var board = new SimulationPiece[3, 3]; board[0, 0] = Breakable(2); board[0, 1] = Tower(1); board[1, 0] = Tower(1);
             var s = Place(Make(board)); Check(s.Board[0, 0].Durability == 1 && s.BreakablesRemoved == 0 && s.Score == 30, "per-event damage deduplicated and awards no bonus");
-            board[0, 0] = Breakable(1); s = Place(Make(board)); Check(s.BreakablesRemoved == 1 && s.Score == 130 && s.RemovedRequired.Contains("board:0:0"), "removal awards 100 and records provenance");
+            board[0, 0] = Breakable(1); s = Place(Make(board)); Check(s.BreakablesRemoved == 1 && s.Score == 80 && s.RemovedRequired.Contains("board:0:0"), "removal awards 50 and records provenance");
             board = new SimulationPiece[3, 3]; board[1, 0] = Falling; board[1, 1] = Tower(4);
             s = LevelSimulationEngine.Create(Make(board), 2);
-            Check(s.FallingRemoved == 1 && s.Score == 100 && s.Board[1, 0].Level == 4 && s.Queue.Count == 3, "unconfigured initial exit awards 100 without a replacement");
+            Check(s.FallingRemoved == 1 && s.Score == 50 && s.Board[1, 0].Level == 4 && s.Queue.Count == 3, "unconfigured initial exit awards 50 without a replacement");
             Check(s.Outcome == SimulationOutcome.Playing, "no initial auto-win");
             var weights = new[] { new SimulationWeight(Tower(9), 1), new SimulationWeight(Falling, 0) };
             s = LevelSimulationEngine.Create(Make(board, weighted: weights), 2);

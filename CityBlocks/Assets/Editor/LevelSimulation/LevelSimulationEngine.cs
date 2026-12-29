@@ -6,9 +6,9 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v7-falling-objective-queue-stop";
+        internal const string Version = "numeric-engine-v9-stadium";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
-{
+        {
             var s = new LevelSimulationState(d, seed);
             if (inventory != null)
             {
@@ -70,13 +70,18 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
             if (a.Kind == SimulationActionKind.Continue) return s.Outcome == SimulationOutcome.MovesLimit && s.Definition.MoveLimit > 0;
             if (s.Outcome != SimulationOutcome.Playing) return false;
             if (a.Kind == SimulationActionKind.Place) return CanPlace(s, a.Column);
+            if (a.Kind == SimulationActionKind.ActivateStadium)
+                return HasMovesRemaining(s) && a.Column >= 0 && a.Column < s.Definition.Columns &&
+                    a.Row >= 0 && a.Row < s.Definition.Rows && s.Board[a.Column, a.Row]?.Piece.Kind == BoardPieceKind.Stadium;
             int slot = (int)a.Kind - 1;
             if (slot < 0 || slot >= 4 || s.Inventory[slot] <= 0) return false;
-            if (a.Kind == SimulationActionKind.LookAhead) return s.LookAheadTurns == 0 && (s.Definition.MoveLimit == 0 || s.MovesRemaining > 0);
+            if (a.Kind == SimulationActionKind.LookAhead) return s.LookAheadTurns == 0 && HasMovesRemaining(s);
             if (a.Kind == SimulationActionKind.ExtraTurns) return true; // Runtime can consume it on unlimited levels but grants nothing.
             return a.Column >= 0 && a.Column < s.Definition.Columns && a.Row >= 0 && a.Row < s.Definition.Rows &&
                 s.Board[a.Column, a.Row]?.Piece.Kind == BoardPieceKind.Tower;
         }
+        private static bool HasMovesRemaining(LevelSimulationState s) => s.Definition.MoveLimit == 0 || s.MovesRemaining > 0;
+
         internal static bool Apply(LevelSimulationState s, SimulationAction a, bool recordTrace = true)
         {
             if (!IsLegal(s, a)) return false;
@@ -85,15 +90,16 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
             if (accepted && recordTrace) s.Trace.Add(new SimulationTransition(a, before, s));
             return accepted;
         }
-private static bool ApplyCore(LevelSimulationState s, SimulationAction a)
+        private static bool ApplyCore(LevelSimulationState s, SimulationAction a)
         {
             s.LastMerges.Clear(); s.LastAction = a.ToString();
-if (a.Kind == SimulationActionKind.Continue)
+            if (a.Kind == SimulationActionKind.Continue)
             {
                 s.Continues++; s.NotionalCoins += s.Continues == 1 ? 500 : s.Continues == 2 ? 1000 : 1500;
                 s.MovesRemaining += 5; s.Outcome = SimulationOutcome.Playing; return true;
             }
             if (a.Kind == SimulationActionKind.Place) Place(s, a.Column);
+            else if (a.Kind == SimulationActionKind.ActivateStadium) ActivateStadium(s, a.Column, a.Row);
             else
             {
                 int slot = (int)a.Kind - 1; s.Inventory[slot]--; s.UsedInventory[slot]++;
@@ -106,6 +112,42 @@ if (a.Kind == SimulationActionKind.Continue)
                 }
             }
             Settle(s); Evaluate(s); return true;
+        }
+        private static void ActivateStadium(LevelSimulationState s, int sourceColumn, int sourceRow)
+        {
+            var pattern = s.Board[sourceColumn, sourceRow].Piece.StadiumPattern;
+            var upgrades = new List<SimulationCell>();
+            var breakables = new List<(int c, int r)>();
+            for (int c = 0; c < s.Definition.Columns; c++)
+                for (int r = 0; r < s.Definition.Rows; r++)
+                {
+                    if (!BoardObstacle.StadiumTargetsOffset(pattern, c - sourceColumn, r - sourceRow)) continue;
+                    var target = s.Board[c, r];
+                    if (target?.Piece.Kind == BoardPieceKind.Tower && target.Level < int.MaxValue) upgrades.Add(target);
+                    else if (target?.Piece.Kind == BoardPieceKind.Breakable) breakables.Add((c, r));
+                }
+
+            s.Board[sourceColumn, sourceRow] = null;
+            s.StadiumActivations++;
+            RecordBoardMove(s);
+            foreach (var tower in upgrades)
+            {
+                tower.Level++;
+                s.HighestLevel = Math.Max(s.HighestLevel, tower.Level);
+                tower.MergeRequested = true;
+            }
+            foreach (var (c, r) in breakables)
+            {
+                var obstacle = s.Board[c, r];
+                if (--obstacle.Durability != 0) continue;
+                s.Board[c, r] = null;
+                Remove(s, obstacle, GameController.StadiumRemovalPoints);
+            }
+        }
+        private static void RecordBoardMove(LevelSimulationState s)
+        {
+            if (s.Definition.MoveLimit > 0) s.MovesRemaining = Math.Max(0, s.MovesRemaining - 1);
+            if (s.LookAheadTurns > 0) s.LookAheadTurns--;
         }
         private static void Place(LevelSimulationState s, int c)
         {
@@ -124,8 +166,9 @@ if (a.Kind == SimulationActionKind.Continue)
                 int landing = Landing(s, c, s.Definition.Rows);
                 s.Board[c, landing] = incoming; incoming.MergeRequested = p.Kind == BoardPieceKind.Tower;
             }
-            s.Placements++; if (s.Definition.MoveLimit > 0) s.MovesRemaining = Math.Max(0, s.MovesRemaining - 1);
-            s.Queue.RemoveAt(0); FillQueue(s); if (s.LookAheadTurns > 0) s.LookAheadTurns--;
+            s.Placements++;
+            s.Queue.RemoveAt(0); FillQueue(s);
+            RecordBoardMove(s);
         }
         private static int Landing(LevelSimulationState s, int c, int from)
         {
@@ -133,12 +176,12 @@ if (a.Kind == SimulationActionKind.Continue)
             for (int r = from - 1; r >= 0; r--) { if (s.Board[c, r] != null) break; result = r; }
             return result;
         }
-        private static void Remove(LevelSimulationState s, SimulationCell p)
+        private static void Remove(LevelSimulationState s, SimulationCell p, int points = GameController.ObstacleRemovalPoints)
         {
             if (p.Piece.Kind == BoardPieceKind.Breakable) s.BreakablesRemoved++;
             else if (p.Piece.Kind == BoardPieceKind.FallingUnbreakable) s.FallingRemoved++;
             if (p.Piece.Kind == BoardPieceKind.Breakable || p.Piece.Kind == BoardPieceKind.FallingUnbreakable)
-                s.Score = (int)Math.Min(int.MaxValue, (long)s.Score + GameController.ObstacleRemovalPoints);
+                s.Score = (int)Math.Min(int.MaxValue, (long)s.Score + points);
             if (!string.IsNullOrEmpty(p.RequiredId)) s.RemovedRequired.Add(p.RequiredId);
         }
         private static bool Gravity(LevelSimulationState s)
@@ -149,10 +192,11 @@ if (a.Kind == SimulationActionKind.Continue)
                 for (int c = 0; c < s.Definition.Columns; c++) for (int r = 0; r < s.Definition.Rows; r++)
                 {
                     var p = s.Board[c, r]; if (p == null) continue;
-                    if (phase == 0 ? p.Piece.Kind != BoardPieceKind.FallingUnbreakable : p.Piece.Kind != BoardPieceKind.Tower) continue;
+                    bool exits = p.Piece.Kind == BoardPieceKind.FallingUnbreakable;
+                    if (phase == 0 ? !exits && p.Piece.Kind != BoardPieceKind.Stadium : p.Piece.Kind != BoardPieceKind.Tower) continue;
                     int landing = Landing(s, c, r);
                     if (landing != r) { s.Board[c, r] = null; s.Board[c, landing] = p; changed = true; if (phase == 1) p.MergeRequested = true; }
-                    if (phase == 0 && (landing == 0 || s.Board[c, landing - 1]?.Piece.Kind == BoardPieceKind.FixedUnbreakable))
+                    if (exits && (landing == 0 || s.Board[c, landing - 1]?.Piece.Kind == BoardPieceKind.FixedUnbreakable))
                     {
                         s.Board[c, landing] = null;
                         Remove(s, p);
@@ -216,18 +260,34 @@ if (a.Kind == SimulationActionKind.Continue)
             return false;
         }
 
+        private static bool HasGravityAfterMerge(LevelSimulationState s, List<(int c, int r)> footprint)
+        {
+            foreach (var cell in footprint)
+                for (int row = 0; row < s.Definition.Rows; row++)
+                {
+                    var piece = s.Board[cell.c, row]?.Piece;
+                    if (piece == null) continue;
+                    bool fallingObstacle = piece.Kind == BoardPieceKind.FallingUnbreakable;
+                    if ((piece.Kind == BoardPieceKind.Tower || fallingObstacle || piece.Kind == BoardPieceKind.Stadium) &&
+                        Landing(s, cell.c, row) != row) return true;
+                    if (fallingObstacle && (row == 0 || s.Board[cell.c, row - 1]?.Piece.Kind == BoardPieceKind.FixedUnbreakable)) return true;
+                }
+            return false;
+        }
+
         private static void MergeChain(LevelSimulationState s, int c, int r, SimulationCell p, List<List<(int c, int r)>> batches = null)
         {
             if (batches == null) batches = new List<List<(int c, int r)>>();
-            while (true)
-            {
-                int before = batches.Count;
-                p.MergeRequested = false;
-                Merge(s, c, r, p, batches);
-                if (batches.Count == before) break;
-                for (int row = 0; row < s.Definition.Rows; row++)
-                    if (s.Board[c, row] == p) { r = row; break; }
-            }
+            if (batches.Count == 0 || !HasGravityAfterMerge(s, batches[batches.Count - 1]))
+                while (true)
+                {
+                    int before = batches.Count;
+                    p.MergeRequested = false;
+                    Merge(s, c, r, p, batches);
+                    if (batches.Count == before || HasGravityAfterMerge(s, batches[before])) break;
+                    for (int row = 0; row < s.Definition.Rows; row++)
+                        if (s.Board[c, row] == p) { r = row; break; }
+                }
             foreach (var footprint in batches) Damage(s, footprint);
             if (batches.Count > 0) p.MergeRequested = true;
         }
@@ -289,6 +349,9 @@ if (a.Kind == SimulationActionKind.Continue)
         }
         internal static bool BoardFull(LevelSimulationState s)
         {
+            if (HasMovesRemaining(s))
+                foreach (var cell in s.Board)
+                    if (cell?.Piece.Kind == BoardPieceKind.Stadium) return false;
             for (int c = 0; c < s.Definition.Columns; c++)
             {
                 var p = s.Board[c, s.Definition.Rows - 1];

@@ -96,6 +96,7 @@ namespace CloudServices.Debugging
             dialogRect.offsetMin = new Vector2(12, 12);
             dialogRect.offsetMax = new Vector2(-12, -12);
             var background = _dialog.GetComponent<UnityEngine.UI.Image>();
+            background.pixelsPerUnitMultiplier = 8f;
             background.color = new Color(0.025f, 0.035f, 0.05f, 1);
             background.raycastTarget = true;
             var layout = _dialog.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
@@ -173,6 +174,7 @@ namespace CloudServices.Debugging
                 typeof(UnityEngine.UI.Button), typeof(UnityEngine.UI.LayoutElement));
             host.transform.SetParent(parent, false);
             var image = host.GetComponent<UnityEngine.UI.Image>();
+            image.pixelsPerUnitMultiplier = 8f;
             image.color = new Color(0.18f, 0.24f, 0.30f, 1);
             image.raycastTarget = true;
             var button = host.GetComponent<UnityEngine.UI.Button>();

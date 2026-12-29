@@ -61,7 +61,70 @@ namespace CityBlocks.EditorTests
             CurrentCase = "continues and caps"; ContinuesAndCaps();
             CurrentCase = "error/cancel"; ErrorAndCancel();
             CurrentCase = "replay/export"; ReplayAndExport();
+            CurrentCase = "Stadium timing and replay"; StadiumBatches();
             return "PASS: " + Assertions + " synthetic batch/statistics/replay assertions in " + watch.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture) + " ms\n" + string.Join("\n", notes) + "\nNo published levels, player files or live services used.";
+        }
+        private static void StadiumBatches()
+        {
+            var column = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Column);
+            var board = new SimulationPiece[3, 3];
+            board[0, 0] = column; board[1, 0] = T(4);
+            var goal = new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 50) };
+            var d = Definition(2, board, new[] { T(3), T(9), T(9) }, goal);
+            var search = new BotSearchSettings(2, 200, 3, 1);
+            var s = LevelSimulationEngine.Create(d, 17);
+            var observation = new LevelSimulationObservation(s);
+            foreach (BotPolicyMode policy in Enum.GetValues(typeof(BotPolicyMode)))
+            {
+                var decision = LevelSearchBot.Choose(observation, policy, search);
+                Check(decision.Action.Kind == SimulationActionKind.Place && decision.Action.Column == 0 && decision.Candidates[0].Value.Wins == 1,
+                    "all policies set up the winning blast before tapping");
+            }
+            var batch = Complete(d, new SimulationBatchOptions(4, 42, new[] { BotPolicyMode.None }, new int[4], 3, 0, search));
+            var summary = LevelSimulationReport.Summarize(batch, "None");
+            Check(summary.BeforeContinues.Wins == 4 && summary.AllWinningMoves.Mean == 2, "winning move count includes the Stadium tap");
+            var json = LevelSimulationReplay.ToJson(batch);
+            batch = LevelSimulationReplay.FromJson(json);
+            var run = batch.runs[0];
+            Check(run.placements == 1 && run.stadiumActivations == 1 && run.columnPlacements[0] == 1 && run.BoardMoves == 2 && run.movesRemaining == 0,
+                "tap is not a placement and spends a move");
+            Check(run.actions[1].ToAction().Kind == SimulationActionKind.ActivateStadium && run.actions[1].pieceId == column.Id, "tap records actual Stadium and coordinates");
+            var replay = new LevelSimulationReplay(batch, 0); replay.Seek(replay.ActionCount);
+            Check(replay.StateSnapshot.StateHash() == run.finalHash && replay.StateSnapshot.Score == 50, "portable replay resolves the same blast and cascade");
+            run.actions[1].row = 1;
+            Reject(() => new LevelSimulationReplay(batch, 0).Seek(2), "reject invalid Stadium tap target");
+            run.actions[1].row = 0;
+            run.actions[1].pieceId = "wrong Stadium";
+            Reject(() => new LevelSimulationReplay(batch, 0).Seek(2), "reject invalid Stadium source identity");
+            batch = LevelSimulationReplay.FromJson(json);
+            batch.runs[0].stadiumActivations = 0;
+            Reject(() => LevelSimulationReplay.ValidateBatch(batch), "reject incorrect Stadium activation count");
+            batch = LevelSimulationReplay.FromJson(json);
+            batch.definition.board[0].stadiumPattern = (int)StadiumTargetPattern.Row;
+            Reject(() => LevelSimulationReplay.ValidateBatch(batch), "reject changed Stadium footprint fingerprint");
+
+            board = new SimulationPiece[3, 3];
+            var rowStadium = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Row);
+            board[0, 0] = column; board[1, 0] = rowStadium; board[2, 0] = LevelSimulationEngineTests.Breakable(1);
+            s = LevelSimulationEngine.Create(Definition(1, board, goals: goal), 17);
+            Check(LevelSearchBot.Choose(new LevelSimulationObservation(s), settings: search).Action.ToString() ==
+                new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0).ToString(), "choose the only winning Stadium when two can be tapped");
+
+            board = new SimulationPiece[3, 3]; board[2, 0] = LevelSimulationEngineTests.Breakable(1);
+            d = Definition(2, board, new[] { rowStadium, T(9), T(9) }, goal);
+            batch = Complete(d, new SimulationBatchOptions(1, 42, new[] { BotPolicyMode.None }, new int[4], 3, 0, search));
+            Check(batch.runs[0].outcome == "won" && batch.runs[0].placements == 1 && batch.runs[0].stadiumActivations == 1,
+                "bot can place a queued Stadium then tap it to win");
+            d = Definition(1, board, new[] { rowStadium, T(9), T(9) }, goal);
+            batch = Complete(d, new SimulationBatchOptions(1, 42, new[] { BotPolicyMode.None }, new int[4], 3, 1, search));
+            run = batch.runs[0];
+            Check(run.outcome == "won" && run.beforeContinueOutcome == "moves_limit" && run.continueMovesGranted == 5 &&
+                run.continueMovesUsed == 1 && run.stadiumActivations == 1 && run.movesRemaining == 4,
+                "a Stadium tap debits one virtual continue move without affecting the placement heatmap");
+            Check(LevelSimulationReport.RunsCsv(batch).Contains("stadium_activations,board_moves"), "CSV reports taps and total moves separately");
+            replay = new LevelSimulationReplay(LevelSimulationReplay.FromJson(LevelSimulationReplay.ToJson(batch)), 0);
+            replay.Seek(replay.ActionCount);
+            Check(replay.StateSnapshot.BoardMoves == 2 && replay.StateSnapshot.MovesRemaining == 4, "continued Stadium win replays exactly");
         }
         private static void Statistics()
         {
@@ -135,7 +198,8 @@ private static void ContinuesAndCaps()
     var boosterReplay = new LevelSimulationReplay(boosted, 0); boosterReplay.Seek(boosterReplay.ActionCount);
     Check(boosterReplay.StateSnapshot.MovesRemaining == 2, "booster moves replay independently from continues");
     var falling = LevelSimulationEngineTests.Falling;
-var noScore = Definition(1, queue: new[] { falling, falling, falling }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 1) }, weights: new[] { new SimulationWeight(falling, 1) });
+    var unreachable = new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 2) };
+    var noScore = Definition(1, queue: new[] { falling, falling, falling }, goals: unreachable, weights: new[] { new SimulationWeight(falling, 1) });
     batch = Complete(noScore, Options(2, cap: 100, continues: 3));
     foreach (var row in batch.runs)
         Check(row.outcome == "moves_limit" && row.continues == 3 && row.notionalCoins == 3000 && row.placements == 16 && row.continueMovesGranted == 15 && row.continueMovesUsed == 15, "500/1000/1500 exact recovery ledger");
@@ -145,7 +209,7 @@ var noScore = Definition(1, queue: new[] { falling, falling, falling }, goals: n
     batch = Complete(Definition(board: full), Options(2));
     foreach (var row in batch.runs) Check(row.outcome == "board_full" && row.continues == 0 && row.placements == 0 && row.notionalCoins == 0, "board-full cannot be rescued by more moves");
     replay = new LevelSimulationReplay(batch, 0); Check(replay.ActionCount == 0 && replay.StateSnapshot.Outcome == SimulationOutcome.BoardFull, "zero-action full-board replay");
-    var unlimited = Definition(0, queue: new[] { falling, falling, falling }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 1) }, weights: new[] { new SimulationWeight(falling, 1) });
+    var unlimited = Definition(0, queue: new[] { falling, falling, falling }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 2) }, weights: new[] { new SimulationWeight(falling, 1) });
     batch = Complete(unlimited, Options(2, cap: 3)); summary = LevelSimulationReport.Summarize(batch, "None");
     Check(summary.Capped == 2 && summary.Errors == 0 && summary.Eligible == 2 && summary.EventualCompletion.Value == 0 && !summary.MeanContinues.HasValue, "caps are incomplete; unlimited continues N/A");
     Check(LevelSimulationReport.SummaryCsv(batch).Contains("N/A") && LevelSimulationReport.RunsCsv(batch).Contains("N/A"), "unlimited CSV fields N/A");
@@ -155,7 +219,7 @@ var noScore = Definition(1, queue: new[] { falling, falling, falling }, goals: n
 private static void ErrorAndCancel()
 {
     var falling = LevelSimulationEngineTests.Falling;
-    var d = Definition(0, queue: new[] { falling, falling, falling }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 1) }, weights: new[] { new SimulationWeight(falling, 1) });
+    var d = Definition(0, queue: new[] { falling, falling, falling }, goals: new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 2) }, weights: new[] { new SimulationWeight(falling, 1) });
     var runner = new LevelSimulationBatchRunner(d, Options(100, cap: 10)); runner.Start(); runner.Step(); runner.Cancel();
     Check(runner.Report.status == "cancelled" && runner.Report.runs.Count == 1 && runner.Report.runs[0].outcome == "cancelled" && runner.Report.runs[0].placements == 1, "partial cancelled run retained, future runs not invented");
     var summary = LevelSimulationReport.Summarize(runner.Report, "None");

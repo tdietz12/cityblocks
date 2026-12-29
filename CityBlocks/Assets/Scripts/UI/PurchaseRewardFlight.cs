@@ -56,6 +56,7 @@ namespace UI
                 rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
                 rect.sizeDelta = new Vector2(coinSize, coinSize);
                 var image = host.GetComponent<UnityEngine.UI.Image>();
+                image.pixelsPerUnitMultiplier = 8f;
                 image.sprite = coinSprite;
                 image.preserveAspect = true;
                 image.raycastTarget = false;

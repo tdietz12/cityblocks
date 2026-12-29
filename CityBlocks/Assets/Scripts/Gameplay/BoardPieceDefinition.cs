@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    public enum BoardPieceKind { Tower, Breakable, FixedUnbreakable, FallingUnbreakable }
+    public enum BoardPieceKind { Tower, Breakable, FixedUnbreakable, FallingUnbreakable, Stadium }
 
     [DisallowMultipleComponent]
     public sealed class BoardPieceDefinition : MonoBehaviour

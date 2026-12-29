@@ -97,6 +97,7 @@ namespace Gameplay
             transform.position = position;
             _previewedParkingHits = 0;
             if (Type == BoardObstacleType.Breakable) CreateParkingLotTile();
+            if (Type == BoardObstacleType.Stadium) CreateStadiumArt();
             if (Type == BoardObstacleType.FallingUnbreakable && TryGetComponent(out _fallingVisual))
                 _fallingVisual.ResetDrive();
             RefreshParkingCars(Type == BoardObstacleType.Breakable ? Durability : 0);
@@ -115,13 +116,18 @@ namespace Gameplay
             Durability--;
             ApplyParkingHit();
             RefreshDurabilityPips();
-            // Keep feedback independent of the lot so its final hit can finish after removal.
+            PlayDamageEffect();
+            return Durability <= 0;
+        }
+
+        internal void PlayDamageEffect()
+        {
+            // Keep feedback independent of the lot so it can finish after removal.
             if (Application.isPlaying && _damageEffectPrefab != null)
             {
                 GameObject effect = Instantiate(_damageEffectPrefab, transform.position, Quaternion.identity);
                 effect.transform.localScale = Vector3.Scale(effect.transform.localScale, transform.lossyScale);
             }
-            return Durability <= 0;
         }
 
         private void RefreshDurabilityPips()
@@ -145,7 +151,10 @@ namespace Gameplay
             if (_fallingVisual != null && _fallingVisual.IsDriving)
                 _fallingVisual.AdvanceDrive(deltaTime);
             else if (transform.position != target)
-                transform.position = Vector3.MoveTowards(transform.position, target, deltaTime * _movementSpeed);
+            {
+                if (Type == BoardObstacleType.Stadium) AdvanceStadiumSlide(deltaTime);
+                else transform.position = Vector3.MoveTowards(transform.position, target, deltaTime * _movementSpeed);
+            }
 
             if (_exiting && transform.position == target && (_fallingVisual == null || !_fallingVisual.IsDriving))
             {

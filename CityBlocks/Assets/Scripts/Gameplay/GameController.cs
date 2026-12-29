@@ -474,7 +474,8 @@ namespace Gameplay
 
             if (state == GameState.play)
             {
-                HandlePlayCellHit(col);
+                if (grid.IsStadium(col, row)) TryActivateStadium(col, row);
+                else HandlePlayCellHit(col);
             }
             else if (state == GameState.powerUp)
             {
@@ -676,6 +677,7 @@ namespace Gameplay
         /// </summary>
         private bool CheckLoseCondition_FullGrid()
         {
+            if (HasBoardMovesRemaining && grid.HasStadium()) return false;
             if (queue.towerQueue.Count == 0) return false;
 
             int nextLevel = QueueTowerLevelAt(0);
@@ -811,10 +813,10 @@ namespace Gameplay
             UpdateScoreUI();
         }
 
-        public const int ObstacleRemovalPoints = 100;
+        public const int ObstacleRemovalPoints = 50;
 
         internal void AwardObstacleRemovalScore()
-        {
+{
             score = (int)System.Math.Min(int.MaxValue, (long)score + ObstacleRemovalPoints);
             if (score > recordScore) recordScore = score;
             UpdateScoreUI();

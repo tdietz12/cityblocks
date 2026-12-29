@@ -71,6 +71,58 @@ namespace CityBlocks.EditorTests
             finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
+        public static string RunMergeGravityEditMode()
+        {
+            Assertions = 0;
+            CurrentCase = "runtime gravity handoff after an absorption";
+            var root = new GameObject("Synthetic merge gravity") { hideFlags = HideFlags.HideAndDontSave };
+            root.SetActive(false);
+            try
+            {
+                var grid = root.AddComponent<GridController>();
+                var towers = new GameObject[4, 5];
+                var obstacles = new BoardObstacle[4, 5];
+                Field(grid, "grid", towers);
+                Field(grid, "obstacles", obstacles);
+                Field(grid, "totalColumns", 4);
+                Field(grid, "totalRows", 5);
+                TowerController Tower(int c, int r)
+                {
+                    var obj = new GameObject("Fixture tower");
+                    obj.transform.SetParent(root.transform);
+                    var tower = obj.AddComponent<TowerController>();
+                    tower.col = c; tower.row = r;
+                    Field(tower, "grid", grid);
+                    towers[c, r] = obj;
+                    return tower;
+                }
+                BoardObstacle Obstacle(int c, int r, BoardObstacleType kind)
+                {
+                    var obj = new GameObject("Fixture obstacle");
+                    obj.transform.SetParent(root.transform);
+                    var obstacle = obj.AddComponent<BoardObstacle>();
+                    obstacle.Initialize(kind, c, r, 0, grid.WorldPosition(c, r));
+                    return obstacles[c, r] = obstacle;
+                }
+                var survivor = Tower(1, 0);
+                var fallingTower = Tower(0, 2);
+                var stadium = Obstacle(2, 2, BoardObstacleType.Stadium);
+                var fixedObstacle = Obstacle(3, 2, BoardObstacleType.FixedUnbreakable);
+                var merge = (IEnumerator)typeof(TowerController).GetMethod("Merge", Flags).Invoke(survivor, null);
+                Check(merge.MoveNext(), "first batch starts");
+                var damage = (List<List<Vector2Int>>)typeof(TowerController).GetField("_pendingMergeDamage", Flags).GetValue(survivor);
+                // Represent the state immediately after absorption freed the three support cells.
+                damage.Add(new List<Vector2Int> { new Vector2Int(1, 0), new Vector2Int(0, 1), new Vector2Int(2, 1), new Vector2Int(3, 1) });
+                Check(!merge.MoveNext(), "leave the current chain before it can sample another batch");
+                Check((bool)typeof(TowerController).GetField("drop", Flags).GetValue(fallingTower), "tower above a gap is scheduled to drop");
+                Check(stadium.Row == 0 && obstacles[2, 0] == stadium && stadium.IsMoving, "movable Stadium falls into the opened column");
+                Check(obstacles[3, 2] == fixedObstacle && fixedObstacle.Row == 2, "fixed obstacles do not fall even over a gap");
+                Check(!grid.IsSettled(), "turn cannot settle during the drops");
+                return "PASS: " + Assertions + " runtime merge gravity assertions in Edit Mode.";
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         public static string RunFallingObjectiveQueueEditMode()
         {
             Assertions = 0;
@@ -159,8 +211,8 @@ namespace CityBlocks.EditorTests
                 Check(fallback == catalog.FindTower(1) && game.CaptureQueuePieces()[2].prefabId == fallback.GetComponent<BoardPieceDefinition>().SaveId &&
                     LevelSimulationDefinition.CaptureSynthetic(definition).SelectWeighted(0, excludeFalling: true).Id == fallback.GetComponent<BoardPieceDefinition>().SaveId,
                     "a falling-only weighted pool uses the same catalog fallback in gameplay and simulation");
-                Check(game.score == 100 && game.DisplayedScore == 100 && game.TurnMergeCount == 0 && numeric.Score == 200,
-                    "each falling removal awards 100 without incrementing the combo");
+                Check(game.score == 50 && game.DisplayedScore == 50 && game.TurnMergeCount == 0 && numeric.Score == 100,
+                    "each falling removal awards 50 without incrementing the combo");
 
                 var breakableObject = new GameObject("Two-hit breakable");
                 breakableObject.transform.SetParent(root.transform);
@@ -172,12 +224,12 @@ namespace CityBlocks.EditorTests
                 Field(game.grid, "totalRows", 4);
                 Field(game.grid, "obstacles", obstacles);
                 game.grid.DamageAdjacentBreakables(1, 0);
-                Check(breakable.Durability == 1 && game.score == 100, "partial damage awards nothing");
+                Check(breakable.Durability == 1 && game.score == 50, "partial damage awards nothing");
                 game.grid.DamageAdjacentBreakables(1, 0);
                 game.grid.DamageAdjacentBreakables(1, 0);
-                Check(obstacles[0, 0] == null && game.grid.ObstacleRun.breakablesRemoved == 1 && game.score == 200 &&
-                    game.recordScore == 200 && game.DisplayedScore == 200 && game.TurnMergeCount == 0,
-                    "the final hit awards 100 once and updates the displayed score and record");
+                Check(obstacles[0, 0] == null && game.grid.ObstacleRun.breakablesRemoved == 1 && game.score == 100 &&
+                    game.recordScore == 100 && game.DisplayedScore == 100 && game.TurnMergeCount == 0,
+                    "the final hit awards 50 once and updates the displayed score and record");
                 return "PASS: " + Assertions + " falling queue and obstacle scoring assertions in Edit Mode.";
             }
             finally
@@ -222,6 +274,13 @@ namespace CityBlocks.EditorTests
         private static GameObject Resolve(SimulationPiece p)
         {
             if (p.Kind == BoardPieceKind.Tower) return _catalog.FindTower(p.Level);
+            if (p.Kind == BoardPieceKind.Stadium)
+            {
+                foreach (var prefab in _catalog.Prefabs)
+                    if (BoardPieceDefinition.TryGet(prefab, out var definition, out _) && definition.Kind == BoardPieceKind.Stadium &&
+                        prefab.GetComponent<BoardObstacle>().TargetPattern == p.StadiumPattern) return prefab;
+                throw new InvalidOperationException("Missing Stadium fixture prefab for " + p.StadiumPattern);
+            }
             return _catalog.FindObstacle(p.Kind, p.Durability);
         }
         private static IEnumerator WaitForSettlement()
@@ -257,7 +316,8 @@ namespace CityBlocks.EditorTests
             Check(new HashSet<string>(_run.removedRequiredPieceIds).SetEquals(_numeric.RemovedRequired), "required occurrence progress");
             var queue = _game.CaptureQueuePieces(); Check(queue.Count == _numeric.Queue.Count && _game.QueueIndex == _numeric.QueueCursor, "queue count/cursor");
             for (int i = 0; i < queue.Count; i++) Check(queue[i].prefabId == _numeric.Queue[i].Piece.Id && queue[i].orderedEntryIndex == _numeric.Queue[i].OrderedIndex, "queue identity " + i);
-            Check(_game.TotalMoves == _numeric.Placements, "placement counts");
+            Check(_game.TotalMoves == _numeric.BoardMoves, "total board moves, including Stadium activations");
+            Check(_game.LookAheadTurnsRemaining == _numeric.LookAheadTurns, "Look Ahead duration");
             var session = _root.GetComponent<LevelSession>();
             if (session == null)
             {
@@ -370,11 +430,36 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
             Check(batches[0] == (3, true) && mergePoints[0] == 30, "opening tier 3 in center; actual=" + batches[0]);
             Check(batches[1] == (5, true) && mergePoints[1] == 100, "both tier-3 sides absorbed by center; actual=" + batches[1]);
             Check(batches[2] == (7, true) && mergePoints[2] == 210, "both tier-5 sides absorbed; actual=" + batches[2]);
-            Check(_run.fallingUnbreakablesRemoved == 4 && _game.score == 740 && _game.DisplayedScore == 740,
-                "four exits award exactly 400 on top of 340 merge points; actual=" + _game.score);
+            Check(_run.fallingUnbreakablesRemoved == 4 && _game.score == 540 && _game.DisplayedScore == 540,
+                "four exits award exactly 200 on top of 340 merge points; actual=" + _game.score);
             Compare();
-            Cleanup(); yield return null;
-        }
+           Cleanup(); yield return null;
+
+           foreach (StadiumTargetPattern pattern in Enum.GetValues(typeof(StadiumTargetPattern)))
+           {
+               CurrentCase = "synthetic Stadium " + pattern;
+               var board = new SimulationPiece[5, 4];
+               board[1, 0] = LevelSimulationEngineTests.Stadium(pattern);
+               board[1, 1] = LevelSimulationEngineTests.Tower(3);
+               board[0, 0] = LevelSimulationEngineTests.Tower(2);
+               board[2, 0] = LevelSimulationEngineTests.Breakable(1);
+               board[2, 1] = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Neighbors);
+               board[3, 0] = LevelSimulationEngineTests.Breakable(2);
+               board[4, 0] = LevelSimulationEngineTests.Fixed;
+               board[4, 1] = LevelSimulationEngineTests.Falling;
+               Setup(board, new[] { LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Column),
+                   LevelSimulationEngineTests.Tower(9), LevelSimulationEngineTests.Tower(9) });
+               yield return WaitForSettlement(); Compare();
+               Field(_game, "lookAheadTurnsRemaining", 1);
+               _numeric.LookAheadTurns = 1;
+               typeof(GameController).GetMethod("TryActivateStadium", Flags).Invoke(_game, new object[] { 1, 0 });
+               Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.ActivateStadium, 1, 0)), "numeric Stadium tap accepted");
+               yield return WaitForSettlement(); Compare();
+               Check(_game.TotalMoves == 1 && _numeric.Placements == 0 && _numeric.StadiumActivations == 1,
+                   "tap spent one move without placing the queued Stadium");
+               Cleanup(); yield return null;
+           }
+       }
 public static void Cleanup()
         {
             if (_game != null) _game.StopAllCoroutines();

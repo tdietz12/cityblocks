@@ -662,7 +662,8 @@ namespace UI
                 rt.SetParent(_vfxContainer, false);
                 rt.SetAsFirstSibling();
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-                Image img = go.GetComponent<Image>();
+                UnityEngine.UI.Image img = go.GetComponent<UnityEngine.UI.Image>();
+                img.pixelsPerUnitMultiplier = 8f;
                 img.sprite = squareRingSprite;
                 img.raycastTarget = false;
                 go.SetActive(false);
@@ -693,7 +694,8 @@ namespace UI
                 RectTransform rt = go.GetComponent<RectTransform>();
                 rt.SetParent(_vfxContainer, false);
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-                Image img = go.GetComponent<Image>();
+                UnityEngine.UI.Image img = go.GetComponent<UnityEngine.UI.Image>();
+                img.pixelsPerUnitMultiplier = 8f;
                 img.sprite = squareRingSprite;
                 img.raycastTarget = false;
                 go.SetActive(false);

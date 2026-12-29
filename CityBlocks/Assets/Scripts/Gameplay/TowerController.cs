@@ -32,8 +32,12 @@ namespace Gameplay
         public delegate void TowerLevelUpEvent(int towerLevel);
         public event TowerLevelUpEvent onTowerLevelUpEvent;
 
+        private const float DefaultSlideDuration = 0.14f;
         [Header("Motion")]
-        [SerializeField, Min(0f)] private float _slideDuration = 0.14f;
+        [SerializeField, Min(0f)] private float _slideDuration = DefaultSlideDuration;
+        internal static float SlideDurationFor(TowerController tower, float distance) =>
+            (tower != null ? tower._slideDuration : DefaultSlideDuration) * Mathf.Clamp(distance, 0.8f, 1.2f);
+        internal static float SlideEase(float t) => t * t * (3f - 2f * t);
         [SerializeField, Min(0f)] private float _absorptionDuration = 0.12f;
         [Tooltip("Pause before triggering any merge.")]
         [SerializeField, Min(0f)] private float _preMergeDelay = 0.1f;
@@ -211,13 +215,13 @@ namespace Gameplay
         private IEnumerator SlideTo(Vector3 target)
         {
             Vector3 start = transform.position;
-            float duration = _slideDuration * Mathf.Clamp(Vector3.Distance(start, target), 0.8f, 1.2f);
+            float duration = SlideDurationFor(this, Vector3.Distance(start, target));
             float elapsed = 0f;
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
-                transform.position = Vector3.LerpUnclamped(start, target, t * t * (3f - 2f * t));
+                transform.position = Vector3.LerpUnclamped(start, target, SlideEase(t));
                 yield return null;
             }
             transform.position = target;
@@ -349,7 +353,7 @@ namespace Gameplay
             merge = true;
         }
 
-        private readonly List<List<Vector2Int>> _pendingMergeDamage = new List<List<Vector2Int>>();
+        private readonly List<List<Vector2Int>> _pendingMergeDamage= new List<List<Vector2Int>>();
 
         private void QueueMergeDamage(List<Vector2Int> cells)
         {
@@ -365,6 +369,8 @@ namespace Gameplay
                 int rowBefore = row;
                 yield return MergeBatch();
                 if (_pendingMergeDamage.Count == batchesBefore) break;
+                // Drop unsupported pieces before selecting another batch from a stale board layout.
+                if (grid.HasGravityAfterMerge(_pendingMergeDamage[batchesBefore])) break;
                 if (row == rowBefore && _horizontalChainDelay > 0f && _absorptionDuration > 0f)
                     yield return new WaitForSeconds(_horizontalChainDelay);
             }
@@ -515,8 +521,14 @@ namespace Gameplay
 
         private void PlayMergeFeedback()
         {
-            if (levelUpEffectPrefab != null) Instantiate(levelUpEffectPrefab, transform.position, Quaternion.identity);
+            PlayLevelUpEffect();
             grid.NotifyMergeCompleted();
+        }
+
+        internal void PlayLevelUpEffect()
+        {
+            if (Application.isPlaying && levelUpEffectPrefab != null)
+                Instantiate(levelUpEffectPrefab, transform.position, Quaternion.identity);
         }
 
         private void AddMatchingNeighbour(List<TowerController> matches, int column, int targetRow)

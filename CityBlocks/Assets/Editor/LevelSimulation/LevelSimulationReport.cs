@@ -96,17 +96,17 @@ namespace CityBlocks.LevelSimulation
             foreach (var row in batch.runs)
             {
                 if (row == null || row.policy != policy) continue;
-                if (row.placements < 0 || row.continues < 0 || row.notionalCoins < 0) throw new ArgumentException("Invalid run counters.");
+                if (row.placements < 0 || row.stadiumActivations < 0 || row.continues < 0 || row.notionalCoins < 0) throw new ArgumentException("Invalid run counters.");
                 result.Recorded++; result.NotionalCoins = checked(result.NotionalCoins + row.notionalCoins);
                 if (GameOutcome(row.beforeContinueOutcome) || row.beforeContinueOutcome == "capped")
                 {
-                    firstEligible++; if (row.beforeContinueOutcome == "won") { firstWins++; firstMoves.Add(row.placements); }
+                    firstEligible++; if (row.beforeContinueOutcome == "won") { firstWins++; firstMoves.Add(row.BoardMoves); }
                 }
                 if (row.outcome == "cancelled") { result.Cancelled++; continue; }
                 if (!GameOutcome(row.outcome) && row.outcome != "capped") { result.Errors++; continue; }
                 result.Eligible++; continues += row.continues;
                 result.ContinueHistogram[Math.Min(3, row.continues)]++;
-                if (row.outcome == "won") { wins++; winningContinues += row.continues; winningMoves.Add(row.placements); }
+                if (row.outcome == "won") { wins++; winningContinues += row.continues; winningMoves.Add(row.BoardMoves); }
                 if (row.outcome == "capped") result.Capped++;
                 if (row.outcome == "board_full") result.BoardFull++;
                 if (row.outcome == "moves_limit") result.MovesLimit++;
@@ -157,7 +157,7 @@ N(b.Samples), N(b.HasSamples ? (double?)(b.Value * 100) : null), N(b.HasSamples 
         }
         internal static string RunsCsv(SimulationBatchRecord batch)
         {
-            var text = new StringBuilder("level,batch_status,policy,run_index,environment_seed,policy_seed,before_continue_outcome,final_outcome,finish_reason,placements,decisions,score,highest_level,moves_remaining,continues,notional_coins,continue_moves_granted,continue_moves_used,booster_moves_granted,booster_moves_used,peak_settled_occupancy,minimum_legal_columns,merge_events,maximum_chain,maximum_batch,search_nodes,cache_hits,budget_limited_decisions,timed_out_decisions,decision_ms,elapsed_ms,unfinished_objectives,error,initial_hash,final_hash,trace_complete,campaign_position\n");
+            var text = new StringBuilder("level,batch_status,policy,run_index,environment_seed,policy_seed,before_continue_outcome,final_outcome,finish_reason,placements,decisions,score,highest_level,moves_remaining,continues,notional_coins,continue_moves_granted,continue_moves_used,booster_moves_granted,booster_moves_used,peak_settled_occupancy,minimum_legal_columns,merge_events,maximum_chain,maximum_batch,search_nodes,cache_hits,budget_limited_decisions,timed_out_decisions,decision_ms,elapsed_ms,unfinished_objectives,error,initial_hash,final_hash,trace_complete,campaign_position,stadium_activations,board_moves\n");
             bool bounded = batch.definition.moveLimit > 0;
             foreach (var r in batch.runs)
 {
@@ -168,6 +168,8 @@ bounded ? N(r.continues) : "N/A", bounded ? r.notionalCoins.ToString(CultureInfo
                     r.searchNodes.ToString(CultureInfo.InvariantCulture), r.cacheHits.ToString(CultureInfo.InvariantCulture), N(r.budgetLimitedDecisions), N(r.timedOutDecisions), N(r.decisionMilliseconds), N(r.elapsedMilliseconds),
                     Csv(string.Join("; ", r.unfinishedObjectives)), Csv(r.error), Csv(r.initialHash), Csv(r.finalHash), r.traceComplete ? "true" : "false" };
                 values.Add(batch.definition.catalogMetadataVersion == 1 && batch.definition.campaignPosition > 0 ? N(batch.definition.campaignPosition) : "N/A");
+                values.Add(N(r.stadiumActivations));
+                values.Add(N(r.BoardMoves));
                 text.AppendLine(string.Join(",", values));
             }
             return text.ToString();

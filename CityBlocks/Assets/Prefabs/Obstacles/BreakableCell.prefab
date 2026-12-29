@@ -67,6 +67,13 @@ MonoBehaviour:
   - {fileID: 6648130648845107364, guid: a68b3bdd2fe86114091e415d7d827322, type: 3}
   - {fileID: 3791475520124612794, guid: 64238a7e71bebfa47a9f826fe55e27ea, type: 3}
   _carScale: {x: 1, y: 1, z: 1}
+  _stadiumTargetPattern: 0
+  _stadiumDotSprite: {fileID: 0}
+  _stadiumBadgeBackgroundSprite: {fileID: 0}
+  _stadiumBadgeOverlayMaterial: {fileID: 0}
+  _stadiumPrefabs: []
+  _stadiumFallback: {fileID: 0}
+  _stadiumFootprint: 0.9
   _durabilityBadge: {fileID: 3478507166790221081}
   durabilityPips:
   - {fileID: 6599149434618346714}

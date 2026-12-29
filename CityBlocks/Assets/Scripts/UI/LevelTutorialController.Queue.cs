@@ -72,6 +72,16 @@ namespace UI
             if (rect != null) { rect.localScale = Vector3.one; rect.localPosition = Vector3.zero; }
             currentStepComponent = currentStepInstance.GetComponent<TutorialStep>();
             if (currentStepComponent != null) currentStepComponent.ValidateAndApply();
+            var spotlight = currentStepInstance.GetComponentInChildren<TutorialPlacementSpotlight>(true);
+            if (spotlight != null)
+            {
+                if (rulesUI != null)
+                {
+                    spotlight.SetHudTarget(rulesUI.GetTutorialHudTarget(spotlight.Focus));
+                    spotlight.SetScoreTarget(rulesUI.GetTutorialHudTarget(TutorialPlacementSpotlight.HudFocus.Score));
+                }
+                spotlight.Bind(game);
+            }
             UnityEngine.UI.Button button = currentStepComponent != null && currentStepComponent.continueButton != null
                 ? currentStepComponent.continueButton : currentStepInstance.GetComponentInChildren<UnityEngine.UI.Button>(true);
             if (button != null) button.onClick.AddListener(AdvanceQueueStep);

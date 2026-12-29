@@ -15,7 +15,8 @@ namespace Gameplay
                 case BoardPieceKind.Breakable: return BoardObstacleType.Breakable;
                 case BoardPieceKind.FixedUnbreakable: return BoardObstacleType.FixedUnbreakable;
                 case BoardPieceKind.FallingUnbreakable: return BoardObstacleType.FallingUnbreakable;
-                default: throw new ArgumentException("A numbered tower is not an obstacle.");
+                case BoardPieceKind.Stadium: return BoardObstacleType.Stadium;
+                default: throw new ArgumentException("The piece kind is not a supported obstacle.");
             }
         }
 
@@ -122,7 +123,13 @@ namespace Gameplay
             }
             else if (run.obstacles != null) foreach (ObstacleSaveData obstacle in run.obstacles)
             {
-                BoardPieceKind kind = obstacle.type == BoardObstacleType.Breakable ? BoardPieceKind.Breakable : obstacle.type == BoardObstacleType.FixedUnbreakable ? BoardPieceKind.FixedUnbreakable : BoardPieceKind.FallingUnbreakable;
+                BoardPieceKind kind = obstacle.type switch
+                {
+                    BoardObstacleType.Breakable => BoardPieceKind.Breakable,
+                    BoardObstacleType.FixedUnbreakable => BoardPieceKind.FixedUnbreakable,
+                    BoardObstacleType.FallingUnbreakable => BoardPieceKind.FallingUnbreakable,
+                    _ => throw new InvalidOperationException("Unsupported legacy obstacle " + obstacle.type + ". Saved progress has not been reset.")
+                };
                 GameObject prefab = catalog.FindObstacle(kind, obstacle.durability);
                 if (prefab == null) throw new InvalidOperationException("Cannot resolve saved obstacle " + obstacle.type + ". Saved progress has not been reset.");
                 obstacles.Add(new ObstacleSaveData { prefabId = prefab.GetComponent<BoardPieceDefinition>().SaveId, type = obstacle.type, column = obstacle.column, row = obstacle.row, durability = obstacle.durability, requiredPieceId = obstacle.requiredPieceId });

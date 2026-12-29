@@ -180,7 +180,7 @@ namespace Gameplay
             foreach (GameObject prefab in PieceCatalog.Prefabs)
             {
                 BoardPieceDefinition piece = prefab.GetComponent<BoardPieceDefinition>();
-                if (!piece.CanEnterQueue || piece.Kind == BoardPieceKind.FallingUnbreakable) continue;
+                if (!piece.CanEnterQueue || piece.Kind == BoardPieceKind.FallingUnbreakable || piece.Kind == BoardPieceKind.Stadium) continue;
                 if (fallback == null) fallback = prefab;
                 if (piece.Kind != BoardPieceKind.Tower || piece.TowerLevel >= lowestTower) continue;
                 fallback = prefab;

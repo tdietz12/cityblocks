@@ -179,11 +179,16 @@ namespace Gameplay
             return true;
         }
 
+        private void RecordBoardMove()
+        {
+            if (LevelFlow.ActiveSession != null) LevelFlow.ActiveSession.RecordMove();
+            if (lookAheadTurnsRemaining > 0 && --lookAheadTurnsRemaining == 0) queue.visibleCount = 2;
+        }
+
         private void FinishPiecePlacement(int column)
         {
             if (!UsesPrefabQueue || queue.towerQueue.Count < 3) AddNextQueuePiece();
-            if (LevelFlow.ActiveSession != null) LevelFlow.ActiveSession.RecordMove();
-            if (lookAheadTurnsRemaining > 0 && --lookAheadTurnsRemaining == 0) queue.visibleCount = 2;
+            RecordBoardMove();
             int lastVisibleIndex = Mathf.Min(queue.visibleCount, queue.towerQueue.Count) - 1;
             if (lastVisibleIndex >= 0 && queue.towerQueue[lastVisibleIndex] != null)
             {

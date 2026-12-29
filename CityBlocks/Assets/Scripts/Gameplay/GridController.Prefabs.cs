@@ -97,7 +97,8 @@ namespace Gameplay
             obstacle.transform.localScale = PieceScale;
             obstacle.SetSaveIdentity(record.prefabId, record.orderedEntryIndex >= 0 ? "queue:" + record.orderedEntryIndex : null);
             obstacle.Initialize(PrefabRunPersistence.ObstacleType(piece.Kind), column, landing, piece.Durability, VisualEntryPosition(column));
-            obstacle.MoveTo(landing, WorldPosition(column, landing));
+            if (piece.Kind == BoardPieceKind.Stadium) MoveStadium(obstacle, column, landing);
+            else obstacle.MoveTo(landing, WorldPosition(column, landing));
             obstacles[column, landing] = obstacle;
             obstacle.enabled = true;
         }

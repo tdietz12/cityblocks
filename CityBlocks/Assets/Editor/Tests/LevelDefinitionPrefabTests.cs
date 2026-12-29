@@ -26,7 +26,9 @@ namespace CityBlocks.EditorTests
                 Check(!EditorApplication.isPlaying && !EditorApplication.isCompiling, "Edit Mode and clean compilation");
                 BoardPieceCatalog catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>(EditorTools.BoardPiecePrefabSetup.CatalogPath);
                 Check(catalog != null && catalog.IsValid(out _), "Catalog validates");
-                Check(catalog.Prefabs.Count == 35, "30 numbered towers and 5 obstacles registered");
+                Check(catalog.Prefabs.Count == 36, "30 numbered towers and 6 obstacles registered");
+                Check(catalog.Resolve("stadium") == catalog.FindObstacle(BoardPieceKind.Stadium) && catalog.Resolve("stadium") != null,
+                    "Stadium is registered under its stable identity");
                 for (int towerLevel = 1; towerLevel <= 30; towerLevel++)
                 {
                     string path = "Assets/Resources/" + towerLevel + ".prefab";

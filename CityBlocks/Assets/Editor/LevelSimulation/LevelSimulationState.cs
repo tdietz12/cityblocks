@@ -6,11 +6,12 @@ using Gameplay;
 namespace CityBlocks.LevelSimulation
 {
     internal enum SimulationOutcome { Playing, Won, MovesLimit, BoardFull, Error, Capped }
-    internal enum SimulationActionKind { Place, Delete, LevelUp, LookAhead, ExtraTurns, Continue }
+    internal enum SimulationActionKind { Place, Delete, LevelUp, LookAhead, ExtraTurns, Continue, ActivateStadium }
     internal readonly struct SimulationAction
     {
         internal readonly SimulationActionKind Kind;
         internal readonly int Column, Row;
+        internal bool IsBoardMove => Kind == SimulationActionKind.Place || Kind == SimulationActionKind.ActivateStadium;
         internal SimulationAction(SimulationActionKind kind, int column = 0, int row = 0) { Kind = kind; Column = column; Row = row; }
         public override string ToString() => Kind + ":" + Column + ":" + Row;
     }
@@ -50,6 +51,8 @@ namespace CityBlocks.LevelSimulation
         internal int MovesRemaining { get; }
         internal int MoveLimit { get; }
         internal int Placements { get; }
+        internal int StadiumActivations { get; }
+        internal int BoardMoves => Placements + StadiumActivations;
         internal SimulationOutcome Outcome { get; }
         internal int Score { get; }
 internal int HighestLevel { get; }
@@ -69,6 +72,7 @@ internal int HighestLevel { get; }
                 _board[c, r] = new SimulationVisibleCell(state.Board[c, r]);
             }
             MoveLimit = state.Definition.MoveLimit; Placements = state.Placements; Outcome = state.Outcome;
+            StadiumActivations = state.StadiumActivations;
             MovesRemaining = state.MovesRemaining; Score = state.Score; HighestLevel = state.HighestLevel; LookAheadTurns = state.LookAheadTurns;
 var queue = new List<SimulationPiece>();
             for (int i = 0; i < Math.Min(state.Queue.Count, LookAheadTurns > 0 ? 3 : 2); i++) queue.Add(state.Queue[i].Piece);
@@ -111,6 +115,8 @@ internal SimulationCell[,] Board;
         internal SimulationOutcome? FirstFailure;
         internal List<SimulationMergeEvent> LastMerges = new List<SimulationMergeEvent>();
         internal string LastAction;
+        internal int StadiumActivations;
+        internal int BoardMoves => Placements + StadiumActivations;
         internal List<SimulationTransition> Trace = new List<SimulationTransition>();
         internal LevelSimulationState(LevelSimulationDefinition definition, uint seed)
 { Definition = definition; Board = new SimulationCell[definition.Columns, definition.Rows]; EnvironmentRandom = new LevelSimulationRandom(seed); MovesRemaining = definition.MoveLimit; }
@@ -133,12 +139,20 @@ internal SimulationCell[,] Board;
                 .Append('|').Append(QueueCursor).Append('|').Append(NextIdentity).Append('|').Append(EnvironmentRandom.State)
                 .Append('|').Append(BreakablesRemoved).Append('|').Append(FallingRemoved).Append('|').Append(LookAheadTurns)
                 .Append('|').Append(Continues).Append('|').Append(NotionalCoins).Append('|').Append((int)Outcome).Append('|').Append(FirstFailure);
+            if (StadiumActivations != 0) s.Append("|stadium-activations:").Append(StadiumActivations);
             foreach (var p in Board)
             {
-                s.Append('|'); if (p != null) s.Append(p.Piece.Id.Length).Append(':').Append(p.Piece.Id).Append(':').Append(p.Level).Append(':')
+                s.Append('|');
+                if (p == null) continue;
+                s.Append(p.Piece.Id.Length).Append(':').Append(p.Piece.Id).Append(':').Append(p.Level).Append(':')
                     .Append(p.Durability).Append(':').Append(p.Identity).Append(':').Append(p.MergeRequested).Append(':').Append(p.RequiredId);
+                if (p.Piece.Kind == BoardPieceKind.Stadium) s.Append(":stadium:").Append((int)p.Piece.StadiumPattern);
             }
-            foreach (var q in Queue) s.Append('|').Append(q.Piece.Id.Length).Append(':').Append(q.Piece.Id).Append(':').Append(q.OrderedIndex);
+            foreach (var q in Queue)
+            {
+                s.Append('|').Append(q.Piece.Id.Length).Append(':').Append(q.Piece.Id).Append(':').Append(q.OrderedIndex);
+                if (q.Piece.Kind == BoardPieceKind.Stadium) s.Append(":stadium:").Append((int)q.Piece.StadiumPattern);
+            }
             foreach (var v in Inventory) s.Append('|').Append(v); foreach (var v in UsedInventory) s.Append('|').Append(v);
             var required = new List<string>(RemovedRequired); required.Sort(StringComparer.Ordinal);
             foreach (var id in required) s.Append('|').Append(id.Length).Append(':').Append(id);

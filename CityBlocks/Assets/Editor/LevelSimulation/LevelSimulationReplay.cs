@@ -8,10 +8,10 @@ namespace CityBlocks.LevelSimulation
     [Serializable] internal sealed class SimulationPieceRecord
     {
         public string id;
-        public int kind, level, durability, column = -1, row = -1;
-        internal SimulationPiece ToPiece() => new SimulationPiece(id, (BoardPieceKind)kind, level, durability);
+        public int kind, level, durability, stadiumPattern, column = -1, row = -1;
+        internal SimulationPiece ToPiece() => new SimulationPiece(id, (BoardPieceKind)kind, level, durability, (StadiumTargetPattern)stadiumPattern);
         internal static SimulationPieceRecord Capture(SimulationPiece p, int c = -1, int r = -1) => new SimulationPieceRecord
-            { id = p.Id, kind = (int)p.Kind, level = p.Level, durability = p.Durability, column = c, row = r };
+            { id = p.Id, kind = (int)p.Kind, level = p.Level, durability = p.Durability, stadiumPattern = (int)p.StadiumPattern, column = c, row = r };
     }
     [Serializable] internal sealed class SimulationWeightRecord { public SimulationPieceRecord piece; public double weight; }
     [Serializable] internal sealed class SimulationGoalRecord { public int type, target; public bool useTarget; }
@@ -23,6 +23,7 @@ namespace CityBlocks.LevelSimulation
         public List<SimulationPieceRecord> board = new List<SimulationPieceRecord>();
         public List<SimulationPieceRecord> ordered = new List<SimulationPieceRecord>();
         public List<SimulationWeightRecord> weighted = new List<SimulationWeightRecord>();
+        public List<SimulationPieceRecord> nonFallingFallback = new List<SimulationPieceRecord>();
         public List<SimulationGoalRecord> objectives = new List<SimulationGoalRecord>();
     }
     [Serializable] internal sealed class SimulationActionRecord
@@ -38,7 +39,8 @@ internal SimulationAction ToAction() => new SimulationAction((SimulationActionKi
         public string policy, outcome, beforeContinueOutcome, finishReason, error, initialHash, finalHash;
         public uint environmentSeed, policySeed;
         public bool traceComplete = true;
-        public int placements, decisions, score, highestLevel, movesRemaining, continues, breakablesRemoved, fallingRemoved;
+        public int placements, stadiumActivations, decisions, score, highestLevel, movesRemaining, continues, breakablesRemoved, fallingRemoved;
+        internal int BoardMoves => checked(placements + stadiumActivations);
 public long notionalCoins;
         public int continueMovesGranted, continueMovesUsed, boosterMovesGranted, boosterMovesUsed;
         public int peakOccupancy, minimumLegalColumns, mergeEvents, maximumChain, maximumBatch;
@@ -59,7 +61,7 @@ public long notionalCoins;
     }
     [Serializable] internal sealed class SimulationBatchRecord
     {
-        public int formatVersion = 1;
+        public int formatVersion = LevelSimulationReplay.FormatVersion;
         public string simulatorVersion, policyVersion, randomVersion, status, note;
         public SimulationDefinitionRecord definition;
         public SimulationBatchSettingsRecord settings;
@@ -67,7 +69,7 @@ public long notionalCoins;
     }
     internal sealed class LevelSimulationReplay
     {
-        internal const int FormatVersion = 1;
+        internal const int FormatVersion = 2;
         internal static SimulationDefinitionRecord CaptureDefinition(LevelSimulationDefinition d)
         {
             var record = new SimulationDefinitionRecord { number = d.LevelNumber, columns = d.Columns, rows = d.Rows,
@@ -77,6 +79,7 @@ public long notionalCoins;
                 if (d.StartingAt(c, r) != null) record.board.Add(SimulationPieceRecord.Capture(d.StartingAt(c, r), c, r));
             foreach (var p in d.Ordered) record.ordered.Add(SimulationPieceRecord.Capture(p));
             foreach (var w in d.Weighted) record.weighted.Add(new SimulationWeightRecord { piece = SimulationPieceRecord.Capture(w.Piece), weight = w.Weight });
+            if (d.NonFallingQueueFallback != null) record.nonFallingFallback.Add(SimulationPieceRecord.Capture(d.NonFallingQueueFallback));
             foreach (var g in d.Objectives) record.objectives.Add(new SimulationGoalRecord { type = (int)g.Type, target = g.Target, useTarget = g.UseTarget });
             return record;
         }
@@ -101,8 +104,12 @@ public long notionalCoins;
             if (record.catalogMetadataVersion < 0 || record.catalogMetadataVersion > 1 || record.campaignPosition < 0 ||
                 (record.catalogMetadataVersion == 0 && record.campaignPosition != 0))
                 throw new ArgumentException("Unsupported captured catalog metadata.");
+            var fallback = record.nonFallingFallback;
+            if (fallback != null && (fallback.Count > 1 || (fallback.Count == 1 && fallback[0] == null)))
+                throw new ArgumentException("Invalid captured queue fallback.");
             var d = new LevelSimulationDefinition(record.number, record.moveLimit, board, ordered, weighted, goals, record.sourceGuid,
-                record.catalogMetadataVersion == 1 ? record.campaignPosition : 0);
+                record.catalogMetadataVersion == 1 ? record.campaignPosition : 0,
+                fallback?.Count == 1 ? fallback[0].ToPiece() : null);
             if (d.Fingerprint != record.fingerprint) throw new ArgumentException("Captured level fingerprint does not match its data.");
             return d;
         }
@@ -123,13 +130,16 @@ public long notionalCoins;
             if (Array.IndexOf(new[] { "ready", "running", "completed", "cancelled", "error" }, batch.status) < 0 || batch.runs.Count > options.Runs * options.Policies.Count ||
                 (batch.status == "completed" && batch.runs.Count != options.Runs * options.Policies.Count))
                 throw new ArgumentException("Invalid captured batch status/count.");
-RestoreDefinition(batch.definition);
-            var unique = new HashSet<string>(); int inventory = 0; foreach (int n in s.inventory) inventory += n;
-            foreach (var row in batch.runs)
-            {
-                if (row == null || row.runIndex < 0 || row.runIndex >= s.runs || Array.IndexOf(s.policies, row.policy) < 0 ||
-                    !unique.Add(row.runIndex + ":" + row.policy) || row.actions == null || row.actions.Count > s.maxPlacements + inventory + s.maxContinues ||
-                    row.placements < 0 || row.placements > s.maxPlacements || row.continues < 0 || row.continues > s.maxContinues || row.score < 0 || row.highestLevel < 0 || row.notionalCoins < 0 ||
+var definition = RestoreDefinition(batch.definition);
+long actionCap = LevelSimulationBatchRunner.ActionCap(definition, options);
+var unique = new HashSet<string>();
+foreach (var row in batch.runs)
+{
+    if (row == null || row.runIndex < 0 || row.runIndex >= s.runs || Array.IndexOf(s.policies, row.policy) < 0 ||
+        !unique.Add(row.runIndex + ":" + row.policy) || row.actions == null || row.actions.Count > actionCap ||
+        row.placements < 0 || row.placements > s.maxPlacements || row.stadiumActivations < 0 ||
+        row.stadiumActivations > row.placements + definition.Columns * definition.Rows ||
+        row.continues < 0 || row.continues > s.maxContinues || row.score < 0 || row.highestLevel < 0 || row.notionalCoins < 0 ||
                     row.environmentSeed != LevelSimulationRandom.Derive(s.baseSeed, row.runIndex) || row.policySeed != LevelSimulationRandom.Derive(s.baseSeed ^ 0xa511e9b3u, row.runIndex))
                     throw new ArgumentException("Invalid captured run identity/seed/counters.");
                 string[] outcomes = { "won", "moves_limit", "board_full", "capped", "cancelled", "simulator_error", "search_timeout", "invalid_definition" };
@@ -140,16 +150,19 @@ RestoreDefinition(batch.definition);
 if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlacements == null || row.columnPlacements.Length != batch.definition.columns)
                     throw new ArgumentException("Missing captured inventory/heatmap.");
                 for (int i = 0; i < 4; i++) if (row.inventoryUsed[i] < 0 || row.inventoryUsed[i] > s.inventory[i]) throw new ArgumentException("Invalid captured inventory usage.");
-                int placements = 0, continues = 0;
+                int placements = 0, activations = 0, continues = 0;
                 foreach (var a in row.actions)
                 {
                     if (a == null || !Enum.IsDefined(typeof(SimulationActionKind), a.kind) || a.column < 0 || a.column >= batch.definition.columns || a.row < 0 || a.row >= batch.definition.rows ||
-                        string.IsNullOrEmpty(a.beforeHash) || string.IsNullOrEmpty(a.afterHash) || a.scoreGain < 0 || a.mergeEvents < 0 || a.absorbed < 0)
+                        string.IsNullOrEmpty(a.beforeHash) || string.IsNullOrEmpty(a.afterHash) || a.scoreGain < 0 || a.mergeEvents < 0 || a.absorbed < 0 ||
+                        (a.ToAction().IsBoardMove && string.IsNullOrEmpty(a.pieceId)))
                         throw new ArgumentException("Invalid captured action/trace hash.");
                     if (a.kind == (int)SimulationActionKind.Place) placements++;
+                    if (a.kind == (int)SimulationActionKind.ActivateStadium) activations++;
                     if (a.kind == (int)SimulationActionKind.Continue) continues++;
                 }
-                if (row.traceComplete && (string.IsNullOrEmpty(row.initialHash) || string.IsNullOrEmpty(row.finalHash) || placements != row.placements || continues != row.continues))
+                if (row.traceComplete && (string.IsNullOrEmpty(row.initialHash) || string.IsNullOrEmpty(row.finalHash) || placements != row.placements ||
+                    activations != row.stadiumActivations || continues != row.continues))
                     throw new ArgumentException("Incomplete captured action accounting.");
                 if (row.movesRemaining < 0 || row.decisions < 0 || row.searchNodes < 0 || row.cacheHits < 0 || row.budgetLimitedDecisions < 0 || row.budgetLimitedDecisions > row.decisions ||
                     row.timedOutDecisions < 0 || row.timedOutDecisions > row.decisions || row.peakOccupancy < 0 || row.peakOccupancy > batch.definition.columns * batch.definition.rows ||
@@ -160,7 +173,8 @@ if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlac
                 int columns = 0; foreach (int n in row.columnPlacements) { if (n < 0) throw new ArgumentException("Invalid placement heatmap."); columns = checked(columns + n); }
                 long coins = row.continues == 0 ? 0 : row.continues == 1 ? 500 : 1500L + (row.continues - 2L) * 1500;
                 if (row.traceComplete && (columns != row.placements || row.notionalCoins != coins || row.continueMovesGranted != row.continues * 5 ||
-                    row.boosterMovesGranted != (batch.definition.moveLimit > 0 ? row.inventoryUsed[3] * 3 : 0)))
+                    row.boosterMovesGranted != (batch.definition.moveLimit > 0 ? row.inventoryUsed[3] * 3 : 0) ||
+                    (definition.MoveLimit > 0 && (long)definition.MoveLimit + row.continueMovesGranted + row.boosterMovesGranted - row.BoardMoves != row.movesRemaining)))
                     throw new ArgumentException("Captured resource/heatmap totals do not match the complete trace.");
             }
         }
@@ -199,10 +213,14 @@ internal static string ToJson(SimulationBatchRecord batch) { ValidateBatch(batch
             var record = _run.actions[ActionIndex];
             if (record == null || !Enum.IsDefined(typeof(SimulationActionKind), record.kind) || _state.StateHash() != record.beforeHash)
                 throw new ArgumentException("Invalid action or pre-action hash at replay step " + ActionIndex);
-            if (record.kind == (int)SimulationActionKind.Place && record.pieceId != _state.Queue[0].Piece.Id)
-                throw new ArgumentException("Captured incoming identity mismatch at replay step " + ActionIndex);
+            var action = record.ToAction();
+            if (!LevelSimulationEngine.IsLegal(_state, action)) throw new ArgumentException("Illegal captured action at replay step " + ActionIndex);
+            string sourceId = action.Kind == SimulationActionKind.Place ? _state.Queue[0].Piece.Id :
+                action.Kind == SimulationActionKind.ActivateStadium ? _state.Board[action.Column, action.Row].Piece.Id : null;
+            if (action.IsBoardMove && record.pieceId != sourceId)
+                throw new ArgumentException("Captured board-move piece identity mismatch at replay step " + ActionIndex);
             var next = _state.Clone();
-            if (!LevelSimulationEngine.Apply(next, record.ToAction(), false)) throw new ArgumentException("Illegal captured action at replay step " + ActionIndex);
+            LevelSimulationEngine.Apply(next, action, false);
             int absorbed = 0; foreach (var merge in next.LastMerges) absorbed += merge.Absorbed;
             if (next.StateHash() != record.afterHash || next.Score - _state.Score != record.scoreGain || next.LastMerges.Count != record.mergeEvents || absorbed != record.absorbed)
                 throw new ArgumentException("Post-action state/merge diagnostic mismatch at replay step " + ActionIndex);
@@ -218,7 +236,7 @@ internal static string ToJson(SimulationBatchRecord batch) { ValidateBatch(batch
             // Initial full boards can have no placement, so the runner records the legal-move failure explicitly.
             if (_run.outcome == "board_full" && _state.Outcome == SimulationOutcome.Playing && LevelSimulationEngine.BoardFull(_state))
             { _state.Outcome = SimulationOutcome.BoardFull; if (!_state.FirstFailure.HasValue) _state.FirstFailure = SimulationOutcome.BoardFull; }
-            if (_state.StateHash() != _run.finalHash || _state.Placements != _run.placements || _state.Score != _run.score ||
+            if (_state.StateHash() != _run.finalHash || _state.Placements != _run.placements || _state.StadiumActivations != _run.stadiumActivations || _state.Score != _run.score ||
                 _state.HighestLevel != _run.highestLevel || _state.Continues != _run.continues || _state.NotionalCoins != _run.notionalCoins || _state.MovesRemaining != _run.movesRemaining ||
                 _state.BreakablesRemoved != _run.breakablesRemoved || _state.FallingRemoved != _run.fallingRemoved)
                 throw new ArgumentException("Final replay state/summary mismatch.");

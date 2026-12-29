@@ -10,35 +10,30 @@ namespace UI
         public delegate void CellHitEvent(int col, int row);
         public event CellHitEvent onCellHitEvent;
 
-        void Update()
+        private BoxCollider _cellCollider;
+
+        private void Awake() => _cellCollider = GetComponent<BoxCollider>();
+
+        private void Update()
         {
-            if (Input.GetMouseButtonDown(0) || (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began))
-            {
-                RaycastHit hit;
-                Ray ray = Camera.main.ScreenPointToRay(GetInputPosition());
-                if (Physics.Raycast(ray, out hit))
-                {
-                    if (hit.collider == GetComponent<BoxCollider>())
-                    {
-                        if (onCellHitEvent != null)
-                        {
-                            onCellHitEvent(col, row);
-                        }
-                    }
-                }
-            }
+            if (!TryGetPress(out Vector2 position) || Camera.main == null) return;
+            if (!Physics.Raycast(Camera.main.ScreenPointToRay(position), out RaycastHit hit)) return;
+            if (hit.collider == _cellCollider ||
+                (hit.collider.TryGetComponent(out Gameplay.BoardObstacle obstacle) && obstacle.IsStadiumHit(hit.collider, col, row)))
+                onCellHitEvent?.Invoke(col, row);
         }
 
-        private Vector3 GetInputPosition()
+        private static bool TryGetPress(out Vector2 position)
         {
+            // Ignore the emulated mouse press on frames with a real touch.
             if (Input.touchCount > 0)
             {
-                return Input.GetTouch(0).position;
+                Touch touch = Input.GetTouch(0);
+                position = touch.position;
+                return touch.phase == TouchPhase.Began;
             }
-            else
-            {
-                return Input.mousePosition;
-            }
+            position = Input.mousePosition;
+            return Input.GetMouseButtonDown(0);
         }
     }
 }

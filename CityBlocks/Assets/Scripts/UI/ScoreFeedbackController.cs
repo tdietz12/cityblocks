@@ -94,6 +94,7 @@ namespace UI
             if (_game != null)
             {
                 _game.onMergeScoreAwarded += EnqueueAward;
+                _game.onStadiumScoreAwarded += EnqueueStadiumAward;
                 _game.onComboTurnStarted += BeginTurn;
                 _game.onComboTurnEnded += EndTurn;
             }
@@ -112,6 +113,7 @@ namespace UI
         {
             if (_game == null) return;
             _game.onMergeScoreAwarded -= EnqueueAward;
+            _game.onStadiumScoreAwarded -= EnqueueStadiumAward;
             _game.onComboTurnStarted -= BeginTurn;
             _game.onComboTurnEnded -= EndTurn;
         }
@@ -128,7 +130,13 @@ namespace UI
             EnqueueAward(points, 1, points, mergeWorldPosition, _game != null ? _game.ComboTurnId : 0);
         }
 
-        private void EnqueueAward(int basePoints, int multiplier, int points, Vector3 mergeWorldPosition, int turnId)
+        private void EnqueueAward(int basePoints, int multiplier, int points, Vector3 mergeWorldPosition, int turnId) =>
+            EnqueuePopup(basePoints, multiplier, points, mergeWorldPosition, null);
+
+        private void EnqueueStadiumAward(BoardPieceKind kind, int points, Vector3 position) =>
+            EnqueuePopup(points, 1, points, position, _popupPrefab != null ? _popupPrefab.StadiumIconFor(kind) : null);
+
+        private void EnqueuePopup(int basePoints, int multiplier, int points, Vector3 mergeWorldPosition, Sprite icon)
         {
             if (_game == null || !isActiveAndEnabled || _popupLayer == null || _scoreTarget == null ||
                 !_scoreTarget.gameObject.activeInHierarchy || _popupPrefab == null || _gameplayCamera == null)
@@ -144,15 +152,19 @@ namespace UI
             RectTransformUtility.ScreenPointToLocalPointInRectangle(_popupLayer, screen, uiCamera, out origin);
             // Keep the entire number within the screen-space feedback layer.
             Rect bounds = _popupLayer.rect;
-            float halfWidth = _popupPrefab.HalfTextWidth(points);
+            float halfWidth = icon != null ? _popupPrefab.HalfStadiumWidth(points, icon) * 1.12f : _popupPrefab.HalfTextWidth(points);
             origin.x = Mathf.Clamp(origin.x, bounds.xMin + halfWidth, bounds.xMax - halfWidth);
-            origin.y = Mathf.Clamp(origin.y, bounds.yMin + 30f, bounds.yMax - _riseDistance - 30f);
+            float minY = bounds.yMin + 30f;
+            float maxY = bounds.yMax - _riseDistance - 30f;
+            origin.y = Mathf.Clamp(origin.y, minY, maxY);
+            if (icon != null) origin = SpaceStadiumPopup(origin, halfWidth, minY, maxY);
             MergeScorePopup popup = null;
             while (_pool.Count > 0 && popup == null) popup = _pool.Pop();
             if (popup == null) popup = Instantiate(_popupPrefab, _popupLayer);
             _pendingPoints += points;
             _active.Add(popup);
             popup.Begin(points, origin, multiplier >= 2 ? _multipliedRiseDuration : _riseDuration, _flightDuration, _riseDistance);
+            if (icon != null) popup.SetStadiumIcon(icon);
             if (multiplier >= 2)
             {
                 if (_multiplierCounter != null)
@@ -172,6 +184,27 @@ namespace UI
                 }
                 else popup.ApplyMultiplier();
             }
+        }
+
+        private Vector2 SpaceStadiumPopup(Vector2 origin, float halfWidth, float minY, float maxY)
+        {
+            const float lineHeight = 42f;
+            for (int lane = 0; lane < 5; lane++)
+            {
+                float offset = lane == 0 ? 0f : ((lane + 1) / 2) * lineHeight * (lane % 2 == 1 ? 1f : -1f);
+                Vector2 candidate = new Vector2(origin.x, Mathf.Clamp(origin.y + offset, minY, maxY));
+                bool occupied = false;
+                foreach (MergeScorePopup active in _active)
+                {
+                    if (active == null) continue;
+                    Vector2 distance = active.Position - candidate;
+                    if (Mathf.Abs(distance.x) >= 2f * halfWidth || Mathf.Abs(distance.y) >= lineHeight) continue;
+                    occupied = true;
+                    break;
+                }
+                if (!occupied) return candidate;
+            }
+            return origin;
         }
 
         public float PlayObjectiveCompletionBurst(RectTransform target)
@@ -194,6 +227,7 @@ namespace UI
                 {
                     var go = new GameObject("IncrementRing", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
                     image = go.GetComponent<UnityEngine.UI.Image>();
+                    image.pixelsPerUnitMultiplier = 8f;
                     image.rectTransform.SetParent(_popupLayer, false);
                     image.rectTransform.anchorMin = image.rectTransform.anchorMax = image.rectTransform.pivot = new Vector2(0.5f, 0.5f);
                     image.raycastTarget = false;

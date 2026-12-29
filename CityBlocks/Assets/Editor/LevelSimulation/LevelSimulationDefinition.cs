@@ -14,12 +14,15 @@ namespace CityBlocks.LevelSimulation
         internal BoardPieceKind Kind { get; }
         internal int Level { get; }
         internal int Durability { get; }
-        internal SimulationPiece(string id, BoardPieceKind kind, int level = 0, int durability = 0)
+        internal StadiumTargetPattern StadiumPattern { get; }
+        internal SimulationPiece(string id, BoardPieceKind kind, int level = 0, int durability = 0,
+            StadiumTargetPattern stadiumPattern = StadiumTargetPattern.Row)
         {
             if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BoardPieceKind), kind) ||
-                (kind == BoardPieceKind.Tower && level < 1) || (kind == BoardPieceKind.Breakable && durability < 1))
+                (kind == BoardPieceKind.Tower && level < 1) || (kind == BoardPieceKind.Breakable && durability < 1) ||
+                (kind == BoardPieceKind.Stadium ? !Enum.IsDefined(typeof(StadiumTargetPattern), stadiumPattern) : stadiumPattern != StadiumTargetPattern.Row))
                 throw new ArgumentException("Invalid piece metadata.");
-            Id = id; Kind = kind; Level = level; Durability = durability;
+            Id = id; Kind = kind; Level = level; Durability = durability; StadiumPattern = stadiumPattern;
         }
     }
     internal sealed class SimulationObjective
@@ -51,6 +54,7 @@ namespace CityBlocks.LevelSimulation
         internal ReadOnlyCollection<SimulationWeight> Weighted { get; }
         internal ReadOnlyCollection<SimulationObjective> Objectives { get; }
         internal SimulationPiece FallingUnbreakableReplacement { get; }
+        internal SimulationPiece NonFallingQueueFallback => _nonFallingQueueFallback;
         private readonly SimulationPiece _nonFallingQueueFallback;
         internal IReadOnlyList<string> RequiredFallingIds { get; }
         internal SimulationPiece StartingAt(int c, int r) => _board[c, r];
@@ -65,9 +69,9 @@ namespace CityBlocks.LevelSimulation
             Ordered = new List<SimulationPiece>(ordered).AsReadOnly();
             Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
             Objectives = new List<SimulationObjective>(goals).AsReadOnly();
+            _nonFallingQueueFallback = nonFallingQueueFallback;
             Validate();
             RequiredFallingIds = RequiredIds(BoardPieceKind.FallingUnbreakable).AsReadOnly();
-            _nonFallingQueueFallback = nonFallingQueueFallback;
             foreach (var piece in Ordered)
                 if (piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = piece; break; }
             if (FallingUnbreakableReplacement == null)
@@ -75,7 +79,13 @@ namespace CityBlocks.LevelSimulation
                     if (entry.Piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = entry.Piece; break; }
             var text = new StringBuilder();
             text.Append("definition-v1|").Append(number).Append('|').Append(moves).Append('|').Append(Columns).Append('|').Append(Rows);
-            Action<SimulationPiece> append = p => { text.Append('|'); if (p != null) text.Append(p.Id.Length).Append(':').Append(p.Id).Append(':').Append((int)p.Kind).Append(':').Append(p.Level).Append(':').Append(p.Durability); };
+            Action<SimulationPiece> append = p =>
+            {
+                text.Append('|');
+                if (p == null) return;
+                text.Append(p.Id.Length).Append(':').Append(p.Id).Append(':').Append((int)p.Kind).Append(':').Append(p.Level).Append(':').Append(p.Durability);
+                if (p.Kind == BoardPieceKind.Stadium) text.Append(':').Append((int)p.StadiumPattern);
+            };
             foreach (var p in _board) append(p);
             text.Append("|ordered"); foreach (var p in Ordered) append(p);
             text.Append("|weighted"); foreach (var w in Weighted) { append(w.Piece); text.Append(':').Append(w.Weight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
@@ -83,6 +93,7 @@ namespace CityBlocks.LevelSimulation
             foreach (var g in Objectives) text.Append('|').Append((int)g.Type).Append(':').Append(g.Target).Append(':').Append(g.UseTarget);
             using (var hash = System.Security.Cryptography.SHA256.Create()) Fingerprint = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
         }
+
         private void Validate()
         {
             if (Columns < 3 || Columns > 7 || Rows < 3 || Rows > 7 || Objectives.Count == 0) throw new ArgumentException("Invalid dimensions/objectives.");
@@ -90,10 +101,11 @@ namespace CityBlocks.LevelSimulation
             Action<SimulationPiece> inspect = p =>
             {
                 if (p == null) return;
-                if (identities.TryGetValue(p.Id, out var old) && (p.Kind != old.Kind || p.Level != old.Level || p.Durability != old.Durability))
+                if (identities.TryGetValue(p.Id, out var old) && (p.Kind != old.Kind || p.Level != old.Level || p.Durability != old.Durability || p.StadiumPattern != old.StadiumPattern))
                     throw new ArgumentException("Conflicting piece ID " + p.Id);
                 identities[p.Id] = p;
             };
+            inspect(_nonFallingQueueFallback);
             foreach (var p in _board) inspect(p);
             foreach (var p in Ordered)
             {
@@ -166,7 +178,14 @@ namespace CityBlocks.LevelSimulation
             {
                 if (prefab == null) return null;
                 if (!BoardPieceDefinition.TryGet(prefab, out var p, out string issue)) throw new ArgumentException(issue);
-                return new SimulationPiece(p.SaveId, p.Kind, p.TowerLevel, p.Durability);
+                var pattern = StadiumTargetPattern.Row;
+                if (p.Kind == BoardPieceKind.Stadium)
+                {
+                    if (!prefab.TryGetComponent(out BoardObstacle stadium))
+                        throw new ArgumentException("Missing Stadium configuration on " + p.SaveId);
+                    pattern = stadium.TargetPattern;
+                }
+                return new SimulationPiece(p.SaveId, p.Kind, p.TowerLevel, p.Durability, pattern);
             };
             var board = new SimulationPiece[level.columns, level.rows];
             for (int c = 0; c < level.columns; c++) for (int r = 0; r < level.rows; r++) board[c, r] = convert(level.StartingPrefabAt(c, r));

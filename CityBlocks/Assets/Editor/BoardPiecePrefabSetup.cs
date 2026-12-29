@@ -30,7 +30,13 @@ namespace CityBlocks.EditorTools
                     throw new InvalidOperationException("Refusing to overwrite an unexpected existing prefab: " + path);
             }
 
+            GameObject stadium = AssetDatabase.LoadAssetAtPath<GameObject>(ObstacleFolder + "StadiumCell.prefab");
+            if (stadium != null && (!BoardPieceDefinition.TryGet(stadium, out BoardPieceDefinition stadiumPiece, out _) ||
+                stadiumPiece.SaveId != "stadium" || stadiumPiece.Kind != BoardPieceKind.Stadium || stadium.GetComponent<BoardObstacle>() == null))
+                throw new InvalidOperationException("Invalid StadiumCell prefab; refusing to rebuild the board piece catalog.");
+
             var prefabs = new List<GameObject>();
+            if (stadium != null) prefabs.Add(stadium);
             for (int level = 1; level <= 30; level++)
                 prefabs.Add(Configure("Assets/Resources/" + level + ".prefab", "tower-" + level, BoardPieceKind.Tower, level, 1));
             GameObject breakable = Configure(ObstacleFolder + "BreakableCell.prefab", "breakable-1", BoardPieceKind.Breakable, 1, 1);

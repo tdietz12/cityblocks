@@ -86,6 +86,7 @@ namespace CityBlocks.LevelSimulation
             var state = new LevelSimulationState(definition, 1)
             {
                 MovesRemaining = observation.MovesRemaining, Placements = observation.Placements,
+                StadiumActivations = observation.StadiumActivations,
                 Score = observation.Score, HighestLevel = observation.HighestLevel, LookAheadTurns = observation.LookAheadTurns,
                 Outcome = observation.Outcome, Inventory = new List<int>(observation.Inventory).ToArray()
             };
@@ -111,6 +112,11 @@ namespace CityBlocks.LevelSimulation
             {
                 var action = new SimulationAction(SimulationActionKind.Place, c);
                 if (LevelSimulationEngine.IsLegal(state, action)) result.Add(action);
+                for (int r = 0; r < state.Definition.Rows; r++)
+                {
+                    var tap = new SimulationAction(SimulationActionKind.ActivateStadium, c, r);
+                    if (LevelSimulationEngine.IsLegal(state, tap)) result.Add(tap);
+                }
             }
             if (!boosters) return result;
             for (int slot = 0; slot < 4; slot++)
@@ -161,7 +167,7 @@ namespace CityBlocks.LevelSimulation
                 }
                 double progress = root.Objectives.Count == 0 ? 0 : minimum * 0.7 + sum / root.Objectives.Count * 0.3;
                 int spent = 0; foreach (var n in state.UsedInventory) spent += n;
-                double cost = spent + Math.Max(0, state.Placements - root.Placements) * 0.05;
+                double cost = spent + Math.Max(0, state.BoardMoves - root.BoardMoves) * 0.05;
                 double utility = BoardQuality(state) + Math.Min(20, Math.Max(0L, (long)state.Score - root.Score) / 100.0) * 0.05;
                 foreach (var merge in state.LastMerges) utility += Math.Max(0, merge.Absorbed - 1) * 0.08;
                 utility += Math.Max(0, state.LastMerges.Count - 1) * 0.12;
@@ -206,7 +212,9 @@ if (r < 0) return 0;
             }
             internal static string Explain(SimulationAction action, BotValue value, bool limited)
             {
-                string resource = action.Kind == SimulationActionKind.Place ? "Place normally; preserve inventory" : "Virtual " + action.Kind + "; spend one inventory use";
+                string resource = action.Kind == SimulationActionKind.Place ? "Place normally; preserve inventory" :
+                    action.Kind == SimulationActionKind.ActivateStadium ? "Activate Stadium; spend one board move without placing a piece" :
+                    "Virtual " + action.Kind + "; spend one inventory use";
                 return resource + ". Settled objective/bottleneck progress=" + value.Progress.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; searched winning fraction=" + value.Wins.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
                     "; surviving fraction=" + value.Survival.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) +
