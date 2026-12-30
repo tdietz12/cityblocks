@@ -18,6 +18,7 @@ namespace Gameplay
         public int pendingContinueIndex;
         public string pendingContinueOwner;
         public string pendingContinueEnvironment;
+        public string offlineRewardOperationId;
         public int score;
         public int highestTowerLevel;
         public int movesRemaining;

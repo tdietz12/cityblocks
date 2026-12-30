@@ -7,6 +7,19 @@ namespace Gameplay
     public static class LevelProgressStore
     {
         private const string FileName = "level-progress.json";
+#if UNITY_EDITOR
+        internal static string EditorFixturePath { get; set; }
+#endif
+        private static string SavePath
+        {
+            get
+            {
+#if UNITY_EDITOR
+                if (!string.IsNullOrEmpty(EditorFixturePath)) return EditorFixturePath;
+#endif
+                return Path.Combine(Application.persistentDataPath, FileName);
+            }
+        }
         private static int cachedHighestUnlockedLevel = -1;
 
         public static event Action Saved;
@@ -32,7 +45,7 @@ namespace Gameplay
         {
             try
             {
-                string path = Path.Combine(Application.persistentDataPath, FileName);
+                string path = SavePath;
                 if (!File.Exists(path))
                 {
                     cachedHighestUnlockedLevel = 1;
@@ -57,6 +70,32 @@ namespace Gameplay
             }
         }
 
+        internal static bool MayContainAttempt(string attempt) => !string.IsNullOrEmpty(attempt) &&
+            (!TryReadRun(attempt, out var run) || run != null);
+
+        internal static bool? HasOfflineRewardOperation(string attempt, string operation) =>
+            TryReadRun(attempt, out var run) && run != null ? (bool?)(run.offlineRewardOperationId == operation) : null;
+
+        private static bool TryReadRun(string attempt, out LevelRunData run)
+        {
+            run = null;
+            try
+            {
+                string path = SavePath;
+                if (!File.Exists(path)) return true;
+                var data = JsonUtility.FromJson<LevelProgressData>(File.ReadAllText(path));
+                if (data == null) return false;
+                run = data.activeRun?.attemptId == attempt ? data.activeRun :
+                    data.unavailableRuns?.Find(candidate => candidate != null && candidate.attemptId == attempt);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("Could not read the saved campaign attempt: " + exception.Message);
+                return false;
+            }
+        }
+
         internal static void InvalidateAfterLocalClosure()
         {
             cachedHighestUnlockedLevel = 1;
@@ -70,7 +109,7 @@ namespace Gameplay
         {
             try
             {
-                string path = Path.Combine(Application.persistentDataPath, FileName);
+                string path = SavePath;
                 Directory.CreateDirectory(Application.persistentDataPath);
                 string temporaryPath = path + ".tmp";
                 File.WriteAllText(temporaryPath, JsonUtility.ToJson(data, true));

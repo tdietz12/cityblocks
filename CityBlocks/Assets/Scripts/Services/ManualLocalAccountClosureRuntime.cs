@@ -124,7 +124,8 @@ namespace CloudServices
             public bool ResetMemory(AccountDeletionCheckpoint checkpoint)
             {
                 Gameplay.LevelProgressStore.InvalidateAfterLocalClosure();
-                return CloudProgressSync.ResetAfterLocalClosure(checkpoint.owner) &&
+                return OfflineCampaignRewards.ForgetAfterLocalClosure(checkpoint.owner, checkpoint.environment) &&
+                    CloudProgressSync.ResetAfterLocalClosure(checkpoint.owner) &&
                     PlayerWallet.ForgetAfterLocalClosure(checkpoint.owner, checkpoint.environment);
             }
         }

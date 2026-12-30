@@ -85,10 +85,39 @@ namespace CityBlocks.CloudCode
         public RewardBundle ForStreakDay(int day) => day >= 1 && day <= 7
             ? daily[day - 1].Copy() : throw new ArgumentOutOfRangeException(nameof(day), "Streak day must be 1 through 7.");
 
-        private static RewardCatalog LoadEmbedded()
+        // The identifier is a versioned canonical representation, not proof of an offline win.
+        // Never construct a grant from a client identifier: compare it to a known server bundle.
+        internal static string OfflineContract(RewardBundle bundle) => FormattableString.Invariant(
+            $"v1:{bundle.Coins}:{bundle.DeleteUses}:{bundle.LevelUpUses}:{bundle.LookAheadUses}:{bundle.ExtraTurnsUses}");
+
+        internal RewardBundle? ForOfflineContract(int levelNumber, string contract)
         {
-            using Stream stream = typeof(RewardCatalog).Assembly.GetManifestResourceStream("CityBlocks.RewardConfiguration.json")
-                ?? throw new InvalidDataException("Exported reward configuration is missing from the deployed module.");
+            RewardBundle? Match(RewardCatalog catalog) => catalog.levels.TryGetValue(levelNumber, out var bundle) &&
+                string.Equals(OfflineContract(bundle), contract, StringComparison.Ordinal) ? bundle.Copy() : null;
+
+            var current = Match(this);
+            if (current != null || !ReferenceEquals(this, Deployed)) return current;
+            foreach (var archive in offlineArchives.Value)
+            {
+                var historical = Match(archive);
+                if (historical != null) return historical;
+            }
+            return null;
+        }
+
+        // Before changing an offline-shipped bundle, archive the previously shipped export as
+        // OfflineRewardContracts/<release>.json. Archives retain the existing export schema.
+        private static readonly Lazy<RewardCatalog[]> offlineArchives = new Lazy<RewardCatalog[]>(() =>
+            typeof(RewardCatalog).Assembly.GetManifestResourceNames()
+                .Where(name => name.StartsWith("CityBlocks.OfflineRewardContracts.", StringComparison.Ordinal))
+                .Select(LoadResource).ToArray());
+
+        private static RewardCatalog LoadEmbedded() => LoadResource("CityBlocks.RewardConfiguration.json");
+
+        private static RewardCatalog LoadResource(string name)
+        {
+            using Stream stream = typeof(RewardCatalog).Assembly.GetManifestResourceStream(name)
+                ?? throw new InvalidDataException("Exported reward configuration is missing from the deployed module: " + name);
             using var reader = new StreamReader(stream);
             return Parse(reader.ReadToEnd());
         }

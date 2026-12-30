@@ -8,7 +8,8 @@ namespace UI
 {
     public class PlayButton_MainMenu : MonoBehaviour
     {
-        [Min(1)] public int endlessUnlockLevel = 3;
+        internal const int DefaultEndlessUnlockLevel = 101; // Campaign position 10.
+        [Min(1)] public int endlessUnlockLevel = DefaultEndlessUnlockLevel;
 
         private Button button;
         private TMP_Text label;

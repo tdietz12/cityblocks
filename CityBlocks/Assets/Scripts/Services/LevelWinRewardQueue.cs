@@ -29,7 +29,7 @@ namespace CloudServices
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { instance = null; pending = null; ClaimReported = null; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
 #if UNITY_EDITOR
@@ -75,26 +75,52 @@ namespace CloudServices
             }
         }
 
+        internal static bool HasOnlineRoute(int level, string attemptId)
+        {
+            Load();
+            return pending.entries.Exists(e => e.level == level && e.environment == CloudBootstrap.EnvironmentName && e.attemptId == attemptId);
+        }
+
+        private readonly Dictionary<string, float> offlineRetryAt = new Dictionary<string, float>();
+        private bool offlineSpendRecovered;
+        private string observedOwner;
+
         private void OnEnable()
         {
             ConnectivityService.OnlineChanged += OnOnlineChanged;
+            AccountService.SessionChanged += OnSessionChanged;
             Load();
+            offlineSpendRecovered = OfflineCampaignRewards.RecoverSpend();
+            observedOwner = null;
         }
-        private void OnDisable() => ConnectivityService.OnlineChanged -= OnOnlineChanged;
+        private void OnDisable()
+        {
+            ConnectivityService.OnlineChanged -= OnOnlineChanged;
+            AccountService.SessionChanged -= OnSessionChanged;
+        }
+        private void OnSessionChanged(string owner)
+        {
+            OfflineCampaignRewards.ObserveSession(owner);
+            observedOwner = owner;
+            offlineRetryAt.Clear();
+        }
         private void OnOnlineChanged(bool online) { if (online) ResetRetryTimes(); }
         private void OnApplicationPause(bool paused) { if (!paused) ResetRetryTimes(); }
-        private static void ResetRetryTimes()
+        private void ResetRetryTimes()
         {
+            offlineRetryAt.Clear();
             if (pending != null) foreach (var entry in pending.entries) entry.retryAt = 0f;
         }
 
         private void Update()
         {
-            if (sending || pending == null || pending.entries.Count == 0 || !AccountDeletionService.CanMutate ||
+            if (!offlineSpendRecovered) offlineSpendRecovered = OfflineCampaignRewards.RecoverSpend();
+            if (sending || pending == null || !AccountDeletionService.CanMutate ||
                 !CloudBootstrap.IsSignedIn || !ConnectivityService.IsOnline) return;
             string owner = AccountService.PlayerId;
             if (string.IsNullOrEmpty(owner)) return;
-            // An install that has never signed in can earn levels offline. Bind those wins before sending.
+            if (owner != observedOwner) OnSessionChanged(owner);
+            // An install that has never signed in can earn levels offline. Bind legacy wins before sending.
             string environment = CloudBootstrap.EnvironmentName;
             if (pending.entries.Exists(e => e.environment == environment && string.IsNullOrEmpty(e.playerId)))
             {
@@ -102,8 +128,60 @@ namespace CloudServices
                     if (e.environment == environment && string.IsNullOrEmpty(e.playerId)) e.playerId = owner;
                 Save();
             }
-            var entry = FindReadyClaim(owner, Time.realtimeSinceStartup);
-            if (entry != null) _ = FlushAsync(entry, owner);
+            float now = Time.realtimeSinceStartup;
+            var entry = FindReadyClaim(owner, now);
+            if (entry != null)
+            {
+                _ = FlushAsync(entry, owner);
+                return;
+            }
+            if (!offlineSpendRecovered) return;
+            var offline = OfflineCampaignRewards.Current.NextToSettle(environment, owner,
+                w => !offlineRetryAt.TryGetValue(w.attempt, out float retry) || retry <= now);
+            if (offline != null) _ = SettleOfflineAsync(offline, owner, environment);
+        }
+
+        private async Task SettleOfflineAsync(OfflineCampaignRewards.Reward reward, string owner, string environment)
+        {
+            sending = true;
+            string attempt = reward.attempt;
+            long session = AccountService.SessionRevision;
+            var ledger = OfflineCampaignRewards.Current;
+            bool settled = false;
+            try
+            {
+                if (reward.state == OfflineCampaignRewards.PaymentState.Available)
+                {
+                    if (!ledger.Transition(environment, owner, attempt, reward.state, OfflineCampaignRewards.PaymentState.Frozen)) return;
+                    reward = ledger.Find(environment, owner, attempt);
+                }
+                if (reward.state == OfflineCampaignRewards.PaymentState.Frozen)
+                {
+                    var response = await CloudFunctions.SettleOfflineLevelRewardAsync(reward, owner, session, environment);
+                    if (!CurrentSession() || response == null) return;
+                    if (response.Status == "not_initialized") { await PlayerWallet.RefreshAsync(); return; }
+                    if (response.Status != "applied" && response.Status != "already_claimed")
+                    {
+                        Debug.LogWarning("[LevelRewards] Offline level " + reward.level + " retained: " + response.Status);
+                        return;
+                    }
+                    if (!ledger.Transition(environment, owner, attempt, reward.state, OfflineCampaignRewards.PaymentState.Confirmed)) return;
+                    if (response.Status == "applied") LogGrants(response);
+                    response.AttemptId = attempt;
+                    ClaimReported?.Invoke(reward.level, response);
+                }
+                if (await PlayerWallet.RefreshAfterMutationAsync(owner, session, environment) && CurrentSession())
+                    settled = ledger.Transition(environment, owner, attempt, OfflineCampaignRewards.PaymentState.Confirmed, OfflineCampaignRewards.PaymentState.Settled);
+            }
+            catch (Exception exception) { Debug.LogWarning("[LevelRewards] Offline reward retained: " + exception.Message); }
+            finally
+            {
+                if (settled) offlineRetryAt.Remove(attempt);
+                else offlineRetryAt[attempt] = Time.realtimeSinceStartup + RetrySeconds;
+                sending = false;
+            }
+
+            bool CurrentSession() => this != null && ApplePurchaseRecovery.SessionMatches(owner, session, environment);
         }
 
         private static Entry FindReadyClaim(string owner, float now) =>
@@ -116,6 +194,7 @@ namespace CloudServices
             string environment = CloudBootstrap.EnvironmentName;
             try
             {
+                if (Gameplay.LevelProgressStore.MayContainAttempt(entry.attemptId)) return;
                 LevelWinRewardResult response = await CloudFunctions.AwardLevelRewardsAsync(entry.level, entry.attemptId, owner, session, environment);
                 if (this == null || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return;
                 if (response == null)

@@ -59,6 +59,23 @@ namespace Gameplay
         public static int Uses(GameController.PowerUpType type) =>
             (int)Math.Min(int.MaxValue, CloudServices.PlayerWallet.PowerUp(type.ToString()));
 
+        internal static long OfflineUses(GameController.PowerUpType type) =>
+            CloudServices.OfflineCampaignRewards.Available(OfflineCurrency(type));
+
+        internal static bool CanUseOffline(GameController.PowerUpType type) =>
+            CloudServices.OfflineCampaignRewards.TryGetOwner(out string owner) &&
+            (string.IsNullOrEmpty(owner) || string.IsNullOrEmpty(PlayerPrefs.GetString("cityblocks_powerup_pending_" + owner, ""))) &&
+            OfflineUses(type) > 0;
+
+        internal static CloudServices.OfflineCampaignRewards.Currency OfflineCurrency(GameController.PowerUpType type) => type switch
+        {
+            GameController.PowerUpType.delete => CloudServices.OfflineCampaignRewards.Currency.Delete,
+            GameController.PowerUpType.levelUp => CloudServices.OfflineCampaignRewards.Currency.LevelUp,
+            GameController.PowerUpType.lookAhead => CloudServices.OfflineCampaignRewards.Currency.LookAhead,
+            GameController.PowerUpType.extraTurns => CloudServices.OfflineCampaignRewards.Currency.ExtraTurns,
+            _ => throw new ArgumentOutOfRangeException(nameof(type))
+        };
+
         // Retained for old callers, but it must never deduct local inventory now.
         public static bool TryUse(GameController.PowerUpType type) => false;
 

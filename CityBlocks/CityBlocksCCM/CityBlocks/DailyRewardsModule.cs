@@ -37,5 +37,27 @@ namespace CityBlocks.CloudCode
                 context.PlayerId, result.UtcDate, result.StreakDay, result.Status);
             return result;
         }
+
+        [CloudCodeFunction("GetDailyRewardStatusV2")]
+        public async Task<DailyRewardResult> GetDailyRewardStatusV2(IExecutionContext context)
+        {
+            var read = await new LevelRewardsModule.Store(api, context, readOnly: true).ReadAsync();
+            return DailyRewardClaim.Preview(read?.Journal, RewardCatalog.Deployed, DateTimeOffset.UtcNow, requireWelcomeMilestone: false);
+        }
+
+        [CloudCodeFunction("MigrateDailyRewardStateV2")]
+        public Task<DailyRewardResult> MigrateDailyRewardStateV2(IExecutionContext context, int streakDay, string lastClaimUtcDate)
+            => DailyRewardMigration.ImportAsync(new LevelRewardsModule.Store(api, context), RewardCatalog.Deployed,
+                streakDay, lastClaimUtcDate, DateTimeOffset.UtcNow, requireWelcomeMilestone: false);
+
+        [CloudCodeFunction("ClaimDailyRewardV2")]
+        public async Task<DailyRewardResult> ClaimDailyRewardV2(IExecutionContext context)
+        {
+            var result = await DailyRewardClaim.ExecuteAsync(new LevelRewardsModule.Store(api, context),
+                RewardCatalog.Deployed, DateTimeOffset.UtcNow, requireWelcomeMilestone: false);
+            logger.LogInformation("Daily reward for {PlayerId} UTC day {UtcDate}, streak {StreakDay}: {Status}",
+                context.PlayerId, result.UtcDate, result.StreakDay, result.Status);
+            return result;
+        }
     }
 }

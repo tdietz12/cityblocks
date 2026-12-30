@@ -70,11 +70,17 @@ namespace UI
         [SerializeField] private WinCelebrationController _winCelebration;
         [SerializeField] private Button nextLevelButton;
         [SerializeField] private Button winMenuButton;
+        [SerializeField] private Sprite winCoinIcon;
+        [SerializeField] private Sprite winDeleteIcon;
+        [SerializeField] private Sprite winLevelUpIcon;
+        [SerializeField] private Sprite winLookAheadIcon;
+        [SerializeField] private Sprite winExtraTurnsIcon;
         private CloudServices.LevelWinRewardResult _winReward;
         private RectTransform _winRewardGrid;
         private RectTransform _winTitle;
         private (float height, float titleY, float nextY, float menuY) _compactWinLayout;
         private readonly TMP_Text[] _winRewardTiles = new TMP_Text[5];
+        private readonly UnityEngine.UI.Image[] _winRewardIcons = new UnityEngine.UI.Image[5];
         [SerializeField] private GameObject lossPanel;
         [SerializeField] private Button retryButton;
         [SerializeField] private Button lossMenuButton;
@@ -119,6 +125,9 @@ namespace UI
         private void Awake()
         {
             Instance = this;
+            ConfigurePowerUpTile<DeleteButton_PlayPanel>(deletePowerUpButton, deletePowerUpLabel, winDeleteIcon);
+            ConfigurePowerUpTile<LevelUpButton_PlayPanel>(levelUpPowerUpButton, levelUpPowerUpLabel, winLevelUpIcon);
+            ConfigurePowerUpTile<LookAheadButton_PlayPanel>(lookAheadPowerUpButton, lookAheadPowerUpLabel, winLookAheadIcon);
         }
 
         private void Start()
@@ -178,6 +187,12 @@ namespace UI
             // Continuously update button interactability and remaining booster count labels
             RefreshPowerUps();
             RefreshContinueControls();
+            if (offlineWinStatus != null && offlineWinStatus.isActiveAndEnabled && session != null)
+            {
+                var reward = CloudServices.OfflineCampaignRewards.GetWin(session.AttemptId);
+                if (reward != null) SetOfflineWinStatus(reward);
+                else { _winReward = null; RefreshWinRewards(); }
+            }
             AdvanceResultPresentation(Time.unscaledDeltaTime);
         }
 
@@ -565,17 +580,23 @@ namespace UI
         private void RefreshPowerUps()
         {
             if (game == null) return;
-            bool canUse = PowerUpStore.CanUse && game.state == GameController.GameState.play && !game.IsResolvingMove && !game.HasPendingComboCelebration;
+            bool canUse = game.state == GameController.GameState.play && !game.IsPowerUpRequestPending &&
+                !game.IsResolvingMove && !game.HasPendingComboCelebration;
             if (pauseButton != null) pauseButton.interactable = !game.IsPowerUpRequestPending;
+            bool local = game.UsesOfflinePowerUpInventory;
+            if (local && powerUpStatusLabel == null && playPanel != null && levelUpPowerUpLabel != null)
+                powerUpStatusLabel = CreateRewardStatus((RectTransform)playPanel.transform, levelUpPowerUpLabel,
+                    "OfflinePowerUpStatus", 0f, 137f);
             if (powerUpStatusLabel != null)
             {
                 powerUpStatusLabel.gameObject.SetActive(game.state == GameController.GameState.play || game.state == GameController.GameState.powerUp);
-                powerUpStatusLabel.text = !CloudServices.ConnectivityService.IsOnline ? "OFFLINE — connect to use power-ups" : PowerUpStore.Feedback;
+                powerUpStatusLabel.text = local ? "OFFLINE · EARNED POWER-UPS ONLY" :
+                    !CloudServices.ConnectivityService.IsOnline ? "OFFLINE — connect to use power-ups" : PowerUpStore.Feedback;
             }
 
             // Delete Power-up
-            int deleteUses = PowerUpStore.Uses(GameController.PowerUpType.delete);
-            string deleteText = deleteUses.ToString();
+            long deleteUses = game.DisplayedPowerUpUses(GameController.PowerUpType.delete);
+            string deleteText = deleteUses.ToString("N0");
             UpdateButtonState(deletePowerUpButton, deletePowerUpLabel, canUse && game.CanRequestPowerUp(GameController.PowerUpType.delete), deleteText);
             if (_lastDeleteText != null && _lastDeleteText != deleteText)
             {
@@ -585,8 +606,8 @@ namespace UI
             _lastDeleteText = deleteText;
 
             // Level Up Power-up
-            int levelUpUses = PowerUpStore.Uses(GameController.PowerUpType.levelUp);
-            string levelUpText = levelUpUses.ToString();
+            long levelUpUses = game.DisplayedPowerUpUses(GameController.PowerUpType.levelUp);
+            string levelUpText = levelUpUses.ToString("N0");
             UpdateButtonState(levelUpPowerUpButton, levelUpPowerUpLabel, canUse && game.CanRequestPowerUp(GameController.PowerUpType.levelUp), levelUpText);
             if (_lastLevelUpText != null && _lastLevelUpText != levelUpText)
             {
@@ -595,12 +616,10 @@ namespace UI
             }
             _lastLevelUpText = levelUpText;
 
-            // Look Ahead Power-up
-            int lookAheadUses = PowerUpStore.Uses(GameController.PowerUpType.lookAhead);
+            // An active Look Ahead affects eligibility, not the displayed inventory.
+            long lookAheadUses = game.DisplayedPowerUpUses(GameController.PowerUpType.lookAhead);
             bool canUseLookAhead = canUse && game.CanRequestPowerUp(GameController.PowerUpType.lookAhead) && game.LookAheadTurnsRemaining <= 0;
-            string lookAheadText = game.LookAheadTurnsRemaining > 0
-                ? game.LookAheadTurnsRemaining.ToString()
-                : lookAheadUses.ToString();
+            string lookAheadText = lookAheadUses.ToString("N0");
             UpdateButtonState(lookAheadPowerUpButton, lookAheadPowerUpLabel, canUseLookAhead, lookAheadText);
             if (_lastLookAheadText != null && _lastLookAheadText != lookAheadText)
             {
@@ -647,34 +666,29 @@ namespace UI
             if (winPanel != null && winPanel.activeSelf) RefreshWinRewards();
         }
 
+        private TMP_Text offlineWinStatus;
+
         private void RefreshWinRewards()
         {
             int count = 0;
+            var localWin = session == null ? null : CloudServices.OfflineCampaignRewards.GetWin(session.AttemptId);
             var grants = _winReward?.Status == "applied" ? _winReward.Granted : null;
-#if UNITY_EDITOR
-            // Playtesting should show the current level asset, even if the development module is
-            // offline or outdated. This is presentation only; wallet grants still come from Cloud Code.
-            var definition = game != null && game.state == GameController.GameState.win ? session?.Definition : null;
-            if (definition != null)
+            if (localWin?.gross != null)
             {
-                var reward = definition.firstWinRewards;
+                var gross = localWin.gross;
                 grants = new System.Collections.Generic.Dictionary<string, long>
                 {
-                    ["COINS"] = definition.FirstWinCoins,
-                    ["PU_DELETE"] = reward?.deleteUses ?? 0,
-                    ["PU_LEVELUP"] = reward?.levelUpUses ?? 0,
-                    ["PU_LOOKAHEAD"] = reward?.lookAheadUses ?? 0,
-                    ["PU_EXTRATURNS"] = reward?.extraTurnsUses ?? 0
+                    ["COINS"] = gross.coins, ["PU_DELETE"] = gross.deleteUses, ["PU_LEVELUP"] = gross.levelUpUses,
+                    ["PU_LOOKAHEAD"] = gross.lookAheadUses, ["PU_EXTRATURNS"] = gross.extraTurnsUses
                 };
             }
-#endif
             if (grants != null)
             {
-                AddWinGrant(ref count, grants, "COINS", "Coins");
-                AddWinGrant(ref count, grants, "PU_DELETE", "Delete");
-                AddWinGrant(ref count, grants, "PU_LEVELUP", "Level Up");
-                AddWinGrant(ref count, grants, "PU_LOOKAHEAD", "Look Ahead");
-                AddWinGrant(ref count, grants, "PU_EXTRATURNS", "Extra Turns");
+                AddWinGrant(ref count, grants, "COINS", "Coins", winCoinIcon);
+                AddWinGrant(ref count, grants, "PU_DELETE", "Delete", winDeleteIcon);
+                AddWinGrant(ref count, grants, "PU_LEVELUP", "Level Up", winLevelUpIcon);
+                AddWinGrant(ref count, grants, "PU_LOOKAHEAD", "Look Ahead", winLookAheadIcon);
+                AddWinGrant(ref count, grants, "PU_EXTRATURNS", "Extra Turns", winExtraTurnsIcon);
             }
             if (_winRewardGrid == null) return;
 
@@ -684,10 +698,48 @@ namespace UI
             bool hasRewards = count > 0;
             _winRewardGrid.gameObject.SetActive(hasRewards);
             var card = (RectTransform)_winRewardGrid.parent;
+            if (hasRewards && localWin?.gross != null && offlineWinStatus == null)
+                offlineWinStatus = CreateRewardStatus(card, _winTitle.GetComponent<TMP_Text>(), "OfflineWinStatus", 0.5f, -81f);
+            if (offlineWinStatus != null)
+            {
+                bool showLocalStatus = hasRewards && localWin?.gross != null;
+                offlineWinStatus.gameObject.SetActive(showLocalStatus);
+                if (showLocalStatus) SetOfflineWinStatus(localWin);
+            }
             card.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, hasRewards ? 318f : _compactWinLayout.height);
             SetAnchoredY(_winTitle, hasRewards ? 117f : _compactWinLayout.titleY);
             SetAnchoredY((RectTransform)nextLevelButton.transform, hasRewards ? -114f : _compactWinLayout.nextY);
             SetAnchoredY((RectTransform)winMenuButton.transform, hasRewards ? -114f : _compactWinLayout.menuY);
+        }
+
+        private void SetOfflineWinStatus(CloudServices.OfflineCampaignRewards.Reward localWin)
+        {
+            string text = localWin.state switch
+            {
+                CloudServices.OfflineCampaignRewards.PaymentState.Available => "Available offline · unspent rewards sync online",
+                CloudServices.OfflineCampaignRewards.PaymentState.Frozen => "Syncing unspent rewards…",
+                CloudServices.OfflineCampaignRewards.PaymentState.Confirmed => "Confirmed · updating wallet…",
+                _ => "Unspent rewards synced"
+            };
+            if (offlineWinStatus.text != text) offlineWinStatus.text = text;
+        }
+
+        private static TMP_Text CreateRewardStatus(RectTransform parent, TMP_Text template, string name, float anchorY, float offset)
+        {
+            var text = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            text.gameObject.layer = parent.gameObject.layer;
+            var rect = text.rectTransform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = new Vector2(0f, anchorY);
+            rect.anchorMax = new Vector2(1f, anchorY);
+            rect.sizeDelta = new Vector2(-16f, 14f);
+            rect.anchoredPosition = new Vector2(0f, offset);
+            text.font = template.font;
+            text.fontSize = 11f;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
         }
 
         private static void SetAnchoredY(RectTransform rect, float y)
@@ -695,12 +747,95 @@ namespace UI
             rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
         }
 
-        private void AddWinGrant(ref int count, System.Collections.Generic.Dictionary<string, long> grants, string key, string label)
+        private const float RewardTileSize = 78f;
+
+        private void ConfigurePowerUpTile<TLegacy>(Button button, TMP_Text amount, Sprite sprite) where TLegacy : MonoBehaviour
+        {
+            if (button == null || amount == null || sprite == null ||
+                button.targetGraphic is not UnityEngine.UI.Image background ||
+                nextLevelButton == null ||
+                nextLevelButton.transform.parent.GetComponent<UnityEngine.UI.Image>() is not UnityEngine.UI.Image template)
+                return;
+
+            // LevelRulesUI owns the click handler, interactability and amount for these buttons.
+            if (button.TryGetComponent<TLegacy>(out var legacy)) legacy.enabled = false;
+
+            var rect = (RectTransform)button.transform;
+            Vector2 oldSize = rect.rect.size;
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, RewardTileSize);
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, RewardTileSize);
+            Vector2 resize = rect.rect.size - oldSize;
+            rect.anchoredPosition += Vector2.Scale(resize, rect.pivot - new Vector2(0.5f, 0f));
+            StyleRewardTileBackground(background, template);
+            background.preserveAspect = false;
+
+            var icon = rect.Find("Icon")?.GetComponent<UnityEngine.UI.Image>();
+            if (icon == null) icon = CreateRewardTileIcon(rect, "Icon");
+            StyleRewardTileIcon(icon);
+            icon.sprite = sprite;
+
+            var title = template.GetComponentInChildren<TMP_Text>(true);
+            if (title != null && title.transform.parent == template.transform) amount.font = title.font;
+            StyleRewardTileAmount(amount, true);
+            amount.text = "0";
+            amount.gameObject.SetActive(true);
+        }
+
+        private static void StyleRewardTileBackground(UnityEngine.UI.Image image, UnityEngine.UI.Image template)
+        {
+            image.sprite = template.sprite;
+            image.type = template.type;
+            image.pixelsPerUnitMultiplier = 8f;
+            image.color = new Color(0.13f, 0.20f, 0.30f, 1f);
+        }
+
+        private static UnityEngine.UI.Image CreateRewardTileIcon(Transform parent, string objectName)
+        {
+            var icon = new GameObject(objectName, typeof(RectTransform), typeof(UnityEngine.UI.Image)).GetComponent<UnityEngine.UI.Image>();
+            icon.gameObject.layer = parent.gameObject.layer;
+            icon.rectTransform.SetParent(parent, false);
+            return icon;
+        }
+
+        private static void StyleRewardTileIcon(UnityEngine.UI.Image icon)
+        {
+            icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+            icon.rectTransform.pivot = new Vector2(0.5f, 1f);
+            icon.rectTransform.anchoredPosition = new Vector2(0f, -4f);
+            icon.rectTransform.sizeDelta = new Vector2(52f, 52f);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            icon.pixelsPerUnitMultiplier = 8f;
+        }
+
+        private static void StyleRewardTileAmount(TMP_Text text, bool hasIcon)
+        {
+            text.fontSize = 15f;
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 10f;
+            text.fontSizeMax = 15f;
+            text.fontStyle = FontStyles.Normal;
+            text.alignment = TextAlignmentOptions.Center;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            var rect = text.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.right;
+            rect.offsetMin = new Vector2(3f, hasIcon ? 2f : 7f);
+            rect.offsetMax = new Vector2(-3f, hasIcon ? 20f : 71f);
+        }
+
+        private void AddWinGrant(ref int count, System.Collections.Generic.Dictionary<string, long> grants, string key, string label, Sprite sprite = null)
         {
             if (!grants.TryGetValue(key, out long amount) || amount <= 0 || !EnsureWinRewardTiles()) return;
 
-            TMP_Text tile = _winRewardTiles[count++];
-            tile.text = $"<size=23>+{amount:N0}</size>\n{label}";
+            TMP_Text tile = _winRewardTiles[count];
+            var icon = _winRewardIcons[count++];
+            bool hasIcon = sprite != null;
+            icon.sprite = sprite;
+            icon.enabled = hasIcon;
+            StyleRewardTileAmount(tile, hasIcon);
+            tile.text = hasIcon ? $"+{amount:N0}" : $"{label}\n+{amount:N0}";
             tile.transform.parent.gameObject.SetActive(true);
         }
 
@@ -720,11 +855,12 @@ namespace UI
             _winRewardGrid = new GameObject("WinRewardTiles", typeof(RectTransform), typeof(UnityEngine.UI.GridLayoutGroup)).GetComponent<RectTransform>();
             _winRewardGrid.gameObject.layer = card.gameObject.layer;
             _winRewardGrid.SetParent(card, false);
-            _winRewardGrid.sizeDelta = new Vector2(290f, 130f);
-            _winRewardGrid.anchoredPosition = new Vector2(0f, 19f);
+            const float tileSpacing = 8f;
+            _winRewardGrid.sizeDelta = new Vector2(3 * RewardTileSize + 2 * tileSpacing, 2 * RewardTileSize + tileSpacing);
+            _winRewardGrid.anchoredPosition = new Vector2(0f, 11f);
             var layout = _winRewardGrid.GetComponent<UnityEngine.UI.GridLayoutGroup>();
-            layout.cellSize = new Vector2(90f, 60f);
-            layout.spacing = new Vector2(8f, 8f);
+            layout.cellSize = Vector2.one * RewardTileSize;
+            layout.spacing = Vector2.one * tileSpacing;
             layout.constraint = UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount;
             layout.constraintCount = 3;
             layout.childAlignment = TextAnchor.UpperCenter;
@@ -734,32 +870,19 @@ namespace UI
                 tile.layer = card.gameObject.layer;
                 tile.transform.SetParent(_winRewardGrid, false);
                 var image = tile.GetComponent<UnityEngine.UI.Image>();
-                image.sprite = background.sprite;
-                image.type = background.type;
-                image.pixelsPerUnitMultiplier = 8f;
-                image.color = new Color(0.13f, 0.20f, 0.30f, 1f);
+                StyleRewardTileBackground(image, background);
                 image.raycastTarget = false;
-                var text = CreateWinRewardText(tile.transform, title, "Value", 13f);
-                text.rectTransform.anchorMin = Vector2.zero;
-                text.rectTransform.anchorMax = Vector2.one;
-                text.rectTransform.offsetMin = new Vector2(3f, 0f);
-                text.rectTransform.offsetMax = new Vector2(-3f, 0f);
+                var icon = CreateRewardTileIcon(tile.transform, "RewardIcon");
+                StyleRewardTileIcon(icon);
+                icon.enabled = false;
+                _winRewardIcons[i] = icon;
+                var text = new GameObject("Value", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+                text.gameObject.layer = tile.layer;
+                text.transform.SetParent(tile.transform, false);
+                text.font = title.font;
                 _winRewardTiles[i] = text;
             }
             return true;
-        }
-
-        private static TMP_Text CreateWinRewardText(Transform parent, TMP_Text template, string objectName, float fontSize)
-        {
-            var text = new GameObject(objectName, typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-            text.gameObject.layer = parent.gameObject.layer;
-            text.transform.SetParent(parent, false);
-            text.font = template.font;
-            text.fontSize = fontSize;
-            text.alignment = TextAlignmentOptions.Center;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            return text;
         }
 
         /// <summary>
@@ -797,12 +920,14 @@ namespace UI
         {
             if (buyExtraMovesButton == null) return;
             bool visible = session != null && session.CanOfferCoinContinue;
-            buyExtraMovesButton.gameObject.SetActive(visible);
+            bool offline = visible && session.UsesOfflineContinueCoins;
+            bool pending = visible && session.HasPendingCoinContinue;
+            int cost = visible ? LevelSession.CoinContinueCost(session.ContinuesUsed + 1) : 0;
+            long localCoins = offline ? session.OfflineContinueCoins : 0;
+            buyExtraMovesButton.gameObject.SetActive(visible && (!offline || !pending && localCoins >= cost));
             if (continueStatusLabel != null) continueStatusLabel.gameObject.SetActive(visible);
             if (!visible) return;
             session.NoteContinueOffered(LevelSession.CoinContinueMoves);
-            bool pending = session.HasPendingCoinContinue;
-            int cost = LevelSession.CoinContinueCost(session.ContinuesUsed + 1);
             buyExtraMovesButton.interactable = session.CanRequestCoinContinue;
             int display = session.ContinueBusy ? -1 : pending ? -2 : cost;
             if (coinContinueLabel != null && display != lastContinueDisplay)
@@ -813,7 +938,8 @@ namespace UI
             }
             if (continueStatusLabel != null)
             {
-                string status = !CloudServices.ConnectivityService.IsOnline ? "Offline — connect to use coins." : session.ContinueFeedback ?? "";
+                string status = session.ContinueFeedback ?? (offline ? pending ? "Reconnect to check your continue." :
+                    localCoins.ToString("N0") + " offline coins · " + cost.ToString("N0") + " needed" : "");
                 if (continueStatusLabel.text != status) continueStatusLabel.text = status;
             }
             bool navigationAllowed = !session.ContinueBusy && !pending;
@@ -824,7 +950,8 @@ namespace UI
         private async void BuyExtraMoves()
         {
             if (session == null || !session.CanRequestCoinContinue) return;
-            if (!session.HasPendingCoinContinue && CloudServices.PlayerWallet.Coins < LevelSession.CoinContinueCost(session.ContinuesUsed + 1))
+            bool offline = session.UsesOfflineContinueCoins;
+            if (!offline && !session.HasPendingCoinContinue && CloudServices.PlayerWallet.Coins < LevelSession.CoinContinueCost(session.ContinuesUsed + 1))
             {
                 LevelAnalytics.InsufficientFunds("coins", LevelSession.CoinContinueCost(session.ContinuesUsed + 1) - CloudServices.PlayerWallet.Coins,
                     "continue", "Level " + session.CampaignPosition);
@@ -832,7 +959,7 @@ namespace UI
             }
             await session.BuyCoinContinueAsync();
             if (this == null || session == null) return;
-            if (session.AwaitingFailureDecision && !session.HasPendingCoinContinue && session.ContinueInsufficient)
+            if (!session.UsesOfflineContinueCoins && session.AwaitingFailureDecision && !session.HasPendingCoinContinue && session.ContinueInsufficient)
             {
                 LevelAnalytics.InsufficientFunds("coins", session.ContinueShortfall, "continue", "Level " + session.CampaignPosition);
                 OpenContinueStore();
@@ -842,7 +969,7 @@ namespace UI
 
         private void OpenContinueStore()
         {
-            if (continueStorePrefab == null || session == null || !session.AwaitingFailureDecision ||
+            if (continueStorePrefab == null || session == null || session.UsesOfflineContinueCoins || !session.AwaitingFailureDecision ||
                 lossPanel == null || !lossPanel.activeInHierarchy) return;
             if (continueStore == null) continueStore = Instantiate(continueStorePrefab);
             var failedSession = session;

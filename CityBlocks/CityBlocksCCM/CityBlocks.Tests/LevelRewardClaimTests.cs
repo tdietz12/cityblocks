@@ -90,11 +90,31 @@ namespace CityBlocks.Tests
         }
 
         [Test]
+        public async Task AuthoredBoosterWinFundsOneLevelUpWithoutClaimingWelcome()
+        {
+            var store = new Store();
+            const int boosterLevelId = 103;
+            string attemptId = Guid.NewGuid().ToString("N");
+            var award = await LevelRewardClaim.ForAttemptAsync(store, RewardCatalog.Deployed, boosterLevelId, Now, attemptId);
+            Assert.That(award.Status, Is.EqualTo("applied"));
+            Assert.That(award.Granted["PU_LEVELUP"], Is.EqualTo(1));
+            Assert.That(award.BalancesAfter["PU_LEVELUP"], Is.EqualTo(1));
+            var use = await PowerUpUse.ExecuteAsync(store, "levelUp", PowerUpUse.CreateUseId(Now), Now);
+            Assert.That(use.Status, Is.EqualTo("applied"));
+            Assert.That(store.Balances["PU_LEVELUP"], Is.Zero);
+            Assert.That((await LevelRewardClaim.ForAttemptAsync(store, RewardCatalog.Deployed, boosterLevelId, Now, attemptId)).Status,
+                Is.EqualTo("already_claimed"));
+            Assert.That(store.Balances["PU_LEVELUP"], Is.Zero);
+            Assert.That(store.Journal.WelcomeRewardClaim, Is.Null);
+        }
+
+        [Test]
         public async Task WelcomeClaimPaysExactlyOnceWithoutChangingTheFirstWin()
         {
             var store = new Store();
             var ordinary = await LevelRewardClaim.ExecuteAsync(store, RewardCatalog.Deployed, 6, Now);
             Assert.That(ordinary.Granted["COINS"], Is.EqualTo(20));
+            Assert.That(ordinary.Granted.ContainsKey("PU_LEVELUP"), Is.False);
             store.ConcurrentReads = true;
             var claims = await Task.WhenAll(WelcomeRewardClaim.ExecuteAsync(store, true, Now),
                 WelcomeRewardClaim.ExecuteAsync(store, true, Now));
@@ -113,6 +133,31 @@ namespace CityBlocks.Tests
             Assert.That(replay.Status, Is.EqualTo("already_claimed"));
             Assert.That(replay.Granted, Is.Empty);
             Assert.That(replay.BalancesAfter, Is.Empty);
+        }
+
+        [Test]
+        public async Task WelcomeOfferExpiresExactlyOneDayAfterClaimAndNeverRestarts()
+        {
+            var store = new Store();
+            store.Journal.LevelClaims.Add(new LevelRewardReceipt { LevelNumber = 6, Status = "applied" });
+            Assert.That((await WelcomeRewardClaim.ExecuteAsync(store, false, Now)).WelcomeOfferExpiresUtc, Is.Null);
+            var applied = await WelcomeRewardClaim.ExecuteAsync(store, true, Now);
+            var expiry = Now.AddHours(24);
+            Assert.That(DateTimeOffset.Parse(applied.WelcomeOfferExpiresUtc!), Is.EqualTo(expiry));
+            Assert.That(store.Journal.WelcomeRewardClaim!.WelcomeOfferExpiresUtc, Is.EqualTo(applied.WelcomeOfferExpiresUtc));
+            foreach (var time in new[] { Now.AddHours(1), expiry, expiry.AddHours(1) })
+            {
+                var replay = await WelcomeRewardClaim.ExecuteAsync(store, true, time);
+                Assert.That(replay.Status, Is.EqualTo("already_claimed"));
+                Assert.That(replay.WelcomeOfferExpiresUtc, Is.EqualTo(applied.WelcomeOfferExpiresUtc));
+                Assert.That(DateTimeOffset.Parse(replay.ServerTimeUtc), Is.EqualTo(time));
+            }
+            Assert.That(store.Credits, Is.EqualTo(2));
+            store.Journal.WelcomeRewardClaim.WelcomeOfferExpiresUtc = null;
+            Assert.That((await WelcomeRewardClaim.ExecuteAsync(store, false, Now)).WelcomeOfferExpiresUtc, Is.Null);
+            store.Journal.WelcomeRewardClaim.Status = "pending";
+            store.Journal.WelcomeRewardClaim.WelcomeOfferExpiresUtc = applied.WelcomeOfferExpiresUtc;
+            Assert.That((await WelcomeRewardClaim.ExecuteAsync(store, false, Now)).WelcomeOfferExpiresUtc, Is.Null);
         }
 
         [TestCase(true, false, false, "eligible", 0)]
@@ -279,6 +324,36 @@ namespace CityBlocks.Tests
             Assert.That((await WelcomeRewardClaim.ExecuteAsync(store, true, Now)).Status, Is.EqualTo("already_claimed"));
         }
 
+        [Test]
+        public async Task EveryExportedLevelPaysFullBundleForEachDistinctSameDayWin()
+        {
+            var catalog = RewardCatalog.Deployed;
+            using var stream = typeof(RewardCatalog).Assembly.GetManifestResourceStream("CityBlocks.RewardConfiguration.json");
+            using var document = JsonDocument.Parse(stream!);
+            foreach (var row in document.RootElement.GetProperty("levels").EnumerateArray())
+            {
+                int id = row.GetProperty("levelNumber").GetInt32();
+                var expected = catalog.ForLevel(id).Grants();
+                var store = new Store();
+                store.Journal.LevelClaims.Add(new LevelRewardReceipt { LevelNumber = id, Status = "applied" });
+                foreach (string currency in expected.Keys) store.Balances[currency] = 7;
+                string[] attempts = { Guid.NewGuid().ToString("N"), Guid.NewGuid().ToString("N") };
+                foreach (string attempt in attempts)
+                {
+                    var before = new Dictionary<string, long>(store.Balances);
+                    var result = await LevelRewardClaim.ForAttemptAsync(store, catalog, id, Now, attempt);
+                    Assert.That(result.Status, Is.EqualTo("applied"), $"Level {id}");
+                    Assert.That(result.Granted, Is.EquivalentTo(expected), $"Level {id}");
+                    foreach (var grant in expected)
+                        Assert.That(store.Balances[grant.Key] - before[grant.Key], Is.EqualTo(grant.Value), $"Level {id}, {grant.Key}");
+                }
+                foreach (string attempt in attempts)
+                    Assert.That((await LevelRewardClaim.ForAttemptAsync(store, catalog, id, Now, attempt)).Status, Is.EqualTo("already_claimed"));
+                Assert.That(store.Credits, Is.EqualTo(expected.Count * attempts.Length));
+                Assert.That(store.Journal.LevelClaims.Count, Is.EqualTo(3));
+            }
+        }
+
         [TestCase(true, false, "pending")]
         [TestCase(false, true, "already_claimed")]
         public async Task AttemptDoesNotRepeatAnUncertainGrant(bool creditLost, bool commitLost, string retryStatus)
@@ -327,6 +402,87 @@ namespace CityBlocks.Tests
             Assert.That((await LevelRewardClaim.ForAttemptAsync(store, catalog, 1, Now, Guid.NewGuid().ToString("N"))).Status, Is.EqualTo("capacity"));
             Assert.That(store.Credits, Is.EqualTo(credits));
             Assert.That(store.Writes, Is.EqualTo(writes));
+        }
+
+        [Test]
+        public async Task OfflineSettlementCreditsOnlyUnspentAmountsAndRejectsConflictingRetries()
+        {
+            var store = new Store();
+            store.Balances["COINS"] = 100;
+            store.Balances["PU_DELETE"] = 5;
+            string id = Guid.NewGuid().ToString("N");
+            var catalog = Catalog();
+            const string contract = "v1:20:1:0:0:0";
+            var spent = new RewardBundle { Coins = 7, DeleteUses = 1 };
+            var result = await LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, contract, spent);
+            Assert.That(result.Status, Is.EqualTo("applied"));
+            Assert.That(result.Granted, Is.EquivalentTo(new Dictionary<string, long> { ["COINS"] = 13 }));
+            Assert.That(store.Balances["COINS"], Is.EqualTo(113));
+            Assert.That(store.Balances["PU_DELETE"], Is.EqualTo(5));
+            Assert.That(store.Journal.LevelClaims.Single().OfflineContract, Is.EqualTo(contract));
+            Assert.That((await LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, contract, spent)).Status, Is.EqualTo("already_claimed"));
+            Assert.That((await LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, contract, new RewardBundle())).Status, Is.EqualTo("conflict"));
+            Assert.That((await LevelRewardClaim.ForAttemptAsync(store, catalog, 1, Now, id)).Status, Is.EqualTo("conflict"));
+            Assert.That((await LevelRewardClaim.ExecuteAsync(store, catalog, 1, Now)).Status, Is.EqualTo("already_claimed"));
+            Assert.That(store.Credits, Is.EqualTo(1));
+            Assert.That(store.Writes, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task FullySpentOfflineWinRecordsMilestoneWithoutChangingBalances()
+        {
+            var catalog = RewardCatalog.Deployed;
+            var spent = catalog.ForLevel(6);
+            string contract = FormattableString.Invariant($"v1:{spent.Coins}:{spent.DeleteUses}:{spent.LevelUpUses}:{spent.LookAheadUses}:{spent.ExtraTurnsUses}");
+            var store = new Store();
+            string id = Guid.NewGuid().ToString("N");
+            var applied = await LevelRewardClaim.SettleOfflineAsync(store, catalog, 6, Now, id, contract, spent);
+            Assert.That(applied.Status, Is.EqualTo("applied"));
+            Assert.That(applied.Granted, Is.Empty);
+            Assert.That(store.Credits, Is.Zero);
+            Assert.That((await WelcomeRewardClaim.ExecuteAsync(store, false, Now)).Status, Is.EqualTo("eligible"));
+        }
+
+        [TestCase("v2:20:1:0:0:0", 0, 0, 0, "unsupported_contract")]
+        [TestCase("v1:21:1:0:0:0", 0, 0, 0, "unsupported_contract")]
+        [TestCase("v1:20:1:0:0:0", 21, 0, 0, "invalid")]
+        [TestCase("v1:20:1:0:0:0", -1, 0, 0, "invalid")]
+        [TestCase("v1:20:1:0:0:0", 0, 2, 0, "invalid")]
+        [TestCase("v1:20:1:0:0:0", 0, 0, 1, "invalid")]
+        public async Task UnknownContractsAndOutOfBundleSpendsDoNotWrite(string contract, long coins, long delete, long extra, string status)
+        {
+            var store = new Store();
+            var result = await LevelRewardClaim.SettleOfflineAsync(store, Catalog(), 1, Now, Guid.NewGuid().ToString("N"),
+                contract, new RewardBundle { Coins = coins, DeleteUses = delete, ExtraTurnsUses = extra });
+            Assert.That(result.Status, Is.EqualTo(status));
+            Assert.That(store.Credits + store.Writes, Is.Zero);
+        }
+
+        [TestCase(true, false, "pending")]
+        [TestCase(false, true, "already_claimed")]
+        public async Task OfflineRetryNeverRepeatsCreditsAfterLostResponses(bool creditLost, bool commitLost, string retryStatus)
+        {
+            var store = new Store { LoseCreditResponseForCurrency = creditLost ? "PU_DELETE" : "", LoseCommitResponse = commitLost };
+            var catalog = Catalog();
+            string id = Guid.NewGuid().ToString("N");
+            var spent = new RewardBundle { Coins = 7 };
+            const string contract = "v1:20:1:0:0:0";
+            Assert.That((await LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, contract, spent)).Status, Is.EqualTo("pending"));
+            Assert.That((await LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, contract, spent)).Status, Is.EqualTo(retryStatus));
+            Assert.That(store.Credits, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task ConcurrentOfflineAndOnlineRoutesShareTheSameAttemptDedupeKey()
+        {
+            var store = new Store { ConcurrentReads = true };
+            var catalog = Catalog();
+            string id = Guid.NewGuid().ToString("N");
+            var results = await Task.WhenAll(LevelRewardClaim.ForAttemptAsync(store, catalog, 1, Now, id),
+                LevelRewardClaim.SettleOfflineAsync(store, catalog, 1, Now, id, "v1:20:1:0:0:0", new RewardBundle { DeleteUses = 1 }));
+            Assert.That(results.Count(result => result.Status == "applied"), Is.EqualTo(1));
+            Assert.That(store.Journal.LevelClaims.Count, Is.EqualTo(1));
+            Assert.That(store.Balances["COINS"], Is.EqualTo(20));
         }
 
         [Test]

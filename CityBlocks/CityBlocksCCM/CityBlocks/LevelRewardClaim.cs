@@ -27,12 +27,33 @@ namespace CityBlocks.CloudCode
             return ClaimAsync(store, catalog, levelNumber, now, id.ToString("N"));
         }
 
+        public static Task<LevelRewardResult> SettleOfflineAsync(ILevelRewardStore store, RewardCatalog catalog,
+            int levelNumber, DateTimeOffset now, string attemptId, string contract, RewardBundle spent)
+        {
+            if (!Guid.TryParseExact(attemptId, "N", out var id) || id == Guid.Empty ||
+                string.IsNullOrEmpty(contract) || contract.Length > 110 || spent == null || !spent.IsValid)
+                return Task.FromResult(new LevelRewardResult { LevelNumber = levelNumber, Status = "invalid" });
+            var gross = catalog.ForOfflineContract(levelNumber, contract);
+            if (gross == null)
+                return Task.FromResult(new LevelRewardResult { LevelNumber = levelNumber, Status = "unsupported_contract" });
+            var remainder = gross.Grants();
+            foreach (var debit in spent.Grants())
+            {
+                if (!remainder.TryGetValue(debit.Key, out long total) || debit.Value > total)
+                    return Task.FromResult(new LevelRewardResult { LevelNumber = levelNumber, Status = "invalid" });
+                if (debit.Value == total) remainder.Remove(debit.Key);
+                else remainder[debit.Key] = total - debit.Value;
+            }
+            return ClaimAsync(store, catalog, levelNumber, now, id.ToString("N"), contract, remainder);
+        }
+
         private static async Task<LevelRewardResult> ClaimAsync(ILevelRewardStore store, RewardCatalog catalog,
-            int levelNumber, DateTimeOffset now, string? attemptId)
+            int levelNumber, DateTimeOffset now, string? attemptId, string? offlineContract = null,
+            Dictionary<string, long>? remainder = null)
         {
             var result = new LevelRewardResult { LevelNumber = levelNumber, ServerTimeUtc = now.UtcDateTime.ToString("o") };
-            RewardBundle bundle;
-            try { bundle = catalog.ForLevel(levelNumber); }
+            Dictionary<string, long> grants;
+            try { grants = remainder ?? catalog.ForLevel(levelNumber).Grants(); }
             catch (ArgumentOutOfRangeException) { result.Status = "invalid"; return result; }
 
             var read = await store.ReadAsync();
@@ -42,16 +63,23 @@ namespace CityBlocks.CloudCode
                 : read.Journal.LevelClaims.FirstOrDefault(r => r.AttemptId == attemptId);
             if (existing != null)
             {
-                result.Status = existing.LevelNumber != levelNumber ? "invalid"
-                    : existing.Status == "applied" ? "already_claimed" : "pending";
+                bool conflicts = attemptId != null && (existing.OfflineContract != offlineContract ||
+                    offlineContract != null && (existing.Grants.Count != grants.Count ||
+                    grants.Any(g => !existing.Grants.TryGetValue(g.Key, out long prior) || prior != g.Value)));
+                result.Status = existing.LevelNumber != levelNumber ? "invalid" : conflicts ? "conflict" :
+                    existing.Status == "applied" ? "already_claimed" : "pending";
                 return result;
             }
             if (read.Journal.HasPendingOperation) return result;
             // Preserve the first applied receipt by stable ID, and never prune attempt dedupe keys.
-            if (read.Journal.LevelClaims.Count >= 4096) return result;
+            if (read.Journal.LevelClaims.Count >= 4096)
+            {
+                result.Status = "capacity";
+                return result;
+            }
 
             var receipt = new LevelRewardReceipt { LevelNumber = levelNumber, AttemptId = attemptId,
-                ClaimedAtUtc = result.ServerTimeUtc, Grants = bundle.Grants() };
+                OfflineContract = offlineContract, ClaimedAtUtc = result.ServerTimeUtc, Grants = grants };
             read.Journal.LevelClaims.Add(receipt);
             // Keep room for finalized balances plus other journal metadata. Never prune dedupe keys.
             if (attemptId != null && System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(read.Journal).Length > JournalSoftLimitBytes)

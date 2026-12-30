@@ -7,10 +7,10 @@ namespace CityBlocks.CloudCode
     public static class DailyRewardMigration
     {
         public static async Task<DailyRewardResult> ImportAsync(ILevelRewardStore store, RewardCatalog catalog,
-            int streakDay, string lastClaimUtcDate, DateTimeOffset now)
+            int streakDay, string lastClaimUtcDate, DateTimeOffset now, bool requireWelcomeMilestone = true)
         {
             var read = await store.ReadAsync();
-            var status = DailyRewardClaim.Preview(read?.Journal, catalog, now);
+            var status = DailyRewardClaim.Preview(read?.Journal, catalog, now, requireWelcomeMilestone);
             if (read == null || status.Status == DailyRewardClaim.WelcomeRewardLocked || read.Journal.LegacyDailyStateImported)
                 return status;
             if (read.Journal.HasPendingOperation) return status;
@@ -31,12 +31,12 @@ namespace CityBlocks.CloudCode
             }
             catch (Exception)
             {
-                var pending = DailyRewardClaim.Preview(read.Journal, catalog, now);
+                var pending = DailyRewardClaim.Preview(read.Journal, catalog, now, requireWelcomeMilestone);
                 pending.Status = "pending";
                 pending.LegacyStateImported = false;
                 return pending;
             }
-            return DailyRewardClaim.Preview(read.Journal, catalog, now);
+            return DailyRewardClaim.Preview(read.Journal, catalog, now, requireWelcomeMilestone);
         }
     }
 }

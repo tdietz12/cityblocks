@@ -16,8 +16,11 @@ namespace Gameplay
 public bool CanOfferCoinContinue => initialized && !finished && awaitingFailureDecision &&
             Definition != null && Definition.moveLimit > 0 && pendingFailedObjective == "moves_limit" &&
             game != null && game.QueueReady && !game.IsResolvingMove;
+        internal bool UsesOfflineContinueCoins => CloudServices.OfflineCampaignRewards.CanSpendLocally;
+        internal long OfflineContinueCoins => CloudServices.OfflineCampaignRewards.Available(CloudServices.OfflineCampaignRewards.Currency.Coins);
         public bool CanRequestCoinContinue => CanOfferCoinContinue && !continueBusy && CloudServices.AccountDeletionService.CanMutate &&
-            CloudServices.ConnectivityService.IsOnline && CloudServices.CloudBootstrap.IsSignedIn && CloudServices.PlayerWallet.HasValue;
+            (UsesOfflineContinueCoins ? !HasPendingCoinContinue && OfflineContinueCoins >= CoinContinueCost(ContinuesUsed + 1) :
+                CloudServices.CloudBootstrap.IsSignedIn && CloudServices.PlayerWallet.HasValue);
 
         internal static bool ContinueProofMatches(CloudServices.CloudFunctions.CoinContinueResponse result, string attemptId, int index) =>
             result != null && result.Status == "applied" && result.AttemptId == attemptId && result.ContinueIndex == index &&
@@ -34,10 +37,50 @@ public bool CanOfferCoinContinue => initialized && !finished && awaitingFailureD
             return true;
         }
 
+        private bool BuyOfflineCoinContinue()
+        {
+            if (!TrySaveRun()) return false;
+            var run = ActiveRun;
+            if (run == null || run.attemptId != AttemptId || run.pendingContinueIndex != 0) return false;
+            int index = ContinuesUsed + 1;
+            int cost = CoinContinueCost(index);
+            string operation = "continue:" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ContinueInsufficient = false;
+            ContinueShortfall = 0;
+            bool saved = CloudServices.OfflineCampaignRewards.TrySpend(run, operation,
+                CloudServices.OfflineCampaignRewards.Currency.Coins, cost, () =>
+                {
+                    run.movesRemaining = MovesRemaining + CoinContinueMoves;
+                    run.continuesUsed = index;
+                    run.failurePending = false;
+                    run.failedObjective = null;
+                    if (LevelProgressStore.TrySave(Progress)) return true;
+                    run.movesRemaining = MovesRemaining;
+                    run.continuesUsed = ContinuesUsed;
+                    run.failurePending = true;
+                    run.failedObjective = pendingFailedObjective;
+                    return false;
+                });
+            if (!saved) { ContinueFeedback = "Could not save the offline continue."; return false; }
+            MovesRemaining = run.movesRemaining;
+            ContinuesUsed = index;
+            offeredContinueIndex = 0;
+            awaitingFailureDecision = false;
+            pendingFailedObjective = null;
+            ContinueFeedback = null;
+            game.state = GameController.GameState.play;
+            long balance = OfflineContinueCoins;
+            LevelAnalytics.ContinuePurchased(StableId, AttemptNumber, AttemptId, index, "coins", CoinContinueMoves, balance);
+            LevelAnalytics.CoinsSpent(cost, "continue", balance);
+            if (rulesUI != null) { rulesUI.HideLoss(); rulesUI.Refresh(); }
+            return true;
+        }
+
         /// <summary>Only an explicit player click enters here. Pending requests use read-only status, never another debit.</summary>
         public async Task<bool> BuyCoinContinueAsync()
         {
             if (!CanRequestCoinContinue) return false;
+            if (UsesOfflineContinueCoins) return BuyOfflineCoinContinue();
             string owner = CloudServices.AccountService.PlayerId;
             long sessionRevision = CloudServices.AccountService.SessionRevision;
             string environment = CloudServices.CloudBootstrap.EnvironmentName;

@@ -10,7 +10,12 @@ namespace CityBlocks.EditorTools
     public sealed class LevelPrefabBuildValidation : IPreprocessBuildWithReport
     {
         public int callbackOrder => 0;
-        public void OnPreprocessBuild(BuildReport report) { ValidateAll(); }
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            ValidateAll();
+            try { RewardConfigurationExport.ValidateCampaignRewards(); }
+            catch (System.Exception error) { throw new BuildFailedException(error.Message); }
+        }
 
         public static void ValidateAll()
         {

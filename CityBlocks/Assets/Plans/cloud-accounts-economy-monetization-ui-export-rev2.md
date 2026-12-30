@@ -1428,3 +1428,155 @@ Player Reset Tool
 - Cloud Code: run existing .NET tests for Welcome preview, +500/+1 applied once, retries/lost response, milestone gate and separate daily rewards. Confirm ordinary level rewards unchanged.
 - With separate approval, verify in development Play Mode: reset to Level 5; win and return to menu; confirm both tiles and exact claim deltas without attributing any daily Delete to Welcome; open Level 6 and verify fresh board/tutorial plus Level Up balance. Repeat using direct Level 6 reset; compare clean pre-entry state and confirm Welcome cannot pay again. Verify Day 1 payout independently and inspect the actual wallet deltas, not just icons. Use a Play Mode approach compatible with the current reload settings without changing project settings. Production remains untouched.
 
+---
+
+## Revision — Welcome Pack countdown, Level 10 Endless, and second-session Daily Reward
+
+This supersedes the earlier Welcome Claim/Get More/Close behavior, the old Endless unlock milestone, and the updated client's Daily prerequisite. The latest decisions are 24 hours, the existing Starter Pack product, an active offer at the top of the Main Menu Store, and Daily Reward on the next play session independent of Endless. Existing test and implementation notes above are historical.
+
+# Project Overview
+- **Game Title:** CityBlocks
+- **High-Level Concept:** Single-player city-tower merge puzzles. The first forced Main Menu return introduces a one-time free Welcome Reward and a clearly timed store offer; Endless and Daily Reward have separate unlocks.
+- **Players:** Single player.
+- **Inspiration / Reference Games:** Existing CityBlocks reward modal and Store offer cards; no external reference.
+- **Tone / Art Direction:** Preserve the dark-slate/gold uGUI appearance and existing card shapes; promote the limited-time message without redesigning other cards.
+- **Target Platform:** iOS, Unity 6000.4.5f1; existing live bundle ID unchanged.
+- **Screen Orientation / Resolution:** Portrait; retain existing Canvas scaling and safe-area behavior.
+- **Render Pipeline:** URP-HighFidelity.
+
+# Game Mechanics
+## Core Gameplay Loop
+- Clear the existing campaign Level 5 milestone (stable ID 6), return to Main Menu, and claim the existing free server reward. Claim does not purchase, spend, or change any grant amount. Preserve the first-launch redirect and all level/ads routes. Claim is the only action on the modal, including retries. Once confirmed and the wallet is refreshed, hand off directly to the Main Menu Store.
+- Start one 24-hour offer window on the server with the qualifying free claim. Reopening the Store, backgrounding, relaunching, reconnecting, or swapping accounts must not restart it. During the window, the existing `cityblocks.bundle.starter` product appears once as **Welcome Pack**, featured at the top of the Main Menu Store, including ordinary Store-button re-entry. At expiry, an open featured view becomes the regular Store, and every later entry opens the regular Store with no Welcome Pack. Normal Store remains usable. Historical claims without an offer timestamp do not start a fresh campaign.
+- Unlock Endless after clearing player-facing **campaign Level 10**, verified as stable ID **101** in the actual `LevelCatalog` (the asset's obsolete `levelNumber` is not authoritative). This replaces the current stable ID 3 / position 2 gate. Don't rewrite existing progress or change level exit or scoring rules.
+- Daily Reward starts on the player's **next play session**, independent of Level 10 or the Welcome claim. Use the established cold-start or return after more than five minutes away boundary; quick app switching, menu revisits, and scene transitions within the same session don't count. Show Daily only when the normal Main Menu is free; let Welcome and Store finish first if both are eligible. Don't make Daily wait for the 24-hour offer to end. Preserve the existing server UTC day, streak, schedule, and one-grant semantics.
+
+## Controls and Input Methods
+- Existing uGUI touch/Legacy Input Manager. Welcome has only **Claim**; no Get More, close icon, backdrop dismiss, or Escape dismissal. While working, disable repeat taps. On recoverable failure, keep one Claim/retry action with accurate status; if confirmed but the promotion has expired or is unavailable, use the ordinary Store rather than blocking on the offer. Keep ordinary Store Close and menu controls intact.
+
+# UI
+```
+ WELCOME REWARD                       MAIN MENU STORE (promotion active)
+ [existing reward tiles]              [Welcome Pack card]  LIMITED TIME OFFER
+          [ CLAIM ]                                        23:59:59
+ [status only when needed]            [ordinary Store rows, existing order]
+```
+- The large **LIMITED TIME OFFER** label and legible countdown sit next to the card at the top; use the existing product card and price/availability presentation, not a second Buy action. Use a ceil-to-seconds display and remove the feature at the deadline, not after an extra displayed second. Start the promotional open at the top of the scroll view. When inactive, collapse the promo row (including layout space), leaving the standard catalog. Verify the narrow portrait layout and overlay focus/tap blocking; don't alter the shared art or normal card geometry.
+
+# Key Asset & Context
+- `Assets/Prefabs/UI/WelcomeReward.prefab`, `Assets/Scripts/UI/WelcomeRewardUI.cs`, `Assets/Scenes/MainMenu.unity`: remove extra actions and wire guarded claim-to-Store handoff; inspect instance overrides.
+- `Assets/Scripts/UI/StoreScreen.cs`, `StoreOfferCard.cs`, `StoreMenuButton.cs`, `Assets/Prefabs/UI/StoreOffersWindow.prefab`, `Assets/Resources/StoreOffers/StarterOffer.asset`: reuse existing Starter identity, content and guarded IAP route; use a Main Menu-specific opt-in and presentation override (do not rename/reprice the SKU or duplicate the product). Dependency review: `MainMenu`, `EndlessMode` and `LevelRulesUI.prefab` share the Store prefab. Don't change the behavior of ordinary Continue or Endless Store. BannerBackgrounds and recovery copies are not edit targets. Unity IAP 5.4.3 is already installed; current Starter proof/checkout gates remain closed, so this batch delivers the timed presentation, not a live sale. Verify the public-facing copy does not imply checkout is enabled while it is unavailable.
+- `Assets/Scripts/UI/PlayButton_MainMenu.cs`, `Assets/Resources/LevelCatalog.asset`: use the main-menu unlock setting/same predicate for label, interactability and click guard. No edits to level assets required.
+- `Assets/Scripts/UI/DailyLoginStreakUI.cs`, `Assets/Scripts/Services/SessionTracker.cs`, `CloudDailyRewards.cs`, `CloudFunctions.cs`, `LevelWinRewardResult.cs`: reuse lifecycle boundary, claim transport, and owner/session/environment fences.
+- `CityBlocksCCM/CityBlocks/{WelcomeRewardClaim,LevelRewardReceipt,LevelRewardsModule,DailyRewardsModule,DailyRewardClaim,DailyRewardMigration}.cs`: existing protected journal, server time and write lock. Extend the Welcome receipt/response additively. Keep legacy Daily callers compatible and use the same authoritative daily journal for both paths.
+
+# Implementation Steps
+1. **Add the offer window to the existing Welcome claim.** Persist a nullable, fixed expiry alongside the existing claim reservation using server UTC; expose expiry read-only only for an applied receipt on successful claim, already-claimed replay, or status. Keep old receipts valid and dormant for the promotion, and keep claims/grants and pending recovery unchanged. Update `CloudFunctions`/result DTO as needed; derive displayed time from the server sample plus elapsed time, not editable device wall time. Refresh status at relevant session/reconnect/resume and re-entry boundaries; missing/stale status fails closed for the promotion, not for ordinary Store or free reward. **Dependencies:** existing protected journal, account boundary and clear-Level-5 evidence.
+2. **Build the Claim-only flow and time-gated Store presentation.** Remove the two serialized buttons and their listeners from the Welcome prefab/script and make the remaining action confirm the reward, refresh its wallet, then navigate once. Rechecks and retries must not duplicate grants or open for a stale owner; support a lost response and a failed wallet/Store handoff. Wire a Main Menu-only promotion slot and Store entry. Check eligibility at render, re-entry and click; when time expires, hide the promotional row, clear its entry state, and retain the regular Store. Do not change native purchase handling or discard existing transactions. Separate approval is required to make this SKU purchasable and enforce expiry in any future authorized checkout/fulfillment path. **Dependencies:** Step 1, existing Store bindings, panel animation, modal priority, and checkout safeguards.
+3. **Move Endless and gate Daily.** Set the Main Menu Endless requirement to stable ID 101 and align the default and click/label checks. Expose/reuse the `SessionTracker` lifecycle boundary independently of analytics delivery/consent. Track session eligibility per local player owner and environment, not a shared install counter alone; don't infer a second session from an account switch, repeated lifecycle callbacks or scene loads. Keep first-session checks from starting or auto-claiming Daily before eligibility, including start delay, reconnect, resume, session change, cached response and post-await guards. Retain non-granting Editor preview. Provide a versioned Daily status/migrate/claim client path that doesn't require Level 5 or Endless; leave legacy endpoints' original milestone filter intact. The session gate is client onboarding pacing, not server proof of app lifecycle; the server continues to validate owner/lifecycle, UTC availability, journal migrations and idempotent grants in the shared journal. **Dependencies:** level catalog mapping, existing account/session lifecycle, daily state and server mutation fence. No new tracking service, daily schedule, or notification permission flow.
+4. **Complete one local batch and stop for review.** Compile the Unity client and existing .NET Cloud Code solution, run focused local fixtures, and validate serialized bindings and UI with isolated/fake data. Do not deploy to development or production, enable checkout, make purchases, reset player state, change accounts, or build/install iOS without separate approval. End-to-end testing with the compatible development module is a subsequent checkpoint. **Dependencies:** Steps 1–3.
+
+# Verification & Testing
+- Backend tests: one unchanged free grant; concurrent claim, replay, pending/lost result; one fixed expiry, including exact 24-hour boundary and old receipts with no expiry; server response contains timing only after confirmed claim. Verify ordinary level grants unchanged.
+- EditMode/fake Store: Claim only, no alternate dismiss, no duplicate submission, open once after confirmation/refresh, ordinary fallback without promo proof; active re-entry scrolls to top; expired in-view and re-entry show regular Store; offline, resume, device clock change and owner/environment change do not revive or leak an offer. Check no Starter shortcut outside the active window and preserve standard catalog cards and Continue/Endless routes.
+- Endless tests: Level 9 win insufficient, Level 10 available/loss insufficient, applied local Clear Level 10 enables label/button and click route, later saves with cleared ID remain unlocked. Use catalog ID 101, not label 10, raw `levelNumber`, or a highest-unlocked counter.
+- Daily tests: nothing in session one even after Level 5 or 10, next session eligible even before Level 5/10 when the Main Menu is otherwise available, quick background/resume and scene switches don't count, same-day second session can get Day 1, repeated same UTC day doesn't grant again. Test stale async completion, cached data, shared device/account/environment, modal deferral and analytics-off behavior. Confirm both endpoint paths share claims/streak and preserve history.
+- Verify scene/prefab missing scripts and effective portrait layout, then report any runtime/device checks not performed. No project settings, packages, App Store catalog, cloud deployment, or real player data changes in this batch.
+
+---
+
+## Revision — Make authored campaign rewards match account credits across all levels
+
+# Project Overview
+- **Game Title:** CityBlocks.
+- **High-Level Concept:** A city-tower merge puzzle. Each completed campaign attempt earns the completion bundle authored for that level and credited to the signed-in player's cloud account.
+- **Players:** Single player, with a cloud wallet.
+- **Inspiration / Reference Games:** Existing CityBlocks campaign; 2048 / Merge Towers.
+- **Tone / Art Direction:** Keep current stylized city and win card; no redesign.
+- **Target Platform:** iOS; Unity Editor for authoring and development verification.
+- **Screen Orientation / Resolution:** Portrait; retain existing Canvas reference and safe area.
+- **Render Pipeline:** URP-HighFidelity.
+
+# Game Mechanics
+## Core Gameplay Loop
+- **Every win pays the full authored reward, including repeat wins on a level the player has already completed.** If the same level is started and won three separate times, the account gets the full bundle three times. There is no first-win gate, replay discount, daily cap, or requirement to reset reward history for the current campaign client. A network retry of the same win is not another completion and must not pay again. Losses and quits do not pay. This is a payout rule, not a new level-select or replay feature.
+- Use `AwardLevelAttemptRewards` for every current-client completion with its persisted attempt ID. Keep first-win history only for progression and separate milestone eligibility, never as a gate on this payout. Keep the old first-win endpoint only for legacy builds and old queued records with no attempt ID. Welcome and Daily remain separate; account credit still comes from Cloud Code.
+- Use the active `LevelCatalog` and `ExportFirstWinRewards()` as the authoring source: difficulty-derived coins (20/50/100) and the four authored booster counts, keyed by stable ID. No changes to reward amounts, level order, or board assets. Updating a bundle applies to new claims using the updated module; do not rewrite or automatically top up finalized historical receipts. If existing affected accounts need remediation, scope that separately using verified receipts and balances.
+- **Approach:** Generate and verify the existing embedded server catalog rather than introduce live Remote Config or trust client grant amounts. This keeps a versioned release artifact and existing receipt semantics. The tradeoff is that authored changes need a module deployment; build and deployment checks should catch a missed sync instead of relying on someone remembering a separate export.
+
+## Controls and Input Methods
+- Existing Legacy Input tap controls, win Continue, and power-up targeting. No new player controls and no blocking progression while an offline reward is queued.
+
+# UI
+```text
+[Existing win title]
+[Existing reward tiles — actual applied grant for this attempt, if confirmed]
+[CONTINUE — existing route]
+```
+- Remove the gameplay-only Editor fallback that displays level-asset amounts in place of the server response. Keep layout, sprites and animator; no new win-card status row. Late confirmation may populate tiles only for the matching attempt while the card is still active. Canonical account inventory remains the wallet read by the next level; do not enable boosters against unconfirmed local expectations.
+
+# Key Asset & Context
+- `Assets/Resources/LevelCatalog.asset`, `Assets/Resources/Levels/`, and `LevelDefinition.Prefabs.cs`: authored source; `firstWinRewards` is a legacy serialized name, not a change to current per-attempt policy. Campaign position 5 is stable ID 6; position 6 is stable ID 103. The read-only comparison found multiple different bundles and missing active IDs, not just the original Level 5 issue.
+- `Assets/Editor/RewardConfigurationExport.cs`, `LevelPrefabBuildValidation.cs`, and `Tests/LevelCatalogFinalTests.cs`: existing deterministic exporter, build validation, and history fixtures. Preserve retired exported IDs and their original bundles; preserve the existing daily schedule and schema. The exporter records exported IDs on the catalog's identity registry; review its generated metadata diff too.
+- `CityBlocksCCM/CityBlocks/RewardConfiguration.json` and `CityBlocks.csproj`: generated config embedded into the deployed module. `Assets/CloudCode/CityBlocks.ccmr` points to `CityBlocksCCM/CityBlocks.sln`. `RewardCatalogModule.GetFirstTimeLevelRewardContract` is an existing read-only endpoint returning exact grant maps by ID; row counts alone cannot verify payout parity.
+- `LevelSession.cs`, `LevelWinRewardQueue.cs`, `PlayerWallet.cs`, `LevelRulesUI.cs`, `LevelRewardClaim.cs`, and the Cloud Code `RewardCatalogTests` / `LevelRewardClaimTests`: reuse the existing attempt queue, server receipt and same-session wallet refresh. `LevelRulesUI` is shared with the Endless scene; no prefab edits expected. No IAP, ads, account/reset, or package changes.
+
+# Implementation Steps
+1. **Regenerate the whole campaign payout artifact.** Run the existing export from the current saved catalog. Inspect every changed/new active row and generated registry metadata, not only Level 5; compare all five fields to `ExportFirstWinRewards()` and confirm that retired rows and the Daily schedule have not changed. Stop on missing history rather than reconstructing it. Do not hand-maintain individual JSON rows. **Dependencies:** Valid stable-ID registry, saved active level definitions and daily authoring asset.
+2. **Add a release check that detects future drift.** Extract a shared read-only validator beside `RewardConfigurationExport` that compares the checked-in artifact to the current saved catalog and reports missing IDs or exact field differences. Invoke it from the existing player pre-build validation and expose it to the supported module release workflow as a mandatory preflight, with a noninteractive entry point for release automation. Use the existing export as the remediation; do not silently regenerate as a side effect of validation or automatically deploy from authoring. Document the guarded release sequence and verify exact authored grant maps from the target environment after deployment via the existing read-only endpoint (batch the IDs if needed, no grant call). A raw Deployment Window/CLI upload can bypass the project preflight; do not claim an installed callback can veto all raw uploads, and do not use that shortcut as the supported release path. Block release sign-off until the target's grant maps match, even if the local build passed. **Dependencies:** Step 1, installed Cloud Code/Deployment packages, module reference and read-only contract. No package modifications.
+3. **Tie display and spendability to the credited bundle.** Remove the win UI Editor preview override and adjust its regression fixtures: display only this attempt's applied result; do not show tiles for pending/error/replay or a stale attempt. Verify the persistent queue retries the same attempt on reconnect or failed wallet refresh, and that a fresh same-session wallet refresh makes the grant usable in the next level without a relaunch. If a reproducible ordering defect remains, make the smallest scoped repair using the existing queue and wallet checks; do not bypass server debit, inject a booster, or replay a completed credit to make UI pass. **Dependencies:** Step 1 catalog, persisted attempt ID, existing server journal and authenticated wallet refresh.
+4. **Run one local verification batch and stop for review.** Compile the Unity client and .NET module; run focused fixtures and report anything unavailable. A later approved development-only rollout deploys just the compatible CityBlocks module, checks every active ID against the authored bundle, then performs one real Level 5 → Level 6 smoke test on an isolated account. Production remains on hold pending explicit release approval and the existing per-attempt trust-boundary review. **Dependencies:** Steps 1–3. No cloud deployment or player-data mutation in the local batch.
+
+# Verification & Testing
+- Parity/preflight: every active stable ID has exactly its authored five amounts, including explicit zeroes; detect one changed amount, a new/missing ID, malformed config or missing retired history; allow campaign reorder without changing IDs/grants. Verify deterministic export, unchanged retired rows and daily configuration, and that a stale artifact fails the supported build/release preflight.
+- Cloud Code fake store: for each active catalog ID, claim two separate wins on the same account and same level with different attempt IDs, check the full authored delta on both wins, then resend both IDs and assert no extra credit. Include an account with legacy first-win history and two wins on the same server day; neither blocks payout. Cover concurrent/lost responses and ambiguous partial credits without blind replays. Verify Level 5's earned booster can be debited once without claiming Welcome; the separate Welcome payout is unchanged.
+- Unity tests: verify completion with pre-existing level history still enqueues a fresh attempt; resume retains the same ID; losses and quits do not enqueue. Real win UI in Editor and player uses confirmed matching receipts only. Follow offline/retry/reconnect, scene transition before wallet refresh, and account/session change without balance leakage. At the separately approved development checkpoint, win Level 5 twice on the same test account using existing test-level entry (no reset between wins), verify the exact full reward delta after each win, and verify a confirmed Level Up is usable on an eligible Level 6 tower after exactly one server debit. No automated Monte Carlo or gameplay sweep. No historical compensation or account reset in this plan.
+
+---
+
+## Revision — Make campaign win rewards spendable offline and as a guest
+
+# Project Overview
+- **Game Title:** CityBlocks.
+- **High-Level Concept:** A city-tower merge puzzle that gives the full authored bundle after every campaign win, including guest and offline wins.
+- **Players:** Single player; local play with optional cloud sync under the existing guest or linked identity.
+- **Inspiration / Reference Games:** Existing CityBlocks campaign and 2048-style merge puzzles.
+- **Tone / Art Direction:** Preserve existing win tiles, HUD and stylized city.
+- **Target Platform:** iOS and Unity Editor development checks.
+- **Screen Orientation / Resolution:** Portrait, existing 393×852 reference and safe area.
+- **Render Pipeline:** URP-HighFidelity.
+
+# Game Mechanics
+## Core Gameplay Loop
+- **Selected behavior: spend offline immediately.** Every distinct win earns the full authored coin/booster bundle; replays earn the same bundle, retries of the same attempt do not. Persist the award before showing it or advancing progression. Online guests use the same authoritative settlement as linked accounts; no Apple or Game Center linking required. Fresh offline installs can earn and use rewards before having a cloud account.
+- Only the unspent portion of locally earned, unsettled campaign rewards is spendable offline, using existing campaign power-up and coin-continue actions. Keep purchased/cloud balances, Store checkout, Daily and Welcome on their existing online rules. Persist any authored booster without an existing player-facing control; do not invent an Extra Turns button or convert items into coins. No new replay entry points or historical compensation.
+- On reconnect, Cloud Code credits the remainder, not the original bundle again. Example: win 50 coins and one Level Up offline, use the Level Up, then reconnect → 50 coins and no additional Level Up reach the cloud wallet. Never debit pre-existing cloud balances to reconcile offline use. Cloud authority and access control remain intact; offline outcomes are client-reported, not server-verified. This supersedes earlier offline spending and confirmed-only modal rules **only** for these campaign earnings.
+
+## Controls and Input Methods
+- Keep existing tap controls, power-up targeting/cancellation, Continue and win navigation. No input project settings changes.
+
+# UI
+```text
+[LEVEL COMPLETE]
+[existing reward tiles: full earned bundle]
+[Available offline · syncs when online]  (only for unsettled offline earnings)
+[CONTINUE]
+```
+- Show only persisted wins; distinguish local availability, settling, and cloud-confirmed amounts. HUD counts show what can be spent in the current mode, with offline-earned availability distinct from unavailable cloud stock. Keep Look Ahead inventory separate from effect duration. In the existing loss screen show a coin continue offline only when the local earned balance can cover the full current cost; no partial cloud/offline payment or Store shortcut while offline. Do not display the local amount and its settled cloud credit together.
+
+# Key Asset & Context
+- `Assets/Scripts/Gameplay/LevelSession.cs` currently enqueues before saving progression; `Assets/Scripts/Services/LevelWinRewardQueue.cs` persists and retries, but only sends when signed in and online. `LevelRulesUI.cs` shows only matching applied server receipts today. `AccountService.cs`, `CloudBootstrap.cs`, `ConnectivityService.cs`, `PlayerWallet.cs` and the local account-closure path establish identity, reconnect, confirmed balances and cleanup boundaries.
+- `PowerUpStore.cs`, `GameController.cs`, and `LevelSession.CoinContinue.cs` currently require server-backed spending. Plan a narrowly scoped offline-earned ledger beside the existing queue; do not mix it with `PlayerWallet`, legacy migration inventory, or other economy sources.
+- `LevelCatalog`, `RewardConfigurationExport.cs`, embedded `CityBlocksCCM/CityBlocks/RewardConfiguration.json`, `LevelRewardsModule.cs`, `LevelRewardClaim.cs`, protected operation journal and `Assets/CloudCode/CityBlocks.ccmr`: keep a versioned authoring contract and shared attempt dedupe. Previously queued records use their existing routes and never become new local awards retroactively.
+
+# Implementation Steps
+1. **Design and test the settlement contract.** Add a versioned Cloud Code settlement path sharing the existing protected attempt identity/receipt namespace with normal online and legacy routes. Accept stable level ID, attempt ID, recognized reward contract and bounded per-currency already-spent quantities; derive gross internally, validate types/ranges, and only grant nonnegative remainder. Persist an immutable settlement intent before credit; safely recognize identical retries, reject conflicting requests without credit, and retain the existing hold for ambiguous partial mutations rather than blindly replaying. Preserve win progression and reward milestone semantics even when the net bundle is empty. Define bounded storage/capacity and recovery for catalog revisions and journal limits before release: retain supported historical reward contracts for queued wins, keep unknown versions queued, and never erase earned remainder or dip into cloud funds. **Dependencies:** authored catalog preflight, current server journal/dedupe, account lifecycle checks. Do not claim this authenticates offline gameplay; release requires explicit review of the existing client-reported win trust boundary and the new local spend path.
+2. **Build the durable local award, spend and reconnect state machine.** Atomically record each eligible win once, consume only positive unsettled reward portions, and bind debits to unique gameplay operation IDs (targeted effects and continue index), coordinating crash recovery with saved run state so a debit and effect are not applied twice or lost. Persist a single route and frozen settlement payload per submitted attempt before sending; never switch an ambiguous online win to an offline-spendable award. Select an unsubmitted offline balance for spend only before it is reserved for sync; distinguish temporarily settling amounts from actually spendable amounts. Tie records to player and environment plus the existing trusted offline profile; bind a never-signed-in install's pending wins once through the initial account flow, preserve same-ID guest linking, and never reassign a known owner's records to another account. Honor sign-out, stale async responses and account closure without retaining access to a closed wallet. Resume through connectivity/auth recovery using the existing guarded sign-in flow and same-session wallet refresh; keep receipt/frozen state until the confirmed balance handoff is safe. **Dependencies:** Step 1 contract and existing queue, progress persistence, account/closure and wallet boundaries.
+3. **Wire gameplay and presentation as one batch.** Update completion, power-up and coin-continue branches and `LevelRulesUI`. Preserve existing action validity, normal authenticated server spend, button layouts and reward analytics deduplication. Differentiate gross earned, used locally and net synced; never record a second reward on refresh/retry. Keep unrelated features unchanged. **Dependencies:** Steps 1–2.
+4. **Verify locally and stop for review.** Compile Unity and .NET, run focused fake-transport and gameplay persistence checks, and inspect portrait HUD/win/loss states. A separately approved development rollout uses the guarded module preflight, smoke-tests a disposable guest and linked account, and tests an iPhone offline/restart/reconnect cycle. No production deployment, real purchases, account resets or package changes in this batch. **Dependencies:** Steps 1–3.
+
+# Verification & Testing
+- Fresh install offline and returning guest/linked profile offline: win two distinct attempts, see the exact authored bundles, spend an earned booster or eligible coin continue immediately, restart, and retain the correct unspent amounts and applied effects. Check insufficient balance, canceled targeting, loss/quit, double tap, duplicate completion and unavailable cloud inventory.
+- Reconnect during a spend, after a lost response, and with a failed wallet refresh. Confirm partial/fully spent bundles sync only the remainder exactly once, including competing settlement/ordinary claims with the same attempt ID. Test a repeated callback, crash at durable boundaries, stale session, A→B→A owner change, environment mismatch, guest linking vs switching, and locally closed account isolation.
+- Fake server tests: invalid spent amounts or currencies, unsupported catalog version and supported historical bundle, fully spent completion, concurrent claims, partial/ambiguous Economy writes, journal capacity, legacy endpoint/client compatibility and unchanged Daily/Welcome/Store behavior. Verify the supported deployment checks still compare all authored payout fields; no live writes during the local batch.
+

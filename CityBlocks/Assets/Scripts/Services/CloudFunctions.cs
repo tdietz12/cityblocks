@@ -69,6 +69,33 @@ namespace CloudServices
             }
         }
 
+        internal static async Task<LevelWinRewardResult> SettleOfflineLevelRewardAsync(OfflineCampaignRewards.Reward reward,
+            string owner, long session, string environment)
+        {
+            if (!ApplePurchaseRecovery.SessionMatches(owner, session, environment) ||
+                reward == null || reward.owner != owner || reward.environment != environment ||
+                reward.state != OfflineCampaignRewards.PaymentState.Frozen) return null;
+            var args = new Dictionary<string, object>
+            {
+                { "levelNumber", reward.level }, { "attemptId", reward.attempt }, { "rewardContract", reward.Contract },
+                { "coinsSpent", reward.spent.coins }, { "deleteSpent", reward.spent.deleteUses },
+                { "levelUpSpent", reward.spent.levelUpUses }, { "lookAheadSpent", reward.spent.lookAheadUses },
+                { "extraTurnsSpent", reward.spent.extraTurnsUses }
+            };
+            try
+            {
+                var response = await CloudCodeService.Instance.CallModuleEndpointAsync<LevelWinRewardResult>(ModuleName,
+                    "SettleOfflineLevelRewardV1", args);
+                return ApplePurchaseRecovery.SessionMatches(owner, session, environment) && response?.LevelNumber == reward.level
+                    ? response : null;
+            }
+            catch (CloudCodeException exception)
+            {
+                Debug.LogWarning("[LevelRewards] Offline settlement unavailable (" + exception.Reason + "); retained for retry.");
+                return null;
+            }
+        }
+
         public static async Task<LevelWinRewardResult> WelcomeRewardAsync(bool claim, string owner, long session, string environment)
         {
             if (!PowerUpStoreAvailable() || !ApplePurchaseRecovery.SessionMatches(owner, session, environment)) return null;
@@ -88,10 +115,10 @@ namespace CloudServices
 
         private static bool PowerUpStoreAvailable() => Gameplay.PowerUpStore.CanAccessStore;
 
-        public static Task<DailyRewardResponse> GetDailyRewardStatusAsync() => CallDailyAsync("GetDailyRewardStatus", null);
-        public static Task<DailyRewardResponse> ClaimDailyRewardAsync() => CallDailyAsync("ClaimDailyReward", null);
+        public static Task<DailyRewardResponse> GetDailyRewardStatusAsync() => CallDailyAsync("GetDailyRewardStatusV2", null);
+        public static Task<DailyRewardResponse> ClaimDailyRewardAsync() => CallDailyAsync("ClaimDailyRewardV2", null);
         public static Task<DailyRewardResponse> MigrateDailyRewardStateAsync(int streakDay, string lastClaimUtcDate)
-            => CallDailyAsync("MigrateDailyRewardState", new Dictionary<string, object>
+            => CallDailyAsync("MigrateDailyRewardStateV2", new Dictionary<string, object>
             {
                 { "streakDay", streakDay }, { "lastClaimUtcDate", lastClaimUtcDate ?? "" }
             });

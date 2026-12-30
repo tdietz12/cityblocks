@@ -31,14 +31,15 @@ namespace CloudServices
 
         public static async Task<DailyRewardResponse> CheckAndClaimAsync()
         {
+            if (!SessionTracker.DailyRewardSessionReady) return null;
             string priorOwner = AccountService.PlayerId;
+            string environment = CloudBootstrap.EnvironmentName;
             long priorRevision = AccountService.SessionRevision;
             if (Application.internetReachability == NetworkReachability.NotReachable || !await CloudBootstrap.EnsureSignedInAsync()) return null;
-            if (!string.IsNullOrEmpty(priorOwner) && !IsCurrentSession(priorOwner, priorRevision)) return null;
-            string owner = AccountService.PlayerId;
-            long revision = AccountService.SessionRevision;
-            return await CheckAndClaimForSessionAsync(owner, revision,
-                () => IsCurrentSession(owner, revision), CloudFunctions.GetDailyRewardStatusAsync,
+            bool IsEligible() => IsCurrentSession(priorOwner, priorRevision) &&
+                CloudBootstrap.EnvironmentName == environment && SessionTracker.DailyRewardSessionReady;
+            return await CheckAndClaimForSessionAsync(priorOwner, priorRevision,
+                IsEligible, CloudFunctions.GetDailyRewardStatusAsync,
                 CloudFunctions.MigrateDailyRewardStateAsync, CloudFunctions.ClaimDailyRewardAsync, PlayerWallet.RefreshAsync);
         }
 

@@ -20,6 +20,13 @@ namespace UI
         [SerializeField] private TMPro.TMP_Text dailySpecialTitle;
         [SerializeField] private TMPro.TMP_Text dailySpecialDescription;
 
+        [Header("Main Menu welcome promotion (optional)")]
+        [SerializeField] private WelcomeRewardUI welcomePromotion;
+        [SerializeField] private UnityEngine.UI.ScrollRect welcomeScroll;
+        [SerializeField] private TMPro.TMP_Text welcomeCountdown;
+        private int welcomeIndex = -1;
+        private int displayedWelcomeSeconds = -1;
+
         private TMPro.TMP_Text[] offerLabels;
         private UnityEngine.Events.UnityAction[] buyActions;
         private Action returnToContinue;
@@ -50,7 +57,15 @@ namespace UI
                 var closeLabel = closeStoreButton.GetComponentInChildren<TMPro.TMP_Text>();
                 if (closeLabel != null) closeLabel.text = "CLOSE";
             }
+            if (welcomePromotion != null && welcomeScroll != null && welcomeCountdown != null)
+            {
+                welcomeIndex = Array.FindIndex(offers, offer => offer != null && offer.starterOffer);
+                if (welcomeIndex >= 0 && HasCard(welcomeIndex))
+                    offerCards[welcomeIndex].transform.SetAsFirstSibling();
+                else welcomeIndex = -1;
+            }
             RefreshCatalog();
+            RefreshWelcomePromotion();
             if (dailySpecialWindow != null) dailySpecialWindow.SetActive(false);
             if (noAdsWindow != null && noAdsWindow != dailySpecialWindow) noAdsWindow.SetActive(false);
         }
@@ -83,8 +98,47 @@ namespace UI
                 returnToContinue = null;
                 onClosed();
             }
+            RefreshWelcomePromotion();
             RefreshButtons();
             if (dailySpecialWindow != null && dailySpecialWindow.activeInHierarchy) RefreshPriceLabels();
+        }
+
+        private bool WelcomeAvailable => welcomeIndex >= 0 && welcomePromotion != null && welcomePromotion.OfferSecondsRemaining > 0;
+
+        internal static string FormatWelcomeCountdown(int seconds) => FormattableString.Invariant(
+            $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}");
+
+        private void RefreshWelcomePromotion() => UpdateWelcomeRow(
+            welcomePromotion != null ? welcomePromotion.OfferSecondsRemaining : 0);
+
+        private void UpdateWelcomeRow(double remaining)
+        {
+            if (welcomeIndex < 0) return;
+            var row = offerCards[welcomeIndex].gameObject;
+            bool active = remaining > 0;
+            bool changed = row.activeSelf != active;
+            if (changed) row.SetActive(active);
+            if (!active)
+            {
+                displayedWelcomeSeconds = -1;
+                return;
+            }
+            if (welcomeIndex < offerTitles.Length && offerTitles[welcomeIndex] != null &&
+                offerTitles[welcomeIndex].text != "Welcome Pack") offerTitles[welcomeIndex].text = "Welcome Pack";
+            int seconds = (int)Math.Ceiling(remaining);
+            if (seconds != displayedWelcomeSeconds)
+            {
+                displayedWelcomeSeconds = seconds;
+                welcomeCountdown.text = "LIMITED TIME OFFER\n<size=20>" + FormatWelcomeCountdown(seconds) + "</size>";
+            }
+            if (changed && IsStoreOpen()) ScrollWelcomeToTop();
+        }
+
+        private void ScrollWelcomeToTop()
+        {
+            welcomeScroll.StopMovement();
+            UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(welcomeScroll.content);
+            welcomeScroll.verticalNormalizedPosition = 1f;
         }
 
         private void OnPurchaseFeedbackChanged(PurchaseFeedback feedback)
@@ -131,6 +185,7 @@ namespace UI
         }
 
         private bool CanBuy(StoreOfferDefinition offer) => IsStoreOpen() && offer != null &&
+            (welcomeIndex < 0 || !offer.starterOffer || WelcomeAvailable) &&
             UnityIapProvider.Instance != null && UnityIapProvider.Instance.CanPurchase(offer);
 
         private void RefreshButtons()
@@ -223,12 +278,15 @@ namespace UI
         {
             // Already open: legacy entry points (OpenDailySpecial/OpenNoAdsOffer) must not re-send store_open/view events.
             if (offers.Length == 0 || dailySpecialWindow == null || IsStoreOpen()) return;
+            if (welcomeIndex >= 0) welcomePromotion.RefreshOfferOnStoreEntry();
             RefreshCatalog();
+            RefreshWelcomePromotion();
             LevelAnalytics.StoreOpened("store", CurrentLevelName());
             LevelAnalytics.ItemListViewed("store");
-            foreach (var offer in offers)
-                if (offer != null) LevelAnalytics.ItemViewed(offer.productId, "store");
+            for (int i = 0; i < offers.Length; i++)
+                if (offers[i] != null && (i != welcomeIndex || WelcomeAvailable)) LevelAnalytics.ItemViewed(offers[i].productId, "store");
             UIPanelAnimator.SetAnimatedActive(dailySpecialWindow, true);
+            if (WelcomeAvailable) ScrollWelcomeToTop();
             var provider = UnityIapProvider.Instance;
             if (provider != null) _ = provider.FetchStorePricesAsync(offers);
         }

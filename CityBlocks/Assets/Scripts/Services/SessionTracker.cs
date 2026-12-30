@@ -41,6 +41,33 @@ namespace CloudServices
         /// <summary>True during the player's first ever session.</summary>
         public static bool IsFirstSession => SessionNumber == 1;
 
+        internal static event Action PlaySessionStarted;
+
+        internal static bool DailyRewardSessionReady
+        {
+            get
+            {
+                if (instance == null || !instance.sessionActive || instance.backgroundedAtUtc.HasValue) return false;
+                string key = DailySessionKey(AccountService.PlayerId, CloudBootstrap.EnvironmentName);
+                return key != null && IsLaterSession(PlayerPrefs.GetInt(key, 0), sessionNumber);
+            }
+        }
+
+        internal static bool IsLaterSession(int firstSession, int currentSession) => firstSession > 0 && currentSession > firstSession;
+
+        private static string DailySessionKey(string owner, string environment) =>
+            string.IsNullOrEmpty(owner) || string.IsNullOrEmpty(environment) ? null :
+                "cityblocks_daily_first_session_" + environment + "_" + owner;
+
+        private void ObserveDailyRewardOwner(string owner)
+        {
+            if (!sessionActive) return;
+            string key = DailySessionKey(owner, CloudBootstrap.EnvironmentName);
+            if (key == null || PlayerPrefs.HasKey(key)) return;
+            PlayerPrefs.SetInt(key, sessionNumber);
+            PlayerPrefs.Save();
+        }
+
         private DateTime foregroundSinceUtc;
         private double foregroundSeconds;
         private DateTime? backgroundedAtUtc;
@@ -76,13 +103,16 @@ namespace CloudServices
             }
             instance = this;
             LevelAnalytics.EventRecorded += CountLevels;
+            AccountService.SessionChanged += ObserveDailyRewardOwner;
         }
 
         private void Start() { StartSession(); }
 
         private void OnDestroy()
         {
-            if (instance == this) LevelAnalytics.EventRecorded -= CountLevels;
+            if (instance != this) return;
+            LevelAnalytics.EventRecorded -= CountLevels;
+            AccountService.SessionChanged -= ObserveDailyRewardOwner;
         }
 
         private void OnApplicationPause(bool paused)
@@ -134,8 +164,10 @@ namespace CloudServices
             backgroundedAtUtc = null;
             levelsPlayed = 0;
             sessionActive = true;
+            ObserveDailyRewardOwner(AccountService.PlayerId);
+            PlaySessionStarted?.Invoke();
 
-            int daysSinceInstall = Mathf.Max(0, (int)Math.Floor((now - install.Value).TotalDays));
+            int daysSinceInstall= Mathf.Max(0, (int)Math.Floor((now - install.Value).TotalDays));
             int daysSinceLastSession = lastActivity.HasValue ? Mathf.Max(0, (int)Math.Floor((now - lastActivity.Value).TotalDays)) : -1;
             LevelAnalytics.SessionStarted(sessionNumber == 1, daysSinceInstall, daysSinceLastSession);
         }

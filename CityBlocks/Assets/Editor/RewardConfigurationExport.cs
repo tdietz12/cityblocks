@@ -93,6 +93,46 @@ namespace CityBlocks.EditorTools
             return JsonUtility.ToJson(configuration, true) + "\n";
         }
 
+        [MenuItem("Tools/City Blocks/Cloud/Validate Campaign Reward Configuration")]
+        public static void ValidateCampaignRewards()
+        {
+            ValidateCampaignRewards(LevelCatalog.Definition, File.ReadAllText(OutputPath));
+            Debug.Log("[Rewards] All active campaign rewards match the Cloud Code artifact. This does not verify a deployed environment.");
+        }
+
+        public static void ValidateCampaignRewards(LevelCatalogDefinition catalog, string json)
+        {
+            // Keep the parsed daily rows intact: this preflight governs campaign rewards only.
+            var actual = ReadConfiguration(json);
+            var expected = ReadConfiguration(BuildJson(catalog, actual.daily, json));
+            var actualById = actual.levels.ToDictionary(row => row.levelNumber, row => row.rewards);
+            var expectedById = expected.levels.ToDictionary(row => row.levelNumber, row => row.rewards);
+            var differences = new List<string>();
+            foreach (LevelDefinition level in catalog.Levels)
+            {
+                int id = catalog.GetId(level);
+                string label = $"{level.name} (stable ID {id})";
+                if (!actualById.TryGetValue(id, out var embedded))
+                {
+                    differences.Add(label + ": missing Cloud Code reward row");
+                    continue;
+                }
+                var authored = expectedById[id];
+                Compare(label, "coins", embedded.coins, authored.coins, differences);
+                Compare(label, "deleteUses", embedded.deleteUses, authored.deleteUses, differences);
+                Compare(label, "levelUpUses", embedded.levelUpUses, authored.levelUpUses, differences);
+                Compare(label, "lookAheadUses", embedded.lookAheadUses, authored.lookAheadUses, differences);
+                Compare(label, "extraTurnsUses", embedded.extraTurnsUses, authored.extraTurnsUses, differences);
+            }
+            if (differences.Count > 0)
+                throw new InvalidOperationException("Campaign reward configuration is out of date. Run Tools > City Blocks > Cloud > Export Reward Configuration, then validate again.\n" + string.Join("\n", differences));
+        }
+
+        private static void Compare(string label, string field, int embedded, int authored, List<string> differences)
+        {
+            if (embedded != authored) differences.Add($"{label}: {field} is {embedded} in Cloud Code, expected {authored}");
+        }
+
         // Explicit local metadata import only; does not regenerate JSON or deploy/call services.
         public static void ImportExistingExportHistory(LevelCatalogDefinition catalog, string json)
         {

@@ -150,6 +150,36 @@ namespace CityBlocks.EditorTests
             for (int c = 0; c < definition.Columns; c++) for (int r = 0; r < definition.Rows; r++) board[c, r] = definition.StartingAt(c, r);
             return board;
         }
+        public static int VerifyRewardPreflight()
+        {
+            _assertions = 0;
+            var catalog = LevelCatalog.Definition;
+            string json = File.ReadAllText(RewardExport.OutputPath);
+            RewardExport.ValidateCampaignRewards(catalog, json);
+            var config = RewardExport.ReadConfiguration(json);
+            int id = catalog.GetId(catalog.GetByPosition(5));
+            config.levels.Single(row => row.levelNumber == id).rewards.levelUpUses++;
+            try
+            {
+                RewardExport.ValidateCampaignRewards(catalog, JsonUtility.ToJson(config));
+                Check(false, "Changed amounts must reject a release");
+            }
+            catch (InvalidOperationException error)
+            {
+                Check(error.Message.Contains("stable ID " + id) && error.Message.Contains("levelUpUses"), "Drift error identifies the level and reward field");
+            }
+            config = RewardExport.ReadConfiguration(json);
+            config.levels = config.levels.Where(row => row.levelNumber != id).ToArray();
+            Reject(() => RewardExport.ValidateCampaignRewards(catalog, JsonUtility.ToJson(config)), "Missing active row blocks release");
+            var active = catalog.Levels.Select(catalog.GetId).ToArray();
+            int retired = config.levels.First(row => !active.Contains(row.levelNumber) && catalog.Identities.ExportedIds.Contains(row.levelNumber)).levelNumber;
+            config = RewardExport.ReadConfiguration(json);
+            config.levels = config.levels.Where(row => row.levelNumber != retired).ToArray();
+            Reject(() => RewardExport.ValidateCampaignRewards(catalog, JsonUtility.ToJson(config)), "Missing retired history blocks release");
+            Reject(() => RewardExport.ValidateCampaignRewards(catalog, "{}"), "Malformed artifact blocks release");
+            Check(File.ReadAllText(RewardExport.OutputPath) == json, "Preflight does not rewrite server configuration");
+            return _assertions;
+        }
 
         public static string RewardDrift()
         {

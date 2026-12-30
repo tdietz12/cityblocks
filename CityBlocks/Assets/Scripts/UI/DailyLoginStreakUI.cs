@@ -97,15 +97,20 @@ namespace UI
             CloudServices.ConnectivityService.OnlineChanged += OnOnlineChanged;
             CloudServices.AccountService.SessionChanged += OnSessionChanged;
             CloudServices.LevelWinRewardQueue.ClaimReported += OnLevelRewardReported;
+            CloudServices.SessionTracker.PlaySessionStarted += OnPlaySessionStarted;
         }
         private void OnDisable()
         {
             CloudServices.ConnectivityService.OnlineChanged -= OnOnlineChanged;
             CloudServices.AccountService.SessionChanged -= OnSessionChanged;
             CloudServices.LevelWinRewardQueue.ClaimReported -= OnLevelRewardReported;
+            CloudServices.SessionTracker.PlaySessionStarted -= OnPlaySessionStarted;
             requestGeneration++;
             autoOpenPending = false;
+            deferredAutoOpen = false;
         }
+        private void OnPlaySessionStarted() => StartCoroutine(AutoOpenAfterDelay());
+
         private void OnLevelRewardReported(int level, CloudServices.LevelWinRewardResult result)
         {
             // Let WelcomeRewardUI process the same event before checking modal priority in Update.
@@ -144,7 +149,7 @@ private void OnDestroy()
         }
         private System.Collections.IEnumerator AutoOpenAfterDelay()
         {
-            if (autoOpenPending || popupOpen) yield break;
+            if (autoOpenPending || popupOpen || !CloudServices.SessionTracker.DailyRewardSessionReady) yield break;
             autoOpenPending = true;
             if (autoOpenDelay > 0f) yield return new WaitForSecondsRealtime(autoOpenDelay);
             autoOpenPending = false;
@@ -162,9 +167,14 @@ private void OnDestroy()
                 getMoreButton.interactable = popupOpen && claimConfirmed && !previewOnly && !cloudRequestRunning && store != null && store.CanOpenFromReward;
             if (popupOpen && Input.GetKeyDown(KeyCode.Escape)) Dismiss("close");
         }
-        public bool IsShowingOrPending => popupOpen || autoOpenPending || cloudRequestRunning || (panel != null && panel.activeInHierarchy);
+        public bool IsShowingOrPending => popupOpen || cloudRequestRunning || (panel != null && panel.activeInHierarchy);
         public void TryAutoOpen()
         {
+            if (!CloudServices.SessionTracker.DailyRewardSessionReady)
+            {
+                deferredAutoOpen = false;
+                return;
+            }
             deferredAutoOpen = !popupOpen && AutoOpenBlocked;
             if (!deferredAutoOpen) Open(false);
         }
@@ -201,7 +211,8 @@ private void OnDestroy()
 
         private async void Open(bool ignoreFirstLaunch)
         {
-            if (cloudRequestRunning || panel == null || (popupOpen && claimConfirmed)) return;
+            if (cloudRequestRunning || panel == null || (popupOpen && claimConfirmed) ||
+                !CloudServices.SessionTracker.DailyRewardSessionReady) return;
             if (!ignoreFirstLaunch && IsFirstLaunchRedirect()) return;
             cloudRequestRunning = true;
             int generation = requestGeneration;
@@ -276,7 +287,8 @@ private void OnDestroy()
         }
 
         private bool IsCurrentRequest(int generation, long revision) => this != null && isActiveAndEnabled &&
-            generation == requestGeneration && revision == CloudServices.AccountService.SessionRevision;
+            generation == requestGeneration && revision == CloudServices.AccountService.SessionRevision &&
+            CloudServices.SessionTracker.DailyRewardSessionReady;
 
         private RewardAmounts RewardForDisplay(int day)
         {

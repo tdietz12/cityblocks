@@ -28,7 +28,9 @@ namespace CityBlocks.CloudCode
             var journal = read.Journal;
             if (journal.WelcomeRewardClaim != null)
             {
-                result.Status = journal.WelcomeRewardClaim.Status == "applied" ? "already_claimed" : "pending";
+                var existing = journal.WelcomeRewardClaim;
+                result.Status = existing.Status == "applied" ? "already_claimed" : "pending";
+                if (existing.Status == "applied") result.WelcomeOfferExpiresUtc = existing.WelcomeOfferExpiresUtc;
                 return result;
             }
             if (!IsUnlocked(journal))
@@ -38,14 +40,20 @@ namespace CityBlocks.CloudCode
             }
             var grants = CreateGrants();
             if (!claim)
-{
+            {
                 result.Status = "eligible";
                 result.Granted = grants; // Preview only; credits are confirmed only with status "applied".
                 return result;
             }
             if (journal.HasPendingOperation) { result.Status = "busy"; return result; }
 
-            var receipt = new LevelRewardReceipt { LevelNumber = LevelId, ClaimedAtUtc = result.ServerTimeUtc, Grants = grants };
+            var receipt = new LevelRewardReceipt
+            {
+                LevelNumber = LevelId,
+                ClaimedAtUtc = result.ServerTimeUtc,
+                WelcomeOfferExpiresUtc = now.UtcDateTime.AddHours(24).ToString("o"),
+                Grants = grants
+            };
             journal.WelcomeRewardClaim = receipt;
             try
             {
@@ -56,6 +64,7 @@ namespace CityBlocks.CloudCode
                 receipt.Status = "applied";
                 if (!await SaveConfirmedCreditAsync(store, journal, writeLock, receipt)) return result;
                 result.Status = "applied";
+                result.WelcomeOfferExpiresUtc = receipt.WelcomeOfferExpiresUtc;
                 result.Granted = new Dictionary<string, long>(receipt.Grants);
                 result.BalancesAfter = new Dictionary<string, long>(receipt.BalancesAfter);
             }

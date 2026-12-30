@@ -40,6 +40,20 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
+        [CloudCodeFunction("SettleOfflineLevelRewardV1")]
+        public async Task<LevelRewardResult> SettleOfflineLevelRewardV1(IExecutionContext context, int levelNumber,
+            string attemptId, string rewardContract, long coinsSpent, long deleteSpent, long levelUpSpent,
+            long lookAheadSpent, long extraTurnsSpent)
+        {
+            var spent = new RewardBundle { Coins = coinsSpent, DeleteUses = deleteSpent, LevelUpUses = levelUpSpent,
+                LookAheadUses = lookAheadSpent, ExtraTurnsUses = extraTurnsSpent };
+            var result = await LevelRewardClaim.SettleOfflineAsync(new Store(api, context), RewardCatalog.Deployed,
+                levelNumber, DateTimeOffset.UtcNow, attemptId, rewardContract, spent);
+            logger.LogInformation("Offline reward settlement for {PlayerId} level {LevelNumber}: {Status}",
+                context.PlayerId, levelNumber, result.Status);
+            return result;
+        }
+
         [CloudCodeFunction("GetWelcomeRewardStatus")]
         public async Task<LevelRewardResult> GetWelcomeRewardStatus(IExecutionContext context)
         {

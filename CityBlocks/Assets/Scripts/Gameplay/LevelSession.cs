@@ -149,9 +149,23 @@ namespace Gameplay
             rulesUI = FindAnyObjectByType<LevelRulesUI>(FindObjectsInactive.Include);
             if (rulesUI != null) rulesUI.Bind(this, game);
             initialized = true;
+            if (resume && !run.failurePending && !string.IsNullOrEmpty(run.offlineRewardOperationId))
+            {
+                StartCoroutine(ResolveResumedOfflineEffect());
+                return;
+            }
             if (definition.UsesPrefabDefinition) StartCoroutine(SaveAfterInitialSettlement());
             if (run.failurePending) Fail(run.failedObjective);
             else if (Definition.moveLimit > 0 && MovesRemaining <= 0) Fail("moves_limit");
+        }
+
+        private System.Collections.IEnumerator ResolveResumedOfflineEffect()
+        {
+            yield return new WaitUntil(game.grid.IsSettled);
+            if (ObjectivesMet()) Complete();
+            else if (Definition.moveLimit > 0 && MovesRemaining <= 0) Fail("moves_limit");
+            else SaveRun();
+            if (rulesUI != null) rulesUI.Refresh();
         }
 
         public void RecordMove()
@@ -167,19 +181,21 @@ namespace Gameplay
             if (rulesUI != null) rulesUI.Refresh();
         }
 
-        public void SaveRun()
+        public void SaveRun() => TrySaveRun();
+
+        private bool TrySaveRun()
         {
             if (discardRunOnExit || !initialized || finished || game == null || game.grid == null ||
-                !game.QueueReady || game.IsResolvingMove || !game.grid.IsSettled()) return;
+                !game.QueueReady || game.IsResolvingMove || !game.grid.IsSettled()) return false;
             LevelRunData run = Progress.activeRun;
-            if (run == null) return;
+            if (run == null) return false;
             bool usesPrefabDefinition = Definition.UsesPrefabDefinition;
             List<QueuePieceSaveData> queuePieces = null;
             if (usesPrefabDefinition)
             {
                 queuePieces = game.CaptureQueuePieces();
                 // OnDisable can run after previews are destroyed. Keep the last complete run.
-                if (queuePieces == null) return;
+                if (queuePieces == null) return false;
             }
 
             run.score = game.score;
@@ -200,7 +216,25 @@ namespace Gameplay
                 run.pieceSaveVersion = PrefabRunPersistence.CurrentVersion;
             }
             run.obstacleStateInitialized = true;
-            LevelProgressStore.Save(Progress);
+            return LevelProgressStore.TrySave(Progress);
+        }
+
+        internal bool ReserveOfflinePowerUp(CloudServices.OfflineCampaignRewards.Currency currency, string operation)
+        {
+            var rewards = CloudServices.OfflineCampaignRewards.Current;
+            var run = ActiveRun;
+            if (run == null || !CloudServices.OfflineCampaignRewards.CanSpendLocally ||
+                !CloudServices.OfflineCampaignRewards.TryGetOwner(out string owner) || !TrySaveRun() ||
+                !CloudServices.OfflineCampaignRewards.RecoverSpend() ||
+                !rewards.ReserveSpend(CloudServices.CloudBootstrap.EnvironmentName, owner, run.attemptId, operation, currency, 1)) return false;
+            run.offlineRewardOperationId = operation;
+            return true;
+        }
+
+        internal bool CommitOfflinePowerUp(string operation)
+        {
+            if (ActiveRun?.offlineRewardOperationId != operation || !TrySaveRun()) return false;
+            return CloudServices.OfflineCampaignRewards.RecoverSpend();
         }
 
         public void Retry()
@@ -259,17 +293,62 @@ namespace Gameplay
             return next;
         }
 
+        private bool retryingWinRecord;
+
         public void Complete()
         {
             if (finished || !initialized || awaitingFailureDecision) return;
-            CloudServices.LevelWinRewardQueue.Enqueue(StableId, AttemptId);
+            if (!TryRecordCompletionReward() || !TryPersistCompletedRun())
+            {
+                game.state = GameController.GameState.win;
+                if (!retryingWinRecord) StartCoroutine(RetryWinRecord());
+                return;
+            }
             finished = true;
             LevelAnalytics.LevelCompleted(StableId, AttemptNumber, AttemptId, MovesRemaining, game.score, ContinuesUsed);
-            LevelDefinition next = NextUncompletedLevel();
-            Progress.Complete(StableId, LevelCatalog.GetPosition(next));
-            LevelProgressStore.Save(Progress);
             game.state = GameController.GameState.win;
             if (rulesUI != null) rulesUI.ShowWin();
+        }
+
+        private bool TryPersistCompletedRun()
+        {
+            int stableId = StableId;
+            var run = Progress.activeRun;
+            int frontier = Progress.highestUnlockedLevel;
+            bool alreadyCompleted = Progress.completedLevels.Contains(stableId);
+            Progress.Complete(stableId, LevelCatalog.GetPosition(NextUncompletedLevel()));
+            if (LevelProgressStore.TrySave(Progress)) return true;
+            if (!alreadyCompleted) Progress.completedLevels.Remove(stableId);
+            Progress.highestUnlockedLevel = frontier;
+            Progress.activeRun = run;
+            return false;
+        }
+
+        private bool TryRecordCompletionReward()
+        {
+#if UNITY_EDITOR
+            if (CityBlocks.Testing.SyntheticLevelTestIsolation.IsActive) return true;
+#endif
+            if (!CloudServices.OfflineCampaignRewards.TryGetOwner(out _)) return true;
+            if (!CloudServices.OfflineCampaignRewards.RecoverSpend()) return false;
+            if (CloudServices.OfflineCampaignRewards.HasWinRoute(AttemptId) ||
+                CloudServices.LevelWinRewardQueue.HasOnlineRoute(StableId, AttemptId)) return true;
+            if (CloudServices.OfflineCampaignRewards.CanSpendLocally)
+                return CloudServices.OfflineCampaignRewards.Record(StableId, AttemptId, Definition.ExportFirstWinRewards()) !=
+                    CloudServices.OfflineCampaignRewards.AwardResult.Failed;
+            try { CloudServices.LevelWinRewardQueue.Enqueue(StableId, AttemptId); return true; }
+            catch (System.Exception error) { Debug.LogWarning("Could not save campaign reward: " + error.Message); return false; }
+        }
+
+        private System.Collections.IEnumerator RetryWinRecord()
+        {
+            retryingWinRecord = true;
+            while (!finished)
+            {
+                yield return new WaitForSecondsRealtime(1f);
+                Complete();
+            }
+            retryingWinRecord = false;
         }
 
         public void Fail(string failedObjective = null)
@@ -351,7 +430,8 @@ namespace Gameplay
 
         public void ReturnToMenu()
         {
-            if (winNavigationStarted || ContinueBusy || HasPendingCoinContinue) return;
+            if (winNavigationStarted || retryingWinRecord || game != null && game.IsPowerUpRequestPending ||
+                ContinueBusy || HasPendingCoinContinue) return;
             discardRunOnExit = true;
             ReportContinueDeclined("menu");
             if (awaitingFailureDecision) FinalizeFailure();

@@ -87,6 +87,24 @@ namespace CityBlocks.Tests
         }
 
         [Test]
+        public async Task VersionedDailyDoesNotRequireWelcomeAndSharesTheLegacyStreak()
+        {
+            var store = new Store();
+            store.Journal.LevelClaims.Clear();
+            Assert.That(DailyRewardClaim.Preview(store.Journal, Catalog(), Now).Status, Is.EqualTo("welcome_reward_locked"));
+            Assert.That(DailyRewardClaim.Preview(store.Journal, Catalog(), Now, requireWelcomeMilestone: false).Status, Is.EqualTo("available"));
+            var migrated = await DailyRewardMigration.ImportAsync(store, Catalog(), 0, "", Now, requireWelcomeMilestone: false);
+            Assert.That(migrated.LegacyStateImported, Is.True);
+            var first = await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now, requireWelcomeMilestone: false);
+            Assert.That(first.Status, Is.EqualTo("applied"));
+            Assert.That(first.StreakDay, Is.EqualTo(1));
+            store.Journal.LevelClaims.Add(new LevelRewardReceipt { LevelNumber = WelcomeRewardClaim.LevelId, Status = "applied" });
+            Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now)).Status, Is.EqualTo("already_claimed"));
+            Assert.That((await DailyRewardClaim.ExecuteAsync(store, Catalog(), Now.AddDays(1))).StreakDay, Is.EqualTo(2));
+            Assert.That(store.Credits, Is.EqualTo(4));
+        }
+
+        [Test]
         public void AlreadyCollectedWelcomeRewardStillProvesUnlock()
         {
             var store = new Store();

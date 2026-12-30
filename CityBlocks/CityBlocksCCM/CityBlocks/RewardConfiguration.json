@@ -115,9 +115,9 @@
         {
             "levelNumber": 12,
             "rewards": {
-                "coins": 20,
+                "coins": 50,
                 "deleteUses": 0,
-                "levelUpUses": 0,
+                "levelUpUses": 2,
                 "lookAheadUses": 0,
                 "extraTurnsUses": 0
             }
@@ -1024,6 +1024,246 @@
         },
         {
             "levelNumber": 103,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 1,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 104,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 1,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 105,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 1,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 106,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 107,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 108,
+            "rewards": {
+                "coins": 50,
+                "deleteUses": 2,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 109,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 111,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 112,
+            "rewards": {
+                "coins": 50,
+                "deleteUses": 1,
+                "levelUpUses": 1,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 113,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 114,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 115,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 116,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 117,
+            "rewards": {
+                "coins": 50,
+                "deleteUses": 1,
+                "levelUpUses": 1,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 118,
+            "rewards": {
+                "coins": 100,
+                "deleteUses": 1,
+                "levelUpUses": 1,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 119,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 120,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 121,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 122,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 123,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 124,
+            "rewards": {
+                "coins": 50,
+                "deleteUses": 1,
+                "levelUpUses": 1,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 125,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 126,
+            "rewards": {
+                "coins": 20,
+                "deleteUses": 0,
+                "levelUpUses": 0,
+                "lookAheadUses": 0,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 127,
+            "rewards": {
+                "coins": 50,
+                "deleteUses": 1,
+                "levelUpUses": 1,
+                "lookAheadUses": 1,
+                "extraTurnsUses": 0
+            }
+        },
+        {
+            "levelNumber": 128,
             "rewards": {
                 "coins": 20,
                 "deleteUses": 0,

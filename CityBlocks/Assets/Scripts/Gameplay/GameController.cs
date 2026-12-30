@@ -404,7 +404,11 @@ namespace Gameplay
         /// <summary>
         /// Attempts to enter power-up mode for the specified booster.
         /// </summary>
-        public bool CanRequestPowerUp(PowerUpType type) => PowerUpStore.CanRequestUse(type);
+        internal bool UsesOfflinePowerUpInventory => LevelFlow.ActiveSession != null && CloudServices.OfflineCampaignRewards.CanSpendLocally;
+        internal long DisplayedPowerUpUses(PowerUpType type) => UsesOfflinePowerUpInventory ? PowerUpStore.OfflineUses(type) : PowerUpStore.Uses(type);
+        public bool CanRequestPowerUp(PowerUpType type) => UsesOfflinePowerUpInventory ? PowerUpStore.CanUseOffline(type) : PowerUpStore.CanRequestUse(type);
+
+        private string offlinePowerUpOperation;
 
         private bool CloudPowerUpAvailable(PowerUpType type)
         {
@@ -450,17 +454,45 @@ namespace Gameplay
             string requestContext = PowerUpContextId;
             try
             {
-                if (!await PowerUpStore.TryUseAsync(PowerUpType.lookAhead, requestContext)) return;
+                if (UsesOfflinePowerUpInventory)
+                {
+                    if (!ReserveOfflinePowerUp(PowerUpType.lookAhead)) return;
+                }
+                else if (!await PowerUpStore.TryUseAsync(PowerUpType.lookAhead, requestContext)) return;
                 if (this == null || state != GameState.play || PowerUpContextId != requestContext) return;
                 powerUp = PowerUpType.lookAhead;
-                RecordBoosterUse();
+                if (offlinePowerUpOperation == null) RecordBoosterUse();
                 lookAheadUsed = true;
                 lookAheadTurnsRemaining = 3;
                 queue.visibleCount = 3;
                 while (queue.towerQueue.Count < 3) AddNextQueuePiece();
-                LevelFlow.ActiveSession?.SaveRun();
+                if (offlinePowerUpOperation != null) StartCoroutine(CommitOfflineBooster());
+                else LevelFlow.ActiveSession?.SaveRun();
             }
-            finally { powerUpRequestPending = false; }
+            finally { powerUpRequestPending = offlinePowerUpOperation != null; }
+        }
+
+        private bool ReserveOfflinePowerUp(PowerUpType type)
+        {
+            var session = LevelFlow.ActiveSession;
+            string operation = "boost:" + System.Guid.NewGuid().ToString("N");
+            if (session == null || !PowerUpStore.CanUseOffline(type) ||
+                !session.ReserveOfflinePowerUp(PowerUpStore.OfflineCurrency(type), operation)) return false;
+            offlinePowerUpOperation = operation;
+            return true;
+        }
+
+        private IEnumerator CommitOfflineBooster()
+        {
+            var session = LevelFlow.ActiveSession;
+            string operation = offlinePowerUpOperation;
+            while (session != null && !session.CommitOfflinePowerUp(operation))
+                yield return new WaitForSecondsRealtime(0.5f);
+            if (session == null) yield break;
+            RecordBoosterUse();
+            offlinePowerUpOperation = null;
+            powerUpRequestPending = false;
+            if (powerUp != PowerUpType.lookAhead) onPowerUpUsed?.Invoke(powerUp);
         }
 
         /// <summary>
@@ -535,7 +567,9 @@ namespace Gameplay
             string requestContext = PowerUpContextId;
             try
             {
-                if (!await PowerUpStore.TryUseAsync(selected, requestContext))
+                bool spent = UsesOfflinePowerUpInventory ? ReserveOfflinePowerUp(selected) :
+                    await PowerUpStore.TryUseAsync(selected, requestContext);
+                if (!spent)
                 {
                     if (this != null && PowerUpContextId == requestContext)
                     {
@@ -553,10 +587,11 @@ namespace Gameplay
                     case PowerUpType.levelUp: ApplyLevelUpPowerUp(col, row); break;
                     case PowerUpType.extraTurns: ApplyExtraTurnsPowerUp(); break;
                 }
-                onPowerUpUsed?.Invoke(selected);
+                if (offlinePowerUpOperation == null) onPowerUpUsed?.Invoke(selected);
+                else if (selected == PowerUpType.extraTurns) StartCoroutine(CommitOfflineBooster());
                 state = GameState.play;
             }
-            finally { powerUpRequestPending = false; }
+            finally { powerUpRequestPending = offlinePowerUpOperation != null; }
         }
 
         private void ApplyDeletePowerUp(int col, int row)
@@ -565,7 +600,7 @@ namespace Gameplay
 
             BeginComboTurn(false);
             moveResolving = true;
-            RecordBoosterUse();
+            if (offlinePowerUpOperation == null) RecordBoosterUse();
             GameObject removed= grid.grid[col, row];
             grid.grid[col, row] = null;
             Destroy(removed);
@@ -583,7 +618,7 @@ namespace Gameplay
 
             BeginComboTurn(false);
             moveResolving = true;
-            RecordBoosterUse();
+            if (offlinePowerUpOperation == null) RecordBoosterUse();
             TowerController towerCtrl= grid.grid[col, row].GetComponent<TowerController>();
             towerCtrl.level++;
             towerCtrl.merge = true;
@@ -598,7 +633,7 @@ namespace Gameplay
         {
             if (LevelFlow.ActiveSession == null) return;
 
-            RecordBoosterUse();
+            if (offlinePowerUpOperation == null) RecordBoosterUse();
             LevelFlow.ActiveSession.GrantExtraTurns(3);
 
             if (playPanel != null) UI.UIPanelAnimator.SetAnimatedActive(playPanel, true);
@@ -647,6 +682,7 @@ namespace Gameplay
             yield return new WaitUntil(grid.IsSettled);
             CompleteComboTurnAfterSettlement();
             moveResolving = false;
+            if (offlinePowerUpOperation != null) yield return CommitOfflineBooster();
             onMoveResolved?.Invoke();
 
             if (LevelFlow.ActiveSession != null)
@@ -992,8 +1028,9 @@ namespace Gameplay
             int currentLevel = endless ? level : LevelFlow.ActiveSession.StableId;
             int attempt = endless ? EndlessAttemptNumber : LevelFlow.ActiveSession.AttemptNumber;
             string attemptId = endless ? "" : LevelFlow.ActiveSession.AttemptId;
-            // Called right after PowerUpStore.TryUse, so this is the balance after the use.
-            LevelAnalytics.BoosterUsed(id, currentLevel, attempt, endless, attemptId, PowerUpStore.Uses(powerUp));
+            int balance = offlinePowerUpOperation == null ? PowerUpStore.Uses(powerUp) :
+                (int)System.Math.Min(int.MaxValue, PowerUpStore.OfflineUses(powerUp));
+            LevelAnalytics.BoosterUsed(id, currentLevel, attempt, endless, attemptId, balance);
         }
     }
 }

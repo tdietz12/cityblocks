@@ -54,7 +54,7 @@ namespace CityBlocks.EditorTests
             int network = source.IndexOf("await CloudServices.CloudFunctions.ContinueRequestAsync", StringComparison.Ordinal);
             int wallet = source.IndexOf("await CloudServices.PlayerWallet.RefreshAfterPurchaseAsync", StringComparison.Ordinal);
             int applied = source.IndexOf("if (!TryApplyCoinContinueProof(run, response))", StringComparison.Ordinal);
-            int gamePlay = source.IndexOf("game.state = GameController.GameState.play", StringComparison.Ordinal);
+            int gamePlay = applied < 0 ? -1 : source.IndexOf("game.state = GameController.GameState.play", applied, StringComparison.Ordinal);
             Check(intentSave >= 0 && network > intentSave && wallet > network && applied > wallet && gamePlay > applied, "Continue sequencing unsafe.");
             Check(source.Contains("ContinueRequestAsync(checking") && source.Contains("run.pendingContinueOwner != owner"), "Pending recovery or owner gate missing.");
             string uiSource = File.ReadAllText("Assets/Scripts/UI/LevelRulesUI.cs");

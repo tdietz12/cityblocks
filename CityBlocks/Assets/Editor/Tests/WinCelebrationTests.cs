@@ -128,13 +128,13 @@ namespace EditorTests
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/LevelRulesUI.prefab");
                 CheckRewardTiles((GameObject)PrefabUtility.InstantiatePrefab(prefab, scene), ref checks);
-                foreach (var sceneUi in UnityEngine.Object.FindObjectsByType<global::UI.LevelRulesUI>(FindObjectsInactive.Include))
-                    if (sceneUi.gameObject.scene.path == "Assets/Scenes/EndlessMode.unity")
-                    {
-                        var copy = UnityEngine.Object.Instantiate(sceneUi.gameObject);
-                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(copy, scene);
-                        CheckRewardTiles(copy, ref checks);
-                    }
+                var endless = EditorSceneManager.OpenPreviewScene("Assets/Scenes/EndlessMode.unity");
+                try
+                {
+                    var sceneUi = endless.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<global::UI.LevelRulesUI>(true)).Single();
+                    CheckRewardTiles(sceneUi.gameObject, ref checks);
+                }
+                finally { EditorSceneManager.ClosePreviewScene(endless); }
                 Debug.Log("Win Reward Tiles: " + checks + " isolated checks passed.");
             }
             finally { EditorSceneManager.ClosePreviewScene(scene); }
@@ -162,18 +162,39 @@ namespace EditorTests
             var tiles = (TMPro.TMP_Text[])type.GetField("_winRewardTiles", hidden).GetValue(ui);
             var grid = (RectTransform)type.GetField("_winRewardGrid", hidden).GetValue(ui);
             Check(grid != null && grid.parent.Find("RewardStatus") == null, ref checks, "No reward status message on the win card");
-            Check(tiles.All(t => t.transform.parent.gameObject.activeSelf) && tiles[2].text.Contains("Level Up"), ref checks, "All confirmed rewards fit the tile set");
+            var icons = tiles.Select(t => t.transform.parent.Find("RewardIcon").GetComponent<UnityEngine.UI.Image>()).ToArray();
+            string[] iconNames = { "CityBlocksCoin", "CityBlocksPowerDelete", "CityBlocksPowerLevelUp", "CityBlocksPowerLookAhead", "CityBlocksPowerExtraTurns" };
+            for (int i = 0; i < iconNames.Length; i++)
+                Check(tiles[i].transform.parent.gameObject.activeSelf && icons[i].enabled && icons[i].sprite != null && icons[i].sprite.name == iconNames[i] &&
+                    !icons[i].raycastTarget && tiles[i].text == "+1", ref checks, "Matching reward icon with centered quantity: " + iconNames[i]);
             grid.parent.parent.gameObject.SetActive(true);
             Canvas.ForceUpdateCanvases();
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(grid);
             var card = (RectTransform)grid.parent;
             var corners = new Vector3[4];
-            foreach (var text in tiles)
+            for (int i = 0; i < tiles.Length; i++)
             {
+                var text = tiles[i];
                 var rect = (RectTransform)text.transform.parent;
                 rect.GetWorldCorners(corners);
-                Check(rect.rect.width > 0 && !text.raycastTarget && corners.All(c => card.rect.Contains((Vector2)card.InverseTransformPoint(c))), ref checks, "Positive, non-blocking tile within the win card");
+                Check(Mathf.Approximately(rect.rect.width, rect.rect.height) && rect.rect.width > 0 && !text.raycastTarget &&
+                    corners.All(c => card.rect.Contains((Vector2)card.InverseTransformPoint(c))), ref checks, "Square, non-blocking tile within the win card");
+                var iconRect = icons[i].rectTransform;
+                Vector2 bottomLeft = rect.rect.min + Vector2.Scale(rect.rect.size, iconRect.anchorMin)
+                    + iconRect.anchoredPosition - Vector2.Scale(iconRect.rect.size, iconRect.pivot);
+                Vector2 topRight = bottomLeft + iconRect.rect.size;
+                bool inside = bottomLeft.x >= rect.rect.xMin && topRight.x <= rect.rect.xMax && topRight.y <= rect.rect.yMax;
+                float amountTop = rect.rect.yMin + text.rectTransform.offsetMax.y;
+                Check(inside && amountTop < bottomLeft.y && Mathf.Approximately(iconRect.anchoredPosition.x, 0f) &&
+                    iconRect.rect.width > 24f && text.fontSizeMax < 23f &&
+                    text.GetPreferredValues(text.text).x <= text.rectTransform.rect.width, ref checks, "Large centered icon above the smaller amount");
             }
+            result.Granted["COINS"] = 0;
+            refresh.Invoke(ui, null);
+            Check(icons[0].enabled && icons[0].sprite.name == "CityBlocksPowerDelete", ref checks, "A power-up can occupy the first tile without coins");
+            result.Granted["COINS"] = 1;
+            refresh.Invoke(ui, null);
+            Check(icons[0].enabled && icons[0].sprite.name == "CityBlocksCoin" && tiles[0].text == "+1", ref checks, "Coin tile replaces prior power-up artwork");
             result.Status = "already_claimed";
             refresh.Invoke(ui, null);
             Check(tiles.All(t => !t.transform.parent.gameObject.activeSelf) && card.Find("RewardStatus") == null,
@@ -185,21 +206,23 @@ namespace EditorTests
             {
                 definition.firstWinRewards = new Gameplay.RewardAmounts { deleteUses = 3 };
                 typeof(Gameplay.LevelSession).GetProperty("Definition").SetValue(session, definition);
-                game.state = Gameplay.GameController.GameState.lose;
-                type.GetField("_winReward", hidden).SetValue(ui, null);
-                refresh.Invoke(ui, null);
-                Check(!tiles[1].transform.parent.gameObject.activeSelf, ref checks, "Editor preview does not show rewards for a loss");
-
                 game.state = Gameplay.GameController.GameState.win;
-                foreach (string status in new[] { null, "pending", "already_claimed" })
+                foreach (string status in new[] { null, "pending", "invalid", "already_claimed" })
                 {
-                    type.GetField("_winReward", hidden).SetValue(ui, status == null ? null : new CloudServices.LevelWinRewardResult { Status = status });
+                    var unconfirmed = status == null ? null : new CloudServices.LevelWinRewardResult { Status = status };
+                    if (unconfirmed != null) unconfirmed.Granted["PU_DELETE"] = 3;
+                    type.GetField("_winReward", hidden).SetValue(ui, unconfirmed);
                     refresh.Invoke(ui, null);
-                    Check(tiles[0].transform.parent.gameObject.activeSelf && tiles[0].text.Contains($"+{definition.FirstWinCoins:N0}") &&
-                        tiles[1].transform.parent.gameObject.activeSelf && tiles[1].text.Contains("+3") && tiles[1].text.Contains("Delete") &&
-                        tiles.Skip(2).All(t => !t.transform.parent.gameObject.activeSelf), ref checks,
-                        "Editor victory shows the authored coins and nonzero power-ups regardless of cloud response");
+                    Check(!grid.gameObject.activeSelf && tiles.All(t => !t.transform.parent.gameObject.activeSelf), ref checks,
+                        "No reward tiles on an unconfirmed win, even with authored rewards or amounts in a non-applied response");
                 }
+                var confirmed = new CloudServices.LevelWinRewardResult { Status = "applied" };
+                confirmed.Granted["PU_LEVELUP"] = 2;
+                type.GetField("_winReward", hidden).SetValue(ui, confirmed);
+                refresh.Invoke(ui, null);
+                Check(grid.gameObject.activeSelf && icons[0].sprite.name == "CityBlocksPowerLevelUp" && tiles[0].text == "+2" &&
+                    tiles.Skip(1).All(t => !t.transform.parent.gameObject.activeSelf), ref checks,
+                    "The confirmed server grant, not the authored preview, drives the reward tiles");
             }
             finally { UnityEngine.Object.DestroyImmediate(definition); }
         }

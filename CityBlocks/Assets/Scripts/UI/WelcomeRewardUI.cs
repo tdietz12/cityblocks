@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CloudServices;
 using Gameplay;
 using UnityEngine;
@@ -13,8 +14,6 @@ namespace UI
         private const string LevelUpId = "PU_LEVELUP";
         [SerializeField] private GameObject panel;
         [SerializeField] private UnityEngine.UI.Button claimButton;
-        [SerializeField] private UnityEngine.UI.Button getMoreButton;
-        [SerializeField] private UnityEngine.UI.Button closeButton;
         [SerializeField] private TMPro.TMP_Text feedback;
         [SerializeField] private TMPro.TMP_Text coinReward;
         [SerializeField] private TMPro.TMP_Text levelUpReward;
@@ -23,19 +22,26 @@ namespace UI
         [SerializeField] private StoreScreen store;
 
         private bool hasLevelWin, needsCheck, checking, eligible, opened, dismissed, busy, confirmed;
-        private int generation;
+        private int generation, offerRevision;
         private float priorityUntil;
+        private double offerDeadline;
 
         internal bool BlocksDaily => (panel != null && panel.activeInHierarchy) ||
             (!dismissed && hasLevelWin && PowerUpStore.CanAccessStore && !(signIn != null && signIn.IsShowing) &&
                 (eligible || ((needsCheck || checking) && Time.unscaledTime < priorityUntil)));
 
+        internal double OfferSecondsRemaining => isActiveAndEnabled && PowerUpStore.CanAccessStore
+            ? Math.Max(0, offerDeadline - Time.realtimeSinceStartupAsDouble) : 0;
+
         private void Awake()
         {
             if (panel != null) panel.SetActive(false);
             if (claimButton != null) claimButton.onClick.AddListener(Claim);
-            if (getMoreButton != null) getMoreButton.onClick.AddListener(GetMore);
-            if (closeButton != null) closeButton.onClick.AddListener(Dismiss);
+        }
+
+        private void OnDestroy()
+        {
+            if (claimButton != null) claimButton.onClick.RemoveListener(Claim);
         }
 
         private void OnEnable()
@@ -59,7 +65,7 @@ namespace UI
         private void ProgressChanged()
         {
             hasLevelWin = LevelProgressStore.Load().completedLevels.Contains(LevelId);
-            if (hasLevelWin) QueueCheck();
+            QueueCheck();
         }
 
         private void QueueCheck()
@@ -68,16 +74,35 @@ namespace UI
             priorityUntil = Time.unscaledTime + 2f;
         }
 
+        internal void RefreshOfferOnStoreEntry() => QueueCheck();
+
+        private void InvalidateOffer()
+        {
+            ++offerRevision;
+            offerDeadline = 0;
+        }
+
         private void SessionChanged(string _)
         {
             ++generation;
+            InvalidateOffer();
             eligible = opened = dismissed = busy = confirmed = checking = false;
             if (panel != null) UIPanelAnimator.SetAnimatedActive(panel, false);
             QueueCheck();
         }
 
-        private void OnlineChanged(bool online) { if (online) QueueCheck(); }
-        private void OnApplicationPause(bool paused) { if (!paused) QueueCheck(); }
+        private void OnlineChanged(bool online)
+        {
+            if (online) QueueCheck();
+            else InvalidateOffer();
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) InvalidateOffer();
+            else QueueCheck();
+        }
+
         private void LevelRewardReported(int level, LevelWinRewardResult result)
         {
             if (level == LevelId && IsConfirmed(result?.Status)) QueueCheck();
@@ -85,38 +110,60 @@ namespace UI
 
         private void Update()
         {
+            if (needsCheck && !checking && !busy && !opened && (hasLevelWin || dismissed || (store != null && store.IsShowing)) &&
+                PowerUpStore.CanAccessStore) CheckStatus();
             if (panel == null || dismissed) return;
             if (opened)
             {
                 SetButtons();
-                if (Input.GetKeyDown(KeyCode.Escape)) Dismiss();
                 return;
             }
-            if (needsCheck && !checking && hasLevelWin && PowerUpStore.CanAccessStore) CheckStatus();
-            if (!eligible || !PowerUpStore.CanAccessStore || (signIn != null && signIn.IsShowing) ||
+            if (!hasLevelWin || !eligible || !PowerUpStore.CanAccessStore || (signIn != null && signIn.IsShowing) ||
                 (dailyReward != null && dailyReward.IsShowingOrPending) || (store != null && store.IsShowing)) return;
             opened = true;
             SetButtons();
             UIPanelAnimator.SetAnimatedActive(panel, true);
+            if (claimButton != null && UnityEngine.EventSystems.EventSystem.current != null)
+            {
+                claimButton.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(claimButton.gameObject);
+            }
         }
 
         private async void CheckStatus()
         {
             checking = true;
             needsCheck = false;
-            int request = generation;
+            int request = generation, sample = offerRevision;
+            double sentAt = Time.realtimeSinceStartupAsDouble;
             string owner = AccountService.PlayerId, environment = CloudBootstrap.EnvironmentName;
             long session = AccountService.SessionRevision;
             try
             {
                 var response = await CloudFunctions.WelcomeRewardAsync(false, owner, session, environment);
-                if (!IsCurrent(request, owner, session, environment)) return;
+                if (!IsCurrent(request, owner, session, environment) || sample != offerRevision) return;
+                offerDeadline = ReadOfferDeadline(response, sentAt);
                 eligible = response?.Status == "eligible";
                 if (eligible) ShowRewardOffer(response.Granted);
-                SetFeedback("You completed Level 5!");
+                SetFeedback(string.Empty);
             }
-            catch (Exception exception) { Debug.LogWarning("[WelcomeReward] Status unavailable: " + exception.Message); }
+            catch (Exception exception)
+            {
+                if (IsCurrent(request, owner, session, environment) && sample == offerRevision) InvalidateOffer();
+                Debug.LogWarning("[WelcomeReward] Status unavailable: " + exception.Message);
+            }
             finally { if (this != null && request == generation) checking = false; }
+        }
+
+        internal static double ReadOfferDeadline(LevelWinRewardResult response, double sentAt)
+        {
+            const DateTimeStyles utc = DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal;
+            if (!IsConfirmed(response?.Status) ||
+                !DateTimeOffset.TryParse(response.ServerTimeUtc, CultureInfo.InvariantCulture, utc, out var serverTime) ||
+                !DateTimeOffset.TryParse(response.WelcomeOfferExpiresUtc, CultureInfo.InvariantCulture, utc, out var expiry)) return 0;
+            double seconds = (expiry - serverTime).TotalSeconds;
+            // Anchor to request start so network delay cannot extend the window.
+            return seconds > 0 && seconds <= TimeSpan.FromHours(24).TotalSeconds ? sentAt + seconds : 0;
         }
 
         private void ShowRewardOffer(Dictionary<string, long> grants)
@@ -152,12 +199,9 @@ namespace UI
         private bool IsCurrent(int request, string owner, long session, string environment) =>
             this != null && isActiveAndEnabled && request == generation && ApplePurchaseRecovery.SessionMatches(owner, session, environment);
 
-        private void Claim() => ClaimAsync(false);
-        private void GetMore() => ClaimAsync(true);
-
-        private async void ClaimAsync(bool openStore)
+        private async void Claim()
         {
-            if (!opened || busy || !PowerUpStore.CanAccessStore || (openStore && (store == null || !store.CanOpenFromReward))) return;
+            if (!opened || busy || !PowerUpStore.CanAccessStore) return;
             busy = true;
             SetButtons();
             SetFeedback(confirmed ? "Refreshing your wallet…" : "Claiming your reward…");
@@ -168,23 +212,26 @@ namespace UI
             {
                 if (!confirmed)
                 {
+                    int sample = offerRevision;
+                    double sentAt = Time.realtimeSinceStartupAsDouble;
                     var response = await CloudFunctions.WelcomeRewardAsync(true, owner, session, environment);
                     if (!IsCurrent(request, owner, session, environment)) return;
                     if (!IsConfirmed(response?.Status))
                     {
-                        SetFeedback(response?.Status == "pending" ? "Your reward is processing. Please check again later." :
+                        SetFeedback(response?.Status == "pending" ? "Reward is processing. Try again later." :
                             "Reward not confirmed. Please try again.");
                         return;
                     }
                     confirmed = true;
+                    if (sample == offerRevision) offerDeadline = ReadOfferDeadline(response, sentAt);
                     LogConfirmedReward(response);
                 }
                 bool refreshed = await PlayerWallet.RefreshAfterMutationAsync(owner, session, environment);
                 if (!IsCurrent(request, owner, session, environment)) return;
-                if (!refreshed) { SetFeedback("Reward claimed. Reconnect to refresh your wallet."); return; }
-                if (openStore && (store == null || !store.TryOpenFromReward()))
+                if (!refreshed) { SetFeedback("Reward claimed. Reconnect to refresh."); return; }
+                if (store == null || !store.TryOpenFromReward())
                 {
-                    SetFeedback("Reward claimed. The Store is unavailable right now.");
+                    SetFeedback("Reward claimed. Store unavailable. Try again.");
                     return;
                 }
                 Close();
@@ -192,7 +239,7 @@ namespace UI
             catch (Exception exception)
             {
                 Debug.LogWarning("[WelcomeReward] Claim unavailable: " + exception.Message);
-                if (IsCurrent(request, owner, session, environment)) SetFeedback(confirmed ? "Reward claimed. Try again to refresh your wallet." : "Reward not confirmed. Please try again.");
+                if (IsCurrent(request, owner, session, environment)) SetFeedback(confirmed ? "Reward claimed. Try again to refresh." : "Reward not confirmed. Please try again.");
             }
             finally
             {
@@ -202,14 +249,12 @@ namespace UI
 
         private void SetButtons()
         {
-            bool ready = !busy && PowerUpStore.CanAccessStore;
-            if (claimButton != null) claimButton.interactable = ready;
-            if (getMoreButton != null) getMoreButton.interactable = ready && store != null && store.CanOpenFromReward;
-            if (closeButton != null) closeButton.interactable = !busy;
+            bool online = PowerUpStore.CanAccessStore;
+            if (claimButton != null) claimButton.interactable = !busy && online;
+            if (!busy && !online) SetFeedback(confirmed ? "Reward claimed. Reconnect to refresh." : "Reconnect to claim your reward.");
         }
 
         private void SetFeedback(string text) { if (feedback != null) feedback.text = text; }
-        private void Dismiss() { if (opened && !busy) Close(); }
         private void Close()
         {
             dismissed = true;

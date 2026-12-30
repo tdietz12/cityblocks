@@ -10,7 +10,8 @@ namespace CityBlocks.CloudCode
     {
         internal const string WelcomeRewardLocked = "welcome_reward_locked";
 
-        public static DailyRewardResult Preview(PowerUpJournal? journal, RewardCatalog catalog, DateTimeOffset now)
+        public static DailyRewardResult Preview(PowerUpJournal? journal, RewardCatalog catalog, DateTimeOffset now,
+            bool requireWelcomeMilestone = true)
         {
             DateTime today = now.UtcDateTime.Date;
             var result = new DailyRewardResult
@@ -23,7 +24,7 @@ namespace CityBlocks.CloudCode
                 LegacyStateImported = journal != null && journal.LegacyDailyStateImported
             };
             if (journal == null) { result.Reward = catalog.ForStreakDay(1); return result; }
-            if (!WelcomeRewardClaim.IsUnlocked(journal))
+            if (requireWelcomeMilestone && !WelcomeRewardClaim.IsUnlocked(journal))
             {
                 result.Status = WelcomeRewardLocked;
                 return result;
@@ -50,10 +51,11 @@ namespace CityBlocks.CloudCode
             return result;
         }
 
-        public static async Task<DailyRewardResult> ExecuteAsync(ILevelRewardStore store, RewardCatalog catalog, DateTimeOffset now)
+        public static async Task<DailyRewardResult> ExecuteAsync(ILevelRewardStore store, RewardCatalog catalog, DateTimeOffset now,
+            bool requireWelcomeMilestone = true)
         {
             var read = await store.ReadAsync();
-            var result = Preview(read?.Journal, catalog, now);
+            var result = Preview(read?.Journal, catalog, now, requireWelcomeMilestone);
             if (read == null || string.IsNullOrEmpty(read.WriteLock)) { result.Status = "not_initialized"; return result; }
             if (result.Status != "available") return result;
 
