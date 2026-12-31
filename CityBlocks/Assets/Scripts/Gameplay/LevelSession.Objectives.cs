@@ -47,9 +47,17 @@ namespace Gameplay
             return Definition.HasRemovedRequiredPieces(kind, run);
         }
 
-        private System.Collections.IEnumerator SaveAfterInitialSettlement()
+        internal System.Collections.IEnumerator SettleCompletedRezones()
         {
             yield return new WaitUntil(game.grid.IsSettled);
+            while (!awaitingFailureDecision && game.grid.OpenCompletedRezones(IsObjectiveMet))
+                yield return new WaitUntil(game.grid.IsSettled);
+        }
+
+        private System.Collections.IEnumerator SaveAfterInitialSettlement()
+        {
+            yield return SettleCompletedRezones();
+            game.grid.RezoneInitialSettlementPending = false;
             SaveRun();
             if (rulesUI != null) rulesUI.Refresh();
         }

@@ -217,7 +217,7 @@ namespace Gameplay
             if (state == GameState.play)
             {
                 // Only evaluate game state transitions when all animations and physics drops have finished settling
-                if (!moveResolving && grid.IsSettled())
+                if (!moveResolving && !grid.RezoneInitialSettlementPending && grid.IsSettled())
                 {
                     HandleLevelUpCheck();
                     HandleLossCheck();
@@ -420,6 +420,7 @@ namespace Gameplay
 
         public bool TryBeginPowerUp(PowerUpType type)
         {
+            if (grid != null && grid.RezoneInitialSettlementPending) return false;
             if (!CloudPowerUpAvailable(type)) return false;
             if (state != GameState.play || moveResolving || powerUpRequestPending || HasPendingComboCelebration) return false;
 
@@ -438,6 +439,7 @@ namespace Gameplay
         /// </summary>
         public bool ActivateLookAhead()
         {
+            if (grid != null && grid.RezoneInitialSettlementPending) return false;
             if (!CloudPowerUpAvailable(PowerUpType.lookAhead) || powerUpRequestPending) return false;
             if (state != GameState.play || moveResolving || HasPendingComboCelebration || lookAheadTurnsRemaining > 0) return false;
             if (levelDefinition != null && levelDefinition.moveLimit > 0 && LevelFlow.ActiveSession != null &&
@@ -501,8 +503,8 @@ namespace Gameplay
         /// </summary>
         public void GetCellHit(int col, int row)
         {
-            if (powerUpRequestPending) return;
-            if (!grid.IsAvailable(col, row)) return;
+            if (powerUpRequestPending || grid.RezoneInitialSettlementPending) return;
+            if (!grid.IsAvailable(col, row) || grid.IsRezoneLocked(col, row)) return;
 
             if (state == GameState.play)
             {
@@ -679,7 +681,9 @@ namespace Gameplay
         private IEnumerator SaveLevelAfterMove()
         {
             yield return null;
-            yield return new WaitUntil(grid.IsSettled);
+            LevelSession session = LevelFlow.ActiveSession;
+            if (session != null && grid.HasLockedZones) yield return session.SettleCompletedRezones();
+            else yield return new WaitUntil(grid.IsSettled);
             CompleteComboTurnAfterSettlement();
             moveResolving = false;
             if (offlinePowerUpOperation != null) yield return CommitOfflineBooster();
@@ -735,7 +739,7 @@ namespace Gameplay
                 }
             }
 
-            return playableColumns > 0;
+            return playableColumns > 0 || grid.HasLockedZones;
         }
 
         /// <summary>

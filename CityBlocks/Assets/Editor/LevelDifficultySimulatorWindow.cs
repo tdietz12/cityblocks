@@ -448,9 +448,32 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                     target = _replayState.Definition.RequiredIds(g.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable).Count;
                 GUILayout.Label(g.Type + ": " + LevelSimulationEngine.ObjectiveCurrent(_replayState, g) + " / " + target + " • " + (LevelSimulationEngine.ObjectiveMet(_replayState, g) ? "complete" : "pending"), _detailStyle);
             }
+            DrawReplayZones();
             if (_replay.ActionIndex > 0) { var a = row.actions[_replay.ActionIndex - 1]; GUILayout.Label("Action: " + a.ToAction() + " • merges: " + a.mergeEvents + " • absorbed: " + a.absorbed + " • score gain: " + a.scoreGain + "\n" + a.reason, _detailStyle); }
             else GUILayout.Label("Initial settled board. All subsequent actions are captured, not chosen again.", _detailStyle);
             if (!string.IsNullOrEmpty(row.error)) GUILayout.Label(row.error, _detailStyle);
+        }
+        private void DrawReplayZones()
+        {
+            var definition = _replayState.Definition;
+            for (int i = 0; i < definition.Zones.Count; i++)
+            {
+                var zone = definition.Zones[i];
+                var goal = zone.Goal;
+                int target = goal.Target;
+                if (!goal.UseTarget && (goal.Type == LevelObjectiveType.RemoveAllBreakables || goal.Type == LevelObjectiveType.RemoveAllFallingUnbreakables))
+                    target = definition.RequiredIds(goal.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable).Count;
+                bool open = (_replayState.OpenZones & (1UL << i)) != 0;
+                GUILayout.Label("Zone " + (i + 1) + " • #" + zone.Rgb.ToString("X6") + " • " + (open ? "Open" : "Locked") +
+                    " • " + goal.Type + ": " + LevelSimulationEngine.ObjectiveCurrent(_replayState, goal) + " / " + target, _detailStyle);
+            }
+            for (int wave = 0; wave < _replayState.LastUnlockWaves.Count; wave++)
+            {
+                var names = new List<string>();
+                for (int i = 0; i < definition.Zones.Count; i++)
+                    if ((_replayState.LastUnlockWaves[wave] & (1UL << i)) != 0) names.Add("Z" + (i + 1));
+                GUILayout.Label("Unlock wave " + (wave + 1) + ": " + string.Join(", ", names), _detailStyle);
+            }
         }
         private static string PieceLabel(SimulationPiece piece, int level, int durability) => piece.Kind switch
         {
@@ -483,7 +506,16 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                     color = p.Piece.Kind == BoardPieceKind.Tower ? new Color(0.12f, 0.26f, 0.38f) : p.Piece.Kind == BoardPieceKind.Breakable ? new Color(0.45f, 0.28f, 0.05f) :
                         p.Piece.Kind == BoardPieceKind.FallingUnbreakable ? new Color(0.13f, 0.38f, 0.27f) : new Color(0.22f, 0.22f, 0.24f);
                 }
-                var rect = CellRectForVerification(c, r); EditorGUI.DrawRect(rect, color);
+                var rect = CellRectForVerification(c, r);
+                int zoneIndex = _replayState.Definition.ZoneAt(c, r);
+                bool locked = zoneIndex >= 0 && _replayState.IsLocked(c, r);
+                if (locked)
+                {
+                    int rgb = _replayState.Definition.Zones[zoneIndex].Rgb;
+                    color = Color.Lerp(color, new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255), 0.33f);
+                    label += "\nZ" + (zoneIndex + 1) + " locked";
+                }
+                EditorGUI.DrawRect(rect, color);
                 GUI.Box(rect, new GUIContent(label, "Column " + c + ", row " + r + (p == null ? " (empty)" : " • " + p.Piece.Id + " • level " + p.Level + " • hits " + p.Durability)), _cellStyle);
                 DrawnCellCount++;
             }

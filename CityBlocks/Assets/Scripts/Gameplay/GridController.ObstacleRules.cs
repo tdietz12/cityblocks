@@ -65,10 +65,11 @@ namespace Gameplay
 
         private bool ShouldFallingObstacleExit(BoardObstacle obstacle, int column, int row)
         {
-            if (PieceCatalog == null || obstacle.Type != BoardObstacleType.FallingUnbreakable) return false;
+            if (PieceCatalog == null || obstacle.Type != BoardObstacleType.FallingUnbreakable || IsRezoneLocked(column, row)) return false;
             if (row == 0) return true;
             for (int below = row - 1; below >= 0; below--)
             {
+                if (IsRezoneLocked(column, below)) return false;
                 if (!IsAvailable(column, below)) continue;
                 BoardObstacle support = obstacles[column, below];
                 return support != null && support.Type == BoardObstacleType.FixedUnbreakable;

@@ -32,6 +32,9 @@ namespace Gameplay
         public bool obstacleStateInitialized;
         public List<ObstacleSaveData> obstacles = new List<ObstacleSaveData>();
         public int pieceSaveVersion;
+        public int rezoneSaveVersion;
+        public string rezoneLayoutSignature;
+        public List<string> unlockedRezoneKeys = new List<string>();
         public List<QueuePieceSaveData> queuePieces = new List<QueuePieceSaveData>();
         public List<TowerPieceSaveData> towerPieces = new List<TowerPieceSaveData>();
         public int breakablesRemoved;

@@ -223,6 +223,19 @@ namespace UI
             }
         }
 
+        internal static string ObjectiveTitle(LevelObjectiveType type)
+        {
+            switch (type)
+            {
+                case LevelObjectiveType.ReachTowerLevel: return "Target Building Level";
+                case LevelObjectiveType.ReachScore: return "Points";
+                case LevelObjectiveType.RemoveAllBreakables: return "Redevelop Parking Lots";
+                default: return "Remove the trucks";
+            }
+        }
+
+        internal static string FormatProgress(int current, int target) => current + " / " + target;
+
         public void Refresh(int highestTowerLevel, int score)
         {
             if (_bannerMode && _sentenceMode && !showProgress)
@@ -271,8 +284,8 @@ namespace UI
 rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
                         objective.useRemovalTarget ? "Remove " + target + " " + name.ToLowerInvariant() : "Remove all " + name.ToLowerInvariant();
                 }
-                else rows[i].label.text = showProgress ? current + " / " + target : target.ToString();
-
+                else rows[i].label.text = showProgress ? FormatProgress(current, target) : target.ToString();
+ 
                 while (_lastValues.Count <= i) _lastValues.Add(-1);
                 while (_rowPulseAges.Count <= i) _rowPulseAges.Add(-1f);
 
@@ -318,26 +331,23 @@ rows[i].label.text = showProgress ? name + ": " + current + " / " + target :
                     LevelObjective objective = objectives[i];
                     int target = ObjectiveDisplayTarget(objective);
                     targetText = target.ToString();
+                    text = ObjectiveTitle(objective.type);
                     art = null;
                     switch (objective.type)
                     {
                         case LevelObjectiveType.ReachTowerLevel:
-                            text = "Target Building Level";
                             building = true;
                             if (target > 0 && target <= _towerBackgrounds.Count) art = _towerBackgrounds[target - 1];
                             if (art == null && _missingTowerArt.Add(target))
                                 Debug.LogWarning("No introductory artwork for tower level " + target + "; showing a neutral banner.", this);
                             break;
                         case LevelObjectiveType.ReachScore:
-                            text = "Target Score";
                             art = _scoreBackground;
                             break;
                         case LevelObjectiveType.RemoveAllBreakables:
-                            text = "Redevelop Parking Lots";
                             art = Variant(_breakableBackgrounds, objective.type, _authoredPositions[i]);
                             break;
                         default:
-                            text = "Remove the trucks";
                             art = Variant(_fallingBackgrounds, objective.type, _authoredPositions[i]);
                             break;
                     }

@@ -66,7 +66,7 @@ namespace CityBlocks.LevelSimulation
     }
     internal static class LevelBotPolicy
     {
-        internal const string Version = "goal-first-heuristic-v1";
+        internal const string Version = "goal-first-heuristic-v2-rezone";
         internal static int CompareActions(SimulationAction a, SimulationAction b)
         { int k = a.Kind.CompareTo(b.Kind); if (k != 0) return k; int c = a.Column.CompareTo(b.Column); return c != 0 ? c : a.Row.CompareTo(b.Row); }
         internal static LevelSimulationState BuildBelief(LevelSimulationObservation observation)
@@ -83,11 +83,12 @@ namespace CityBlocks.LevelSimulation
             // Actual visible objective rules are evaluated explicitly below, including finite required totals.
             var definition = new LevelSimulationDefinition(0, observation.MoveLimit, board, Array.Empty<SimulationPiece>(), observation.Weights,
                 new[] { new SimulationObjective(LevelObjectiveType.ReachScore, int.MaxValue) },
-                nonFallingQueueFallback: observation.NonFallingQueueFallback);
+                nonFallingQueueFallback: observation.NonFallingQueueFallback, zones: observation.Zones, observedZones: true);
             var state = new LevelSimulationState(definition, 1)
             {
                 MovesRemaining = observation.MovesRemaining, Placements = observation.Placements,
-                StadiumActivations = observation.StadiumActivations,
+                StadiumActivations = observation.StadiumActivations, OpenZones = observation.OpenZones,
+                ObservedZoneBelief = observation.Zones.Count > 0, BreakablesRemoved = observation.BreakablesRemoved, FallingRemoved = observation.FallingRemoved,
                 Score = observation.Score, HighestLevel = observation.HighestLevel, LookAheadTurns = observation.LookAheadTurns,
                 Outcome = observation.Outcome, Inventory = new List<int>(observation.Inventory).ToArray()
             };
@@ -201,6 +202,20 @@ namespace CityBlocks.LevelSimulation
                 double utility = BoardQuality(state) + Math.Min(20, Math.Max(0L, (long)state.Score - root.Score) / 100.0) * 0.05;
                 foreach (var merge in state.LastMerges) utility += Math.Max(0, merge.Absorbed - 1) * 0.08;
                 utility += Math.Max(0, state.LastMerges.Count - 1) * 0.12;
+                if (!won && root.Zones.Count > 0)
+                {
+                    double gateValue = 0;
+                    for (int i = 0; i < root.Zones.Count; i++)
+                    {
+                        ulong bit = 1UL << i;
+                        if ((root.OpenZones & bit) != 0) continue;
+                        var zone = root.Zones[i];
+                        if ((state.OpenZones & bit) != 0) gateValue += 1;
+                        else if (zone.Goal.Target > 0)
+                            gateValue += 0.25 * Math.Max(0, Math.Min(1, LevelSimulationEngine.ObjectiveCurrent(state, zone.Goal) / (double)zone.Goal.Target));
+                    }
+                    utility += 0.2 * gateValue / root.Zones.Count;
+                }
                 return new BotValue(won ? 1 : 0, live ? 1 : 0, progress, cost, utility);
             }
             private static double BoardQuality(LevelSimulationState state)
@@ -212,6 +227,7 @@ namespace CityBlocks.LevelSimulation
                     int top = -1;
                     for (int r = 0; r < state.Definition.Rows; r++)
                     {
+                        if (state.IsLocked(c, r)) continue;
                         var p = state.Board[c, r]; if (p == null) { empty++; continue; } top = r;
                         if (r > 0 && p.Piece.Kind == BoardPieceKind.Tower)
                         {
@@ -234,7 +250,8 @@ namespace CityBlocks.LevelSimulation
                     return 1 + absorbed * 0.1 + Math.Max(0, after.LastMerges.Count - 1) * 0.2;
                 }
                 int r = before.Definition.Rows - 1;
-                while (r >= 0 && before.Board[action.Column, r] == null) r--;
+                while (r >= 0 && !before.IsLocked(action.Column, r) && before.Board[action.Column, r] == null) r--;
+                 if (r >= 0 && before.IsLocked(action.Column, r)) return 0;
 if (r < 0) return 0;
                 var support = before.Board[action.Column, r]; if (support.Piece.Kind != BoardPieceKind.Tower) return -0.05;
                 int gap = support.Level - before.Queue[0].Piece.Level;

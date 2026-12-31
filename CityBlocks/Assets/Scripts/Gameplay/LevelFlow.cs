@@ -36,6 +36,17 @@ namespace Gameplay
                 return false;
             }
             definition = catalog.GetByPosition(position);
+            LevelRunData run = progress.activeRun;
+            if (run != null && run.levelNumber == catalog.GetId(definition))
+            {
+                try { GridController.PrepareRezoneRun(definition, run, true); }
+                catch (System.InvalidOperationException exception)
+                {
+                    definition = null;
+                    error = exception.Message;
+                    return false;
+                }
+            }
             error = null;
             return true;
         }

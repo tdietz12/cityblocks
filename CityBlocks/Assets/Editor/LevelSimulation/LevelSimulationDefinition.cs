@@ -42,9 +42,21 @@ namespace CityBlocks.LevelSimulation
         internal double Weight { get; }
         internal SimulationWeight(SimulationPiece piece, double weight) { Piece = piece; Weight = weight; }
     }
+    internal sealed class SimulationZone
+    {
+        internal string Key { get; }
+        internal int Rgb { get; }
+        internal SimulationObjective Goal { get; }
+        internal ReadOnlyCollection<Vector2Int> Cells { get; }
+        internal SimulationZone(string key, int rgb, SimulationObjective goal, IEnumerable<Vector2Int> cells)
+        { Key = key; Rgb = rgb; Goal = goal; Cells = new List<Vector2Int>(cells).AsReadOnly(); }
+    }
     internal sealed class LevelSimulationDefinition
     {
         private readonly SimulationPiece[,] _board;
+        private readonly int[,] _zoneMap;
+        internal ReadOnlyCollection<SimulationZone> Zones { get; }
+        internal int ZoneAt(int x, int y) => _zoneMap == null ? -1 : _zoneMap[x, y] - 1;
         internal int Columns => _board.GetLength(0);
         internal int Rows => _board.GetLength(1);
         internal int MoveLimit { get; }
@@ -64,16 +76,36 @@ namespace CityBlocks.LevelSimulation
         internal LevelSimulationDefinition(int number, int moves, SimulationPiece[,] board,
             IEnumerable<SimulationPiece> ordered, IEnumerable<SimulationWeight> weighted,
             IEnumerable<SimulationObjective> goals, string guid = "synthetic", int campaignPosition = 0,
-            SimulationPiece nonFallingQueueFallback = null)
+            SimulationPiece nonFallingQueueFallback = null, IEnumerable<SimulationZone> zones = null, bool observedZones = false)
         {
             if (board == null || moves < 0 || campaignPosition < 0) throw new ArgumentException("Invalid board/move limit/position.");
             _board = (SimulationPiece[,])board.Clone();
+            Zones = new List<SimulationZone>(zones ?? Array.Empty<SimulationZone>()).AsReadOnly();
+            if (Zones.Count > 0)
+            {
+                _zoneMap = new int[Columns, Rows];
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                var colors = new HashSet<int>();
+                for (int i = 0; i < Zones.Count; i++)
+                {
+                    var zone = Zones[i];
+                    if (zone == null || !Guid.TryParseExact(zone.Key, "N", out _) || !keys.Add(zone.Key) ||
+                        zone.Rgb < 0 || zone.Rgb > 0xffffff || !colors.Add(zone.Rgb) || zone.Cells.Count == 0)
+                        throw new ArgumentException("Invalid or duplicate zone.");
+                    foreach (var cell in zone.Cells)
+                    {
+                        if (cell.x < 0 || cell.x >= Columns || cell.y < 0 || cell.y >= Rows || _zoneMap[cell.x, cell.y] != 0)
+                            throw new ArgumentException("Invalid or overlapping zone cell.");
+                        _zoneMap[cell.x, cell.y] = i + 1;
+                    }
+                }
+            }
             LevelNumber = number; CampaignPosition = campaignPosition; MoveLimit = moves; SourceGuid = guid;
             Ordered = new List<SimulationPiece>(ordered).AsReadOnly();
             Weighted = new List<SimulationWeight>(weighted).AsReadOnly();
             Objectives = new List<SimulationObjective>(goals).AsReadOnly();
             _nonFallingQueueFallback = nonFallingQueueFallback;
-            Validate();
+            Validate(observedZones);
             RequiredFallingIds = RequiredIds(BoardPieceKind.FallingUnbreakable).AsReadOnly();
             foreach (var piece in Ordered)
                 if (piece.Kind == BoardPieceKind.FallingUnbreakable) { FallingUnbreakableReplacement = piece; break; }
@@ -94,10 +126,16 @@ namespace CityBlocks.LevelSimulation
             text.Append("|weighted"); foreach (var w in Weighted) { append(w.Piece); text.Append(':').Append(w.Weight.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
             if (_nonFallingQueueFallback != null) { text.Append("|fallback"); append(_nonFallingQueueFallback); }
             foreach (var g in Objectives) text.Append('|').Append((int)g.Type).Append(':').Append(g.Target).Append(':').Append(g.UseTarget);
+            foreach (var zone in Zones)
+            {
+                text.Append("|zone:").Append(zone.Key).Append(':').Append((int)zone.Goal.Type).Append(':').Append(zone.Goal.Target).Append(':').Append(zone.Goal.UseTarget);
+                for (int r = 0; r < Rows; r++) for (int c = 0; c < Columns; c++)
+                    if (ZoneAt(c, r) >= 0 && Zones[ZoneAt(c, r)] == zone) text.Append(';').Append(c).Append(',').Append(r);
+            }
             using (var hash = System.Security.Cryptography.SHA256.Create()) Fingerprint = Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text.ToString())));
         }
 
-        private void Validate()
+        private void Validate(bool observedZones)
         {
             if (Columns < 3 || Columns > 7 || Rows < 3 || Rows > 7 || Objectives.Count == 0) throw new ArgumentException("Invalid dimensions/objectives.");
             var identities = new Dictionary<string, SimulationPiece>();
@@ -130,7 +168,12 @@ namespace CityBlocks.LevelSimulation
             }
             if (double.IsInfinity(nonFallingTotal) || (nonFallingTotal <= 0 && (!hasWeightedFalling || _nonFallingQueueFallback == null)))
                 throw new ArgumentException("A positive non-falling queue weight or catalog fallback is required.");
-            foreach (var g in Objectives)
+            var allGoals = new List<SimulationObjective>(Objectives);
+            if (!observedZones) foreach (var zone in Zones) allGoals.Add(zone.Goal);
+            else foreach (var zone in Zones)
+                if (zone.Goal == null || !Enum.IsDefined(typeof(LevelObjectiveType), zone.Goal.Type) || zone.Goal.Target < 0)
+                    throw new ArgumentException("Invalid observed zone objective.");
+            foreach (var g in allGoals)
             {
                 if (g == null || !Enum.IsDefined(typeof(LevelObjectiveType), g.Type)) throw new ArgumentException("Invalid objective.");
                 bool removal = g.Type == LevelObjectiveType.RemoveAllBreakables || g.Type == LevelObjectiveType.RemoveAllFallingUnbreakables;
@@ -210,8 +253,18 @@ namespace CityBlocks.LevelSimulation
                 goals.Add(new SimulationObjective(g.type, g.type == LevelObjectiveType.ReachTowerLevel ? convert(g.towerPrefab).Level : g.target, g.useRemovalTarget));
             var fallback = !weighted.Exists(w => w.Weight > 0 && w.Piece.Kind != BoardPieceKind.FallingUnbreakable)
                 ? convert(level.SelectWeightedPrefab(0, excludeFalling: true)) : null;
+            var zones = new List<SimulationZone>();
+            foreach (var zone in level.Rezones)
+            {
+                var cells = new List<Vector2Int>();
+                for (int r = 0; r < level.rows; r++) for (int c = 0; c < level.columns; c++)
+                    if (level.RezoneKeyAt(c, r) == zone.Key) cells.Add(new Vector2Int(c, r));
+                var goal = zone.Objective;
+                zones.Add(new SimulationZone(zone.Key, zone.Rgb, new SimulationObjective(goal.type,
+                    goal.type == LevelObjectiveType.ReachTowerLevel ? convert(goal.towerPrefab).Level : goal.target, goal.useRemovalTarget), cells));
+            }
             return new LevelSimulationDefinition(stableId, level.moveLimit, board, ordered, weighted, goals,
-                sourceGuid, position, fallback);
+                sourceGuid, position, fallback, zones);
         }
     }
 }

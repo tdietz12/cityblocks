@@ -257,6 +257,7 @@ namespace UI
         {
             session = null;
             _showingEntryObjectives = false;
+            BindRezonePresentation();
             BindObjectiveCards(null);
             EnsureGameControllerReference();
 
@@ -322,6 +323,7 @@ namespace UI
 
             _showingEntryObjectives = session != null;
             if (_showingEntryObjectives && game != null) game.state = GameController.GameState.start;
+            BindRezonePresentation();
             UpdatePlayOrStartPanels();
 
             if (playButtonLabel != null) playButtonLabel.text = "PLAY";
@@ -330,6 +332,46 @@ namespace UI
             Refresh();
         }
 
+        private RezoneOverlayUI _rezoneOverlay;
+
+        private void BindRezonePresentation()
+        {
+            if (_rezoneOverlay != null)
+            {
+                _rezoneOverlay.Clear();
+                Destroy(_rezoneOverlay.gameObject);
+                _rezoneOverlay = null;
+            }
+            if (session == null || game == null || game.grid == null || !game.grid.HasLockedZones) return;
+            Canvas canvas = GetComponentInParent<Canvas>(true);
+            Camera boardCamera = Camera.main;
+            foreach (Camera camera in Camera.allCameras)
+            {
+                if (camera.gameObject.scene != game.grid.gameObject.scene || !camera.CompareTag("MainCamera")) continue;
+                if (camera.TryGetComponent(out UnityEngine.Rendering.Universal.UniversalAdditionalCameraData data) &&
+                    data.renderType == UnityEngine.Rendering.Universal.CameraRenderType.Overlay) continue;
+                boardCamera = camera;
+                break;
+            }
+            if (canvas == null || boardCamera == null)
+            {
+                Debug.LogWarning("Rezone needs the campaign Canvas and board camera to show district progress.", this);
+                return;
+            }
+            var root = new GameObject("Rezone Districts", typeof(RectTransform));
+            Transform canvasRoot = canvas.rootCanvas.transform;
+            root.transform.SetParent(canvasRoot, false);
+            // Keep the card above gameplay backgrounds without covering the entry or result dialogs.
+            if (powerUpPanel_Delete != null && powerUpPanel_Delete.transform.parent == canvasRoot)
+                root.transform.SetSiblingIndex(powerUpPanel_Delete.transform.GetSiblingIndex());
+            else if (startPanel != null && startPanel.transform.parent == canvasRoot)
+                root.transform.SetSiblingIndex(startPanel.transform.GetSiblingIndex());
+            _rezoneOverlay = root.AddComponent<RezoneOverlayUI>();
+            if (scoreObjectivesCard != null) _rezoneOverlay.SetCardSkin(scoreObjectivesCard.GetComponent<UnityEngine.UI.Image>());
+            _rezoneOverlay.Bind(session, game, canvas, boardCamera, scoreText != null ? scoreText.font : null,
+                towerObjectiveIcon, scoreObjectiveIcon, breakableObjectiveIcon, fallingUnbreakableObjectiveIcon);
+        }
+ 
         /// <summary>
         /// Registers all button click event listeners once.
         /// </summary>
@@ -508,10 +550,63 @@ namespace UI
             }
         }
 
+        private UnityEngine.UI.Image _scorePointsIcon;
+
         private void BindObjectiveCards(LevelDefinition definition)
         {
+            EnsureScorePointsIcon();
             if (scoreObjectivesCard != null) scoreObjectivesCard.BindWithRemovalObjectives(definition, true, towerObjectiveIcon, scoreObjectiveIcon, breakableObjectiveIcon, fallingUnbreakableObjectiveIcon, session);
             if (startObjectivesCard != null) startObjectivesCard.BindWithRemovalObjectives(definition, false, towerObjectiveIcon, scoreObjectiveIcon, breakableObjectiveIcon, fallingUnbreakableObjectiveIcon, session);
+        }
+
+        private void EnsureScorePointsIcon()
+        {
+            if (_scorePointsIcon != null || scoreText == null || scoreObjectiveIcon == null) return;
+            var icon = new GameObject("Points Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
+            var rect = (RectTransform)icon.transform;
+            rect.SetParent(scoreText.rectTransform, false);
+            rect.anchorMin = rect.anchorMax = scoreText.rectTransform.pivot;
+            rect.sizeDelta = new Vector2(20f, 20f);
+            rect.anchoredPosition = new Vector2(scoreText.rectTransform.rect.xMin + 15f, scoreText.rectTransform.rect.center.y);
+            _scorePointsIcon = icon.GetComponent<UnityEngine.UI.Image>();
+            _scorePointsIcon.sprite = scoreObjectiveIcon;
+            _scorePointsIcon.color = scoreText.color;
+            _scorePointsIcon.preserveAspect = true;
+            _scorePointsIcon.raycastTarget = false;
+            _scorePointsIcon.pixelsPerUnitMultiplier = 8f;
+            Vector4 margin = scoreText.margin;
+            margin.x += 28f;
+            scoreText.margin = margin;
+            scoreText.OnPreRenderText += PositionScorePointsIcon;
+        }
+
+        private float _scoreFirstDigitX;
+        private bool _scoreIconPositionPending;
+
+        private void PositionScorePointsIcon(TMPro.TMP_TextInfo textInfo)
+        {
+            for (int i = 0; i < textInfo.characterCount; i++)
+            {
+                var character = textInfo.characterInfo[i];
+                if (!character.isVisible) continue;
+                _scoreFirstDigitX = character.bottomLeft.x;
+                _scoreIconPositionPending = true;
+                return;
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (!_scoreIconPositionPending || _scorePointsIcon == null || scoreText == null) return;
+            _scoreIconPositionPending = false;
+            RectTransform icon = _scorePointsIcon.rectTransform;
+            Vector2 position = new Vector2(_scoreFirstDigitX - icon.sizeDelta.x * 0.5f - 5f, scoreText.rectTransform.rect.center.y);
+            if (icon.anchoredPosition != position) icon.anchoredPosition = position;
+        }
+
+        private void OnDestroy()
+        {
+            if (scoreText != null) scoreText.OnPreRenderText -= PositionScorePointsIcon;
         }
 
         /// <summary>

@@ -15,6 +15,13 @@ namespace CityBlocks.LevelSimulation
     }
     [Serializable] internal sealed class SimulationWeightRecord { public SimulationPieceRecord piece; public double weight; }
     [Serializable] internal sealed class SimulationGoalRecord { public int type, target; public bool useTarget; }
+    [Serializable] internal sealed class SimulationZoneRecord
+    {
+        public string key;
+        public int rgb;
+        public SimulationGoalRecord goal;
+        public List<Vector2Int> cells;
+    }
     [Serializable] internal sealed class SimulationDefinitionRecord
     {
         public int number, columns, rows, moveLimit;
@@ -25,12 +32,14 @@ namespace CityBlocks.LevelSimulation
         public List<SimulationWeightRecord> weighted = new List<SimulationWeightRecord>();
         public List<SimulationPieceRecord> nonFallingFallback = new List<SimulationPieceRecord>();
         public List<SimulationGoalRecord> objectives = new List<SimulationGoalRecord>();
+        public List<SimulationZoneRecord> zones = new List<SimulationZoneRecord>();
     }
     [Serializable] internal sealed class SimulationActionRecord
     {
         public int kind, column, row;
         public string beforeHash, afterHash, reason, pieceId;
         public int mergeEvents, absorbed, scoreGain;
+        public List<long> unlockWaves = new List<long>();
 internal SimulationAction ToAction() => new SimulationAction((SimulationActionKind)kind, column, row);
     }
     [Serializable] internal sealed class SimulationRunRecord
@@ -39,6 +48,7 @@ internal SimulationAction ToAction() => new SimulationAction((SimulationActionKi
         public string policy, outcome, beforeContinueOutcome, finishReason, error, initialHash, finalHash;
         public uint environmentSeed, policySeed;
         public bool traceComplete = true;
+        public List<long> initialUnlockWaves = new List<long>();
         public int placements, stadiumActivations, decisions, score, highestLevel, movesRemaining, continues, breakablesRemoved, fallingRemoved;
         internal int BoardMoves => placements;
 public long notionalCoins;
@@ -69,7 +79,26 @@ public long notionalCoins;
     }
     internal sealed class LevelSimulationReplay
     {
-        internal const int FormatVersion = 2;
+        internal const int FormatVersion = 3;
+        private static SimulationGoalRecord CaptureGoal(SimulationObjective g) => new SimulationGoalRecord { type = (int)g.Type, target = g.Target, useTarget = g.UseTarget };
+        private static SimulationObjective RestoreGoal(SimulationGoalRecord g) => new SimulationObjective((LevelObjectiveType)g.type, g.target, g.useTarget);
+        private static void CheckWaves(List<long> recorded, List<ulong> actual)
+        {
+            if (recorded == null || recorded.Count != actual.Count) throw new ArgumentException("Captured zone unlock wave count does not match replay.");
+            for (int i = 0; i < actual.Count; i++)
+                if (recorded[i] < 0 || (ulong)recorded[i] != actual[i]) throw new ArgumentException("Captured zone unlock wave does not match replay.");
+        }
+        private static ulong ValidateWaves(List<long> waves, ulong open, ulong allowed)
+        {
+            if (waves == null) throw new ArgumentException("Missing zone unlock waves.");
+            foreach (long raw in waves)
+            {
+                ulong wave = unchecked((ulong)raw);
+                if (wave == 0 || (wave & ~allowed) != 0 || (wave & open) != 0) throw new ArgumentException("Invalid or repeated zone unlock in captured trace.");
+                open |= wave;
+            }
+            return open;
+        }
         internal static SimulationDefinitionRecord CaptureDefinition(LevelSimulationDefinition d)
         {
             var record = new SimulationDefinitionRecord { number = d.LevelNumber, columns = d.Columns, rows = d.Rows,
@@ -80,7 +109,8 @@ public long notionalCoins;
             foreach (var p in d.Ordered) record.ordered.Add(SimulationPieceRecord.Capture(p));
             foreach (var w in d.Weighted) record.weighted.Add(new SimulationWeightRecord { piece = SimulationPieceRecord.Capture(w.Piece), weight = w.Weight });
             if (d.NonFallingQueueFallback != null) record.nonFallingFallback.Add(SimulationPieceRecord.Capture(d.NonFallingQueueFallback));
-            foreach (var g in d.Objectives) record.objectives.Add(new SimulationGoalRecord { type = (int)g.Type, target = g.Target, useTarget = g.UseTarget });
+            foreach (var g in d.Objectives) record.objectives.Add(CaptureGoal(g));
+            foreach (var z in d.Zones) record.zones.Add(new SimulationZoneRecord { key = z.Key, rgb = z.Rgb, goal = CaptureGoal(z.Goal), cells = new List<Vector2Int>(z.Cells) });
             return record;
         }
         internal static LevelSimulationDefinition RestoreDefinition(SimulationDefinitionRecord record)
@@ -107,9 +137,15 @@ public long notionalCoins;
             var fallback = record.nonFallingFallback;
             if (fallback != null && (fallback.Count > 1 || (fallback.Count == 1 && fallback[0] == null)))
                 throw new ArgumentException("Invalid captured queue fallback.");
+            var zones = new List<SimulationZone>();
+            if (record.zones != null) foreach (var z in record.zones)
+            {
+                if (z?.goal == null || z.cells == null) throw new ArgumentException("Incomplete captured zone.");
+                zones.Add(new SimulationZone(z.key, z.rgb, RestoreGoal(z.goal), z.cells));
+            }
             var d = new LevelSimulationDefinition(record.number, record.moveLimit, board, ordered, weighted, goals, record.sourceGuid,
                 record.catalogMetadataVersion == 1 ? record.campaignPosition : 0,
-                fallback?.Count == 1 ? fallback[0].ToPiece() : null);
+                fallback?.Count == 1 ? fallback[0].ToPiece() : null, zones);
             if (d.Fingerprint != record.fingerprint) throw new ArgumentException("Captured level fingerprint does not match its data.");
             return d;
         }
@@ -150,6 +186,8 @@ foreach (var row in batch.runs)
 if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlacements == null || row.columnPlacements.Length != batch.definition.columns)
                     throw new ArgumentException("Missing captured inventory/heatmap.");
                 for (int i = 0; i < 4; i++) if (row.inventoryUsed[i] < 0 || row.inventoryUsed[i] > s.inventory[i]) throw new ArgumentException("Invalid captured inventory usage.");
+                ulong allowedZones = (1UL << definition.Zones.Count) - 1;
+                ulong openZones = ValidateWaves(row.initialUnlockWaves, 0, allowedZones);
                 int placements = 0, activations = 0, continues = 0;
                 foreach (var a in row.actions)
                 {
@@ -157,6 +195,7 @@ if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlac
                         string.IsNullOrEmpty(a.beforeHash) || string.IsNullOrEmpty(a.afterHash) || a.scoreGain < 0 || a.mergeEvents < 0 || a.absorbed < 0 ||
                         (a.ToAction().IsBoardAction && string.IsNullOrEmpty(a.pieceId)))
                         throw new ArgumentException("Invalid captured action/trace hash.");
+                    openZones = ValidateWaves(a.unlockWaves, openZones, allowedZones);
                     if (a.kind == (int)SimulationActionKind.Place) placements++;
                     if (a.kind == (int)SimulationActionKind.ActivateStadium) activations++;
                     if (a.kind == (int)SimulationActionKind.Continue) continues++;
@@ -204,6 +243,7 @@ internal static string ToJson(SimulationBatchRecord batch) { ValidateBatch(batch
         {
             _state = LevelSimulationEngine.Create(_definition, _run.environmentSeed, _batch.settings.inventory);
             ActionIndex = 0;
+            CheckWaves(_run.initialUnlockWaves, _state.LastUnlockWaves);
             if (_state.StateHash() != _run.initialHash) throw new ArgumentException("Initial replay state does not match its captured seed/settings.");
             if (ActionCount == 0) ValidateFinal();
         }
@@ -221,6 +261,7 @@ internal static string ToJson(SimulationBatchRecord batch) { ValidateBatch(batch
                 throw new ArgumentException("Captured board action piece identity mismatch at replay step " + ActionIndex);
             var next = _state.Clone();
             LevelSimulationEngine.Apply(next, action, false);
+            CheckWaves(record.unlockWaves, next.LastUnlockWaves);
             int absorbed = 0; foreach (var merge in next.LastMerges) absorbed += merge.Absorbed;
             if (next.StateHash() != record.afterHash || next.Score - _state.Score != record.scoreGain || next.LastMerges.Count != record.mergeEvents || absorbed != record.absorbed)
                 throw new ArgumentException("Post-action state/merge diagnostic mismatch at replay step " + ActionIndex);

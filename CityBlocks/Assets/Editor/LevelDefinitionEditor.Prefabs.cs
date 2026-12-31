@@ -106,29 +106,7 @@ namespace Editor
             _objectiveList.drawHeaderCallback = rect => EditorGUI.LabelField(rect, ObjectivesLabel);
             _objectiveList.elementHeight = Line * 2f + 8f;
             _objectiveList.drawElementCallback = (rect, index, active, focused) =>
-            {
-                var entry = _objectiveList.serializedProperty.GetArrayElementAtIndex(index);
-                var type = entry.FindPropertyRelative("type");
-                var typeRect = new Rect(rect.x, rect.y + 2, rect.width, Line);
-                EditorGUI.PropertyField(typeRect, type, GUIContent.none);
-                DrawFieldHint(typeRect, ObjectiveTypeHint);
-                var kind = (LevelObjectiveType)type.enumValueIndex;
-                Rect second = new Rect(rect.x, rect.y + Line + 4, rect.width, Line);
-                if (kind == LevelObjectiveType.ReachTowerLevel) DrawTowerTargetField(second, entry.FindPropertyRelative("towerPrefab"), TowerTargetHint);
-                else if (kind == LevelObjectiveType.ReachScore) EditorGUI.PropertyField(second, entry.FindPropertyRelative("target"), ScoreTargetLabel);
-                else
-                {
-                    var use = entry.FindPropertyRelative("useRemovalTarget");
-                    use.boolValue = EditorGUI.ToggleLeft(new Rect(second.x, second.y, 110f, Line), RemovalTargetToggle, use.boolValue);
-                    Rect target = new Rect(second.x + 115f, second.y, second.width - 115f, Line);
-                    if (use.boolValue)
-                    {
-                        EditorGUI.PropertyField(target, entry.FindPropertyRelative("target"), GUIContent.none);
-                        DrawFieldHint(target, RemovalCountHint);
-                    }
-                    else EditorGUI.LabelField(target, new GUIContent("All starting + ordered pieces: " + levelDef.RequiredRemovalCount(kind == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable), "Calculated count of matching pieces on the starting board and in the ordered queue."));
-                }
-            };
+                DrawPrefabObjective(rect, _objectiveList.serializedProperty.GetArrayElementAtIndex(index));
             _objectiveList.onAddCallback = list =>
             {
                 int index = list.serializedProperty.arraySize++;
@@ -138,6 +116,30 @@ namespace Editor
                 entry.FindPropertyRelative("target").intValue = 1;
                 entry.FindPropertyRelative("useRemovalTarget").boolValue = false;
             };
+        }
+
+        private void DrawPrefabObjective(Rect rect, SerializedProperty entry)
+        {
+            var type = entry.FindPropertyRelative("type");
+            var typeRect = new Rect(rect.x, rect.y + 2, rect.width, Line);
+            EditorGUI.PropertyField(typeRect, type, GUIContent.none);
+            DrawFieldHint(typeRect, ObjectiveTypeHint);
+            var kind = (LevelObjectiveType)type.enumValueIndex;
+            Rect second = new Rect(rect.x, rect.y + Line + 4, rect.width, Line);
+            if (kind == LevelObjectiveType.ReachTowerLevel) DrawTowerTargetField(second, entry.FindPropertyRelative("towerPrefab"), TowerTargetHint);
+            else if (kind == LevelObjectiveType.ReachScore) EditorGUI.PropertyField(second, entry.FindPropertyRelative("target"), ScoreTargetLabel);
+            else
+            {
+                var use = entry.FindPropertyRelative("useRemovalTarget");
+                use.boolValue = EditorGUI.ToggleLeft(new Rect(second.x, second.y, 110f, Line), RemovalTargetToggle, use.boolValue);
+                Rect target = new Rect(second.x + 115f, second.y, Mathf.Max(0f, second.width - 115f), Line);
+                if (use.boolValue)
+                {
+                    EditorGUI.PropertyField(target, entry.FindPropertyRelative("target"), GUIContent.none);
+                    DrawFieldHint(target, RemovalCountHint);
+                }
+                else EditorGUI.LabelField(target, "All starting + ordered: " + levelDef.RequiredRemovalCount(kind == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable));
+            }
         }
 
         private void DrawTowerTargetField(Rect rect, SerializedProperty property, GUIContent hint)
@@ -405,6 +407,7 @@ namespace Editor
                     }
             }
             EditorGUILayout.Space(6);
+            DrawRezoneInspector();
             _orderedList.DoLayoutList();
             _weightList.DoLayoutList();
             EditorGUILayout.HelpBox("Weights are relative chances; zero excludes a piece. Fixed unbreakables and Parking Structures are board-only. Random removal-objective sources require an explicit target.", MessageType.Info);

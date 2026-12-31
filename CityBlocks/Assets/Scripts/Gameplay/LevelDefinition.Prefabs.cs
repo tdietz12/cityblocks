@@ -84,6 +84,7 @@ namespace Gameplay
                 if (old != null) Array.Copy(old, resized, Math.Min(old.Length, newColumns));
                 _prefabGrid[row].cells = resized;
             }
+            ResizeRezoneGrid(newColumns, newRows);
             columns = newColumns;
             rows = newRows;
         }
@@ -289,45 +290,7 @@ namespace Gameplay
                 return false;
             }
             foreach (LevelObjective objective in objectives)
-            {
-                if (objective == null || !Enum.IsDefined(typeof(LevelObjectiveType), objective.type))
-                {
-                    error = "Level asset '" + name + "': missing or unsupported objective.";
-                    return false;
-                }
-                if (objective.type == LevelObjectiveType.ReachTowerLevel)
-                {
-                    if (!ValidatePiece(objective.towerPrefab, "Reach Tower objective", false, out error)) return false;
-                    if (objective.towerPrefab.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.Tower)
-                    {
-                        error = "Level asset '" + name + "': Reach Tower requires a numbered tower prefab, not an obstacle.";
-                        return false;
-                    }
-                }
-                else if (objective.type == LevelObjectiveType.ReachScore)
-                {
-                    if (objective.target < 1)
-                    {
-                        error = "Level asset '" + name + "': score target must be positive.";
-                        return false;
-                    }
-                }
-                else
-                {
-                    BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
-                    bool hasRecurringSource = kind == BoardPieceKind.FallingUnbreakable ? HasWeightedFallingUnbreakable() : HasRandomSource(kind);
-                    if (objective.useRemovalTarget && (objective.target < 1 || (!hasRecurringSource && objective.target > RequiredRemovalCount(kind))))
-                    {
-                        error = "Level asset '" + name + "': " + objective.type + " target must be positive and available from starting/ordered pieces or a recurring queue source.";
-                        return false;
-                    }
-                    if (!objective.useRemovalTarget && hasRecurringSource)
-                    {
-                        error = "Level asset '" + name + "': " + objective.type + " requires a target because its queue source has no finite total.";
-                        return false;
-                    }
-                }
-            }
+                if (!ValidatePrefabObjective(objective, out error)) return false;
             if (!_weightedQueue.Exists(entry => IsEligibleQueueWeight(entry, true)) && NonFallingQueueFallback() == null)
             {
                 error = "The piece catalog needs a non-falling queue piece for refills while falling unbreakables are blocked.";
@@ -338,7 +301,106 @@ namespace Gameplay
                 error = "Level asset '" + name + "': first-win rewards are missing or negative.";
                 return false;
             }
+            return ValidateRezones(out error);
+        }
+
+        private bool ValidatePrefabObjective(LevelObjective objective, out string error)
+        {
             error = null;
+            if (objective == null || !Enum.IsDefined(typeof(LevelObjectiveType), objective.type))
+                error = "Missing or unsupported objective.";
+            else if (objective.type == LevelObjectiveType.ReachTowerLevel)
+            {
+                if (!ValidatePiece(objective.towerPrefab, "Reach Tower objective", false, out error)) return false;
+                if (objective.towerPrefab.GetComponent<BoardPieceDefinition>().Kind != BoardPieceKind.Tower)
+                    error = "Reach Tower requires a numbered tower prefab, not an obstacle.";
+            }
+            else if (objective.type == LevelObjectiveType.ReachScore)
+            {
+                if (objective.target < 1) error = "Score target must be positive.";
+            }
+            else
+            {
+                BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
+                bool recurring = kind == BoardPieceKind.FallingUnbreakable ? HasWeightedFallingUnbreakable() : HasRandomSource(kind);
+                if (objective.useRemovalTarget && (objective.target < 1 || (!recurring && objective.target > RequiredRemovalCount(kind))))
+                    error = objective.type + " target must be positive and available from starting/ordered pieces or a recurring queue source.";
+                if (!objective.useRemovalTarget && recurring)
+                    error = objective.type + " requires a target because its queue source has no finite total.";
+            }
+            if (error == null) return true;
+            error = "Level asset '" + name + "': " + error;
+            return false;
+        }
+
+        private bool ValidateRezones(out string error)
+        {
+            error = null;
+            if (!HasRezoneData) return true;
+            if (_rezoneGrid == null || _rezoneGrid.Count != rows || _rezones == null || _rezones.Count == 0)
+            {
+                error = "Rezone grid is missing rows or zone definitions.";
+                return false;
+            }
+            var colors = new HashSet<int>();
+            var zones = new Dictionary<string, RezoneDefinition>();
+            foreach (RezoneDefinition zone in _rezones)
+            {
+                if (zone == null || !Guid.TryParseExact(zone.Key, "N", out _) || zones.ContainsKey(zone.Key) ||
+                    zone.Rgb < 0 || zone.Rgb > 0xffffff || !colors.Add(zone.Rgb))
+                {
+                    error = "Rezone has a missing or duplicate key or an invalid or duplicate color.";
+                    return false;
+                }
+                zones.Add(zone.Key, zone);
+                if (!ValidatePrefabObjective(zone.Objective, out error))
+                {
+                    error = "Rezone #" + zone.Rgb.ToString("X6") + ": " + error;
+                    return false;
+                }
+            }
+            var used = new HashSet<string>();
+            for (int row = 0; row < rows; row++)
+            {
+                if (_rezoneGrid[row]?.cells == null || _rezoneGrid[row].cells.Length != columns)
+                {
+                    error = "Rezone grid width is invalid at row " + row + ".";
+                    return false;
+                }
+                for (int col = 0; col < columns; col++)
+                {
+                    string key = RezoneKeyAt(col, row);
+                    if (string.IsNullOrEmpty(key)) continue;
+                    if (!zones.ContainsKey(key))
+                    {
+                        error = "Rezone cell (" + col + ", " + row + ") has no matching zone.";
+                        return false;
+                    }
+                    used.Add(key);
+                }
+            }
+            foreach (RezoneDefinition zone in _rezones)
+            {
+                if (!used.Contains(zone.Key))
+                {
+                    error = "Rezone #" + zone.Rgb.ToString("X6") + " has no painted cells.";
+                    return false;
+                }
+                if (zone.Objective.type != LevelObjectiveType.RemoveAllBreakables && zone.Objective.type != LevelObjectiveType.RemoveAllFallingUnbreakables) continue;
+                BoardPieceKind kind = zone.Objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
+                int protectedCount = 0;
+                for (int row = 0; row < rows; row++)
+                    for (int col = 0; col < columns; col++)
+                        if (RezoneKeyAt(col, row) == zone.Key && BoardPieceDefinition.TryGet(StartingPrefabAt(col, row), out BoardPieceDefinition piece, out _) && MatchesRemovalKind(piece.Kind, kind))
+                            protectedCount++;
+                bool recurring = kind == BoardPieceKind.FallingUnbreakable ? HasWeightedFallingUnbreakable() : HasRandomSource(kind);
+                if ((!zone.Objective.useRemovalTarget && protectedCount > 0) ||
+                    (zone.Objective.useRemovalTarget && !recurring && zone.Objective.target > RequiredRemovalCount(kind) - protectedCount))
+                {
+                    error = "Rezone #" + zone.Rgb.ToString("X6") + " cannot open: its objective needs pieces protected by this same zone.";
+                    return false;
+                }
+            }
             return true;
         }
     }

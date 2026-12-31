@@ -539,7 +539,7 @@ namespace Gameplay
 
         private TowerController GetMatchingNeighbour(int column, int targetRow)
         {
-            if (!grid.IsAvailable(column, targetRow)) return null;
+            if (!grid.IsAvailable(column, targetRow) || grid.IsRezoneLocked(column, targetRow)) return null;
             GameObject other = grid.grid[column, targetRow];
             if (other == null || other == gameObject) return null;
             TowerController neighbour = other.GetComponent<TowerController>();

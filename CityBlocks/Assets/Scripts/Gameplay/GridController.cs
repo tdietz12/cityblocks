@@ -117,6 +117,7 @@ namespace Gameplay
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows - 1; row++)
                     available[column, row] = definition.IsAvailable(column, row);
+            ResetRezone(definition);
             if (_environmentLayout != null) _environmentLayout.Fit();
         }
 
@@ -129,15 +130,17 @@ namespace Gameplay
         public int TopPlayableRow(int column)
         {
             for (int row = totalRows - 2; row >= 0; row--)
-                if (IsAvailable(column, row)) return row;
+                if (IsAvailable(column, row)) return IsRezoneLocked(column, row) ? -1 : row;
             return -1;
         }
 
         public int FindLandingRow(int column, int fromRow)
         {
+            if (IsRezoneLocked(column, fromRow)) return fromRow;
             int landingRow = fromRow;
             for (int row = fromRow - 1; row >= 0; row--)
             {
+                if (IsRezoneLocked(column, row)) break;
                 if (!IsAvailable(column, row)) continue;
                 if (IsOccupied(column, row)) break;
                 landingRow = row;
@@ -273,11 +276,14 @@ namespace Gameplay
             if (obstacles == null || levelUpCells == null) yield break;
             HashSet<Vector2Int> visited = new HashSet<Vector2Int>();
             foreach (Vector2Int cell in levelUpCells)
+            {
+                if (IsRezoneLocked(cell.x, cell.y)) continue;
                 foreach (Vector2Int offset in AdjacentOffsets)
                 {
                     Vector2Int position = cell + offset;
-                    if (IsAvailable(position.x, position.y) && visited.Add(position)) yield return position;
+                    if (IsAvailable(position.x, position.y) && !IsRezoneLocked(position.x, position.y) && visited.Add(position)) yield return position;
                 }
+            }
         }
 
         internal bool HasGravityAfterMerge(IList<Vector2Int> footprint)
@@ -300,6 +306,7 @@ namespace Gameplay
             if (column < 0 || column >= totalColumns) return;
             for (int row = 0; row < totalRows - 1; row++)
             {
+                if (IsRezoneLocked(column, row)) continue;
                 BoardObstacle obstacle = obstacles == null ? null : obstacles[column, row];
                 if (obstacle == null || obstacle.IsMoving) continue;
                 if (obstacle.Type == BoardObstacleType.Stadium)
@@ -317,13 +324,7 @@ namespace Gameplay
                     StartObstacleExit(obstacle);
                     continue;
                 }
-                int landing = row;
-                for (int below = row - 1; below >= 0; below--)
-                {
-                    if (!IsAvailable(column, below)) continue;
-                    if (IsOccupied(column, below)) break;
-                    landing = below;
-                }
+                int landing = FindLandingRow(column, row);
                 if (landing == row) continue;
                 obstacles[column, row] = null;
                 obstacles[column, landing] = obstacle;

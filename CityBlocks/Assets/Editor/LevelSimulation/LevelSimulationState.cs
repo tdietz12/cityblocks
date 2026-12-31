@@ -64,9 +64,26 @@ internal int HighestLevel { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<int> Inventory { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<int> ObjectiveProgress { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationObjective> Objectives { get; }
+        internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationZone> Zones { get; }
+        internal ulong OpenZones { get; }
+        internal int BreakablesRemoved { get; }
+        internal int FallingRemoved { get; }
         internal SimulationVisibleCell At(int c, int r) => _board[c, r];
         internal LevelSimulationObservation(LevelSimulationState state)
         {
+            OpenZones = state.OpenZones;
+            BreakablesRemoved = state.BreakablesRemoved;
+            FallingRemoved = state.FallingRemoved;
+            var zones = new List<SimulationZone>();
+            foreach (var zone in state.Definition.Zones)
+            {
+                var goal = zone.Goal;
+                int target = goal.Target;
+                if (!goal.UseTarget && (goal.Type == LevelObjectiveType.RemoveAllBreakables || goal.Type == LevelObjectiveType.RemoveAllFallingUnbreakables))
+                    target = state.Definition.RequiredIds(goal.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable).Count;
+                zones.Add(new SimulationZone(zone.Key, zone.Rgb, new SimulationObjective(goal.Type, target, goal.UseTarget), zone.Cells));
+            }
+            Zones = zones.AsReadOnly();
             _board = new SimulationVisibleCell[state.Definition.Columns, state.Definition.Rows];
             for (int c = 0; c < Columns; c++) for (int r = 0; r < Rows; r++)
             {
@@ -99,8 +116,13 @@ internal SimulationAction Action { get; }
         internal string Before { get; }
         internal string After { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationMergeEvent> Merges { get; }
+        internal System.Collections.ObjectModel.ReadOnlyCollection<ulong> UnlockWaves { get; }
         internal SimulationTransition(SimulationAction action, string before, LevelSimulationState state)
-        { Action = action; Before = before; After = state.ExactKey(); Merges = new List<SimulationMergeEvent>(state.LastMerges).AsReadOnly(); }
+        {
+            Action = action; Before = before; After = state.ExactKey();
+            Merges = new List<SimulationMergeEvent>(state.LastMerges).AsReadOnly();
+            UnlockWaves = new List<ulong>(state.LastUnlockWaves).AsReadOnly();
+        }
     }
     internal sealed class LevelSimulationState
     {
@@ -112,6 +134,7 @@ internal SimulationCell[,] Board;
         internal int MovesRemaining, Placements, Score, HighestLevel, QueueCursor, NextIdentity;
         internal int BreakablesRemoved, FallingRemoved, LookAheadTurns, Continues;
         internal int? ObservedFallingRemovalTarget;
+        internal bool ObservedZoneBelief;
         internal long NotionalCoins;
         internal int[] Inventory = new int[4]; // Delete, LevelUp, LookAhead, ExtraTurns.
         internal int[] UsedInventory = new int[4];
@@ -122,6 +145,13 @@ internal SimulationCell[,] Board;
         internal int StadiumActivations;
         internal int BoardMoves => Placements;
         internal List<SimulationTransition> Trace = new List<SimulationTransition>();
+        internal ulong OpenZones;
+        internal List<ulong> LastUnlockWaves = new List<ulong>();
+        internal bool IsLocked(int c, int r)
+        {
+            int zone = Definition.ZoneAt(c, r);
+            return zone >= 0 && (OpenZones & (1UL << zone)) == 0;
+        }
         internal LevelSimulationState(LevelSimulationDefinition definition, uint seed)
 { Definition = definition; Board = new SimulationCell[definition.Columns, definition.Rows]; EnvironmentRandom = new LevelSimulationRandom(seed); MovesRemaining = definition.MoveLimit; }
         internal LevelSimulationState Clone()
@@ -133,12 +163,14 @@ internal SimulationCell[,] Board;
             copy.Inventory = (int[])Inventory.Clone(); copy.UsedInventory = (int[])UsedInventory.Clone();
             copy.LastMerges = new List<SimulationMergeEvent>(LastMerges); copy.EnvironmentRandom = EnvironmentRandom.Clone();
             copy.Trace = new List<SimulationTransition>(Trace);
+            copy.LastUnlockWaves = new List<ulong>(LastUnlockWaves);
             return copy;
 }
         // Exact key for engine cloning/parity; NEVER provide this hidden-state key to policy observations.
         internal string ExactKey()
         {
             var s = new StringBuilder(Definition.Fingerprint);
+            if (Definition.Zones.Count > 0) s.Append("|open-zones:").Append(OpenZones);
             s.Append('|').Append(MovesRemaining).Append('|').Append(Placements).Append('|').Append(Score).Append('|').Append(HighestLevel)
                 .Append('|').Append(QueueCursor).Append('|').Append(NextIdentity).Append('|').Append(EnvironmentRandom.State)
                 .Append('|').Append(BreakablesRemoved).Append('|').Append(FallingRemoved).Append('|').Append(LookAheadTurns)

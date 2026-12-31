@@ -95,6 +95,7 @@ if (_run != null) FinishRun("cancelled", "batch_cancelled");
             _runWatch = Stopwatch.StartNew(); _banks.Clear();
             if (_definition.MoveLimit > 0) _banks.Add(new MoveBank { Kind = 0, Remaining = _definition.MoveLimit });
             _state = LevelSimulationEngine.Create(_definition, environment, new List<int>(_options.Inventory).ToArray());
+            foreach (ulong wave in _state.LastUnlockWaves) _run.initialUnlockWaves.Add((long)wave);
             _run.initialHash = _state.StateHash(); UpdateMetrics();
         }
         private static string Outcome(SimulationOutcome outcome)
@@ -178,6 +179,7 @@ if (decision.BudgetLimited) _run.budgetLimitedDecisions++;
                 { _banks.Add(new MoveBank { Kind = 2, Remaining = 5 }); _run.continueMovesGranted += 5; }
                 var record = new SimulationActionRecord { kind = (int)action.Kind, column = action.Column, row = action.Row,
                     beforeHash = before, afterHash = _state.StateHash(), reason = reason, pieceId = piece, mergeEvents = _state.LastMerges.Count, scoreGain = _state.Score - score };
+                foreach (ulong wave in _state.LastUnlockWaves) record.unlockWaves.Add((long)wave);
                 foreach (var merge in _state.LastMerges) { record.absorbed += merge.Absorbed; _run.maximumBatch = Math.Max(_run.maximumBatch, merge.Absorbed); }
                 _run.maximumChain = Math.Max(_run.maximumChain, record.mergeEvents); _run.mergeEvents += record.mergeEvents; _run.actions.Add(record); UpdateMetrics();
             }

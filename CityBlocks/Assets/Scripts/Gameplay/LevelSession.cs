@@ -60,6 +60,7 @@ namespace Gameplay
 
             LevelRunData run = Progress.activeRun;
             bool resume = run != null && run.levelNumber == stableId;
+            if (resume) GridController.PrepareRezoneRun(definition, run, true);
             if (!resume)
             {
                 run = new LevelRunData
@@ -90,6 +91,7 @@ namespace Gameplay
                             durability = obstacle.type == BoardObstacleType.Breakable ? obstacle.durability : 0
                         });
                 }
+                GridController.PrepareRezoneRun(definition, run, false);
                 Progress.activeRun = run;
                 LevelProgressStore.Save(Progress);
             }
@@ -110,6 +112,8 @@ namespace Gameplay
 
             MovesRemaining = run.movesRemaining;
             game.grid.Configure(definition);
+            game.grid.BindRezoneRun(run);
+            game.grid.RezoneInitialSettlementPending = game.grid.HasLockedZones && !run.failurePending;
             GameSaveData save = new GameSaveData
             {
                 score = run.score,
@@ -161,7 +165,8 @@ namespace Gameplay
 
         private System.Collections.IEnumerator ResolveResumedOfflineEffect()
         {
-            yield return new WaitUntil(game.grid.IsSettled);
+            yield return SettleCompletedRezones();
+            game.grid.RezoneInitialSettlementPending = false;
             if (ObjectivesMet()) Complete();
             else if (Definition.moveLimit > 0 && MovesRemaining <= 0) Fail("moves_limit");
             else SaveRun();
@@ -186,7 +191,7 @@ namespace Gameplay
         private bool TrySaveRun()
         {
             if (discardRunOnExit || !initialized || finished || game == null || game.grid == null ||
-                !game.QueueReady || game.IsResolvingMove || !game.grid.IsSettled()) return false;
+                !game.QueueReady || game.IsResolvingMove || game.grid.RezoneInitialSettlementPending || !game.grid.IsSettled()) return false;
             LevelRunData run = Progress.activeRun;
             if (run == null) return false;
             bool usesPrefabDefinition = Definition.UsesPrefabDefinition;
@@ -209,6 +214,7 @@ namespace Gameplay
             run.lookAheadUsed = game.LookAheadUsed;
             run.board = game.grid.CaptureBoardState();
             run.obstacles = game.grid.CaptureObstacles();
+            game.grid.CaptureRezoneRun(run);
             if (usesPrefabDefinition)
             {
                 run.queuePieces = queuePieces;

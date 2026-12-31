@@ -5,7 +5,7 @@ namespace Gameplay
 {
     public partial class GridController
     {
-        internal bool IsStadium(int column, int row) => IsAvailable(column, row) && obstacles != null &&
+        internal bool IsStadium(int column, int row) => IsAvailable(column, row) && !IsRezoneLocked(column, row) && obstacles != null &&
             obstacles[column, row] != null && obstacles[column, row].Type == BoardObstacleType.Stadium;
 
         internal bool HasStadium()
@@ -35,7 +35,8 @@ namespace Gameplay
             for (int column = 0; column < totalColumns; column++)
                 for (int row = 0; row < totalRows - 1; row++)
                 {
-                    if (!IsAvailable(column, row) || !BoardObstacle.StadiumTargetsOffset(source.TargetPattern, column - sourceColumn, row - sourceRow)) continue;
+                    if (!IsAvailable(column, row) || IsRezoneLocked(column, row) ||
+                        !BoardObstacle.StadiumTargetsOffset(source.TargetPattern, column - sourceColumn, row - sourceRow)) continue;
                     BoardObstacle obstacle = obstacles[column, row];
                     if (obstacle != null)
                     {

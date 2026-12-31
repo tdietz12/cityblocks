@@ -285,7 +285,8 @@ namespace CityBlocks.EditorTests
             }
         }
 
-        private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null, bool weightedFallingReplacement = false)
+        private static void Setup(SimulationPiece[,] board, SimulationPiece[] queue = null, bool weightedFallingReplacement = false,
+            Action<LevelDefinition> configureZones = null)
         {
             _catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
             _level = ScriptableObject.CreateInstance<LevelDefinition>(); _level.hideFlags = HideFlags.HideAndDontSave;
@@ -302,6 +303,7 @@ namespace CityBlocks.EditorTests
                 weighted.Add(new WeightedPrefabEntry { prefab = _catalog.FindObstacle(BoardPieceKind.FallingUnbreakable), weight = 0 });
             _level.ConfigurePrefabData(_catalog, rows, ordered, weighted,
                 new List<LevelObjective> { new LevelObjective { type = LevelObjectiveType.ReachScore, target = 100000 } });
+            configureZones?.Invoke(_level);
             _numeric = LevelSimulationEngine.Create(LevelSimulationDefinition.CaptureSynthetic(_level), 17, new[] { 1, 1, 1, 1 });
             _root = new GameObject("Synthetic parity fixture"); _root.SetActive(false);
             var q = _root.AddComponent<QueueController>(); _grid = _root.AddComponent<GridController>(); _game = _root.AddComponent<GameController>();
@@ -542,6 +544,45 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                _grid.RemainingObstacles(BoardObstacleType.ParkingStructure) == 1,
                "two structures earn 100, a falling merge earns 30, and its off-footprint neighboring structure survives");
            Cleanup(); yield return null;
+
+            CurrentCase = "synthetic Rezone action and two-wave unlock";
+            var zoneBoard = new SimulationPiece[3, 3];
+            zoneBoard[0, 0] = LevelSimulationEngineTests.Tower(1);
+            zoneBoard[1, 0] = LevelSimulationEngineTests.Tower(2);
+            Setup(zoneBoard, configureZones: level =>
+            {
+                level.PaintRezoneCell(1, 0, 0xa42424);
+                level.PaintRezoneCell(1, 2, 0xa42424);
+                level.Rezones[0].Objective.target = 20;
+                level.PaintRezoneCell(2, 2, 0x2442a4);
+                level.Rezones[1].Objective.type = LevelObjectiveType.ReachTowerLevel;
+                level.Rezones[1].Objective.towerPrefab = _catalog.FindTower(3);
+            });
+            yield return WaitForSettlement(); Compare();
+            Check(_grid.IsRezoneLocked(1, 0) && _grid.TopPlayableRow(1) < 0 && _grid.TopPlayableRow(2) < 0, "occupied and empty cells share the runtime lock mask");
+            _game.GetCellHit(1, 0);
+            Check(_game.TotalMoves == 0 && !LevelSimulationEngine.CanPlace(_numeric, 1), "locked tap and entry reject a placement without charging it");
+            var session = _root.GetComponent<LevelSession>();
+            var waves = new List<ulong>();
+            _grid.RezoneChanged += () => waves.Add((_grid.IsRezoneLocked(1, 0) ? 0UL : 1UL) | (_grid.IsRezoneLocked(2, 2) ? 0UL : 2UL));
+            var activeSession = typeof(LevelFlow).GetProperty("ActiveSession");
+            var priorSession = LevelFlow.ActiveSession;
+            typeof(LevelSession).GetProperty("MovesRemaining").SetValue(session, _level.moveLimit);
+            activeSession.SetValue(null, session);
+            try
+            {
+                _game.GetCellHit(0, 0);
+                Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.Place, 0)), "numeric accepts the same open-column action");
+                yield return WaitForSettlement();
+                Compare();
+                Check(session.MovesRemaining == _numeric.MovesRemaining, "cascade does not consume extra campaign moves");
+            }
+            finally { activeSession.SetValue(null, priorSession); }
+            Check(waves.Count == 2 && waves[0] == 1 && waves[1] == 3 && _numeric.LastUnlockWaves.Count == 2 &&
+                _numeric.LastUnlockWaves[0] == 1 && _numeric.LastUnlockWaves[1] == 2, "two distinct, ordered unlock waves agree");
+            Check(_game.TotalMoves == 1 && _game.level == 3 && _grid.TopPlayableRow(1) == 2 && _grid.TopPlayableRow(2) == 2,
+                "boundary merge released both entries without another placement");
+            Cleanup(); yield return null;
        }
 public static void Cleanup()
         {
