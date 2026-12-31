@@ -73,6 +73,8 @@ game.score = int.MaxValue - 5; game.AwardMergeScore(4, Vector3.zero);
                 board[1, 2] = null; s.Board[1, 2] = null;
                 Check(!(bool)Invoke(game, "CheckLoseCondition_FullGrid") && !LevelSimulationEngine.BoardFull(s), "empty top permits move");
                 Check(grid.FindLandingRow(1, 3) == 2, "landing above occupied support");
+                // Neighbors now require an active hierarchy, not just an enabled component.
+                root.SetActive(true);
                 var survivor = board[1, 1].GetComponent<TowerController>(); survivor.level = 7;
                 Set(survivor, "grid", grid);
                 var matches = new List<TowerController>();

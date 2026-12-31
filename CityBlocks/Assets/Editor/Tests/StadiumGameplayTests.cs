@@ -41,16 +41,19 @@ namespace CityBlocks.LevelSimulation
                 var line = effect.GetComponent<LineRenderer>();
                 int tip = line.positionCount - 1;
                 Check(line.sharedMaterial == material && line.useWorldSpace && effect.transform.parent == null &&
-                    (line.GetPosition(tip) - origin).sqrMagnitude < 0.000001f, "detached streak launches at the Stadium");
-                Call<object>(effect, "DrawAt", 0.06f);
+                    !line.enabled && effect.transform.childCount == 8, "detached strike starts with one core and eight delayed streaks");
+                Call<object>(effect, "DrawAt", 0.001f);
+                Check(line.enabled && (line.GetPosition(0) - origin).sqrMagnitude < 0.000001f &&
+                    !effect.transform.GetChild(0).GetComponent<LineRenderer>().enabled, "core starts at the Stadium before the delayed streaks");
+                Call<object>(effect, "DrawAt", 0.08f);
                 Vector3 midpoint = line.GetPosition(tip);
                 Check(Mathf.Approximately(midpoint.x, (origin.x + target.x) * 0.5f) && midpoint.y > (origin.y + target.y) * 0.5f,
                     "streak travels toward the target above the board");
-                Call<object>(effect, "DrawAt", 0.12f);
+                Call<object>(effect, "DrawAt", 0.16f);
                 Check((line.GetPosition(tip) - target).sqrMagnitude < 0.000001f && Mathf.Approximately(line.endColor.a, 1f),
                     "streak reaches the exact hit point at full opacity");
                 float contactLength = (line.GetPosition(0) - target).sqrMagnitude;
-                Call<object>(effect, "DrawAt", 0.17f);
+                Call<object>(effect, "DrawAt", 0.22f);
                 Check((line.GetPosition(tip) - target).sqrMagnitude < 0.000001f && Mathf.Abs(line.endColor.a - 0.5f) <= 1f / 255f &&
                     (line.GetPosition(0) - target).sqrMagnitude < contactLength,
                     "streak contracts and fades at the hit point; midpoint alpha was " + line.endColor.a);
@@ -135,10 +138,13 @@ Check(stadium.GetComponent<BoardPieceDefinition>().CanEnterQueue && stadium.GetC
                 var rngBefore = UnityEngine.Random.state;
                 BoardObstacle source = Place(stadium, BoardObstacleType.Stadium, 2, 1, 0);
                 Check(rngBefore.Equals(UnityEngine.Random.state), "choosing Stadium art does not advance gameplay RNG");
-                Check(source.transform.childCount == 1 && source.GetComponentInChildren<Renderer>(true) != null, "Stadium art instantiated");
-                Transform art = source.transform.GetChild(0);
+                var art = Get<GameObject>(source, "_stadiumArt");
+                var sourceBadge = Get<RectTransform>(source, "_stadiumPatternBadge");
+                Check(art != null && art.transform.parent == source.transform && art.GetComponentInChildren<Renderer>(true) != null &&
+                    sourceBadge != null && sourceBadge.parent == source.transform, "Stadium art and pattern badge instantiated");
                 source.Initialize(BoardObstacleType.Stadium, 2, 1, 0, grid.WorldPosition(2, 1));
-                Check(source.transform.childCount == 1 && source.transform.GetChild(0) == art, "same art survives reinitialization at placement");
+                Check(Get<GameObject>(source, "_stadiumArt") == art && Get<RectTransform>(source, "_stadiumPatternBadge") == sourceBadge,
+                    "same art and pattern badge survive reinitialization at placement");
                 foreach (Collider collider in art.GetComponentsInChildren<Collider>(true)) Check(!collider.enabled, "art cannot steal tap ray");
                 Check(source.GetComponent<BoxCollider>() != null && !source.GetComponent<BoxCollider>().enabled, "inactive preview has no active board hitbox");
                 var fixedBlock = Place(null, BoardObstacleType.FixedUnbreakable, 2, 2, 0);

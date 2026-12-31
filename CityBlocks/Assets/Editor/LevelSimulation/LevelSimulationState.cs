@@ -60,6 +60,7 @@ internal int HighestLevel { get; }
         internal int LookAheadTurns { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationPiece> VisibleQueue { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationWeight> Weights { get; }
+        internal SimulationPiece NonFallingQueueFallback { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<int> Inventory { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<int> ObjectiveProgress { get; }
         internal System.Collections.ObjectModel.ReadOnlyCollection<SimulationObjective> Objectives { get; }
@@ -78,6 +79,7 @@ internal int HighestLevel { get; }
 var queue = new List<SimulationPiece>();
             for (int i = 0; i < Math.Min(state.Queue.Count, LookAheadTurns > 0 ? 3 : 2); i++) queue.Add(state.Queue[i].Piece);
             VisibleQueue = queue.AsReadOnly(); Weights = state.Definition.Weighted;
+            NonFallingQueueFallback = state.Definition.NonFallingQueueFallback;
             Inventory = new List<int>(state.Inventory).AsReadOnly();
             var goals = new List<SimulationObjective>(); var progress = new List<int>();
             foreach (var goal in state.Definition.Objectives)
@@ -109,6 +111,7 @@ internal SimulationCell[,] Board;
         internal HashSet<string> RemovedRequired = new HashSet<string>();
         internal int MovesRemaining, Placements, Score, HighestLevel, QueueCursor, NextIdentity;
         internal int BreakablesRemoved, FallingRemoved, LookAheadTurns, Continues;
+        internal int? ObservedFallingRemovalTarget;
         internal long NotionalCoins;
         internal int[] Inventory = new int[4]; // Delete, LevelUp, LookAhead, ExtraTurns.
         internal int[] UsedInventory = new int[4];

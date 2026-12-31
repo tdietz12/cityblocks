@@ -82,7 +82,8 @@ namespace CityBlocks.LevelSimulation
             // Placeholder rule prevents engine completion based on incomplete reconstructed provenance.
             // Actual visible objective rules are evaluated explicitly below, including finite required totals.
             var definition = new LevelSimulationDefinition(0, observation.MoveLimit, board, Array.Empty<SimulationPiece>(), observation.Weights,
-                new[] { new SimulationObjective(LevelObjectiveType.ReachScore, int.MaxValue) });
+                new[] { new SimulationObjective(LevelObjectiveType.ReachScore, int.MaxValue) },
+                nonFallingQueueFallback: observation.NonFallingQueueFallback);
             var state = new LevelSimulationState(definition, 1)
             {
                 MovesRemaining = observation.MovesRemaining, Placements = observation.Placements,
@@ -101,7 +102,11 @@ namespace CityBlocks.LevelSimulation
             {
                 var type = observation.Objectives[i].Type;
                 if (type == LevelObjectiveType.RemoveAllBreakables) state.BreakablesRemoved = observation.ObjectiveProgress[i];
-                if (type == LevelObjectiveType.RemoveAllFallingUnbreakables) state.FallingRemoved = observation.ObjectiveProgress[i];
+                if (type == LevelObjectiveType.RemoveAllFallingUnbreakables)
+                {
+                    state.FallingRemoved = observation.ObjectiveProgress[i];
+                    state.ObservedFallingRemovalTarget = Math.Max(state.ObservedFallingRemovalTarget ?? 0, observation.Objectives[i].Target);
+                }
             }
             return state;
         }
@@ -143,9 +148,31 @@ namespace CityBlocks.LevelSimulation
             if (!goal.UseTarget && (goal.Type == LevelObjectiveType.RemoveAllBreakables || goal.Type == LevelObjectiveType.RemoveAllFallingUnbreakables))
             {
                 var kind = goal.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
-                foreach (var p in state.Board) if (p != null && p.Piece.Kind == kind) return false;
+                foreach (var p in state.Board)
+                    if (p != null && LevelSimulationDefinition.MatchesRemovalKind(p.Piece.Kind, kind)) return false;
             }
             return true;
+        }
+        private static double PartialStructureCredit(LevelSimulationState state)
+        {
+            // Structures are board-only. Normalize over the root's visible structures so all
+            // partial hits together are worth less than one actual removal in search.
+            int structures = 0;
+            foreach (var piece in StartingStructures(state)) structures++;
+            if (structures == 0) return 0;
+            double credit = 0;
+            foreach (var cell in state.Board)
+                if (cell?.Piece.Kind == BoardPieceKind.ParkingStructure && cell.Piece.Durability > 1)
+                    credit += (cell.Piece.Durability - cell.Durability) / (double)cell.Piece.Durability;
+            return 0.5 * credit / structures;
+        }
+        private static IEnumerable<SimulationPiece> StartingStructures(LevelSimulationState state)
+        {
+            for (int c = 0; c < state.Definition.Columns; c++) for (int r = 0; r < state.Definition.Rows; r++)
+            {
+                var piece = state.Definition.StartingAt(c, r);
+                if (piece?.Kind == BoardPieceKind.ParkingStructure) yield return piece;
+            }
         }
         internal static void ResolveOutcome(LevelSimulationState state, LevelSimulationObservation rules)
         {
@@ -160,9 +187,12 @@ namespace CityBlocks.LevelSimulation
                 double sum = 0, minimum = 1;
                 foreach (var goal in root.Objectives)
                 {
-                    double fraction = goal.Target <= 0 ? (Met(state, goal) ? 1 : 0) :
-                        Math.Min(1, Math.Max(0, LevelSimulationEngine.ObjectiveCurrent(state, goal) / (double)goal.Target));
-                    if (!Met(state, goal) && fraction >= 1) fraction = 0.95;
+                    bool met = Met(state, goal);
+                    double current = LevelSimulationEngine.ObjectiveCurrent(state, goal);
+                    if (!met && goal.Type == LevelObjectiveType.RemoveAllBreakables) current += PartialStructureCredit(state);
+                    double fraction = goal.Target <= 0 ? (met ? 1 : 0) :
+                        Math.Min(1, Math.Max(0, current / goal.Target));
+                    if (!met && fraction >= 1) fraction = 0.95;
                     sum += fraction; minimum = Math.Min(minimum, fraction);
                 }
                 double progress = root.Objectives.Count == 0 ? 0 : minimum * 0.7 + sum / root.Objectives.Count * 0.3;

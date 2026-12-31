@@ -65,6 +65,9 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
         }
         private static bool FallingUnbreakableGoalAllowsQueueing(LevelSimulationState s)
         {
+            // Search has a visible count, but not the hidden ordered entries or their provenance.
+            if (s.ObservedFallingRemovalTarget.HasValue) return s.FallingRemoved < s.ObservedFallingRemovalTarget.Value;
+
             bool hasFallingObjective = false;
             foreach (var goal in s.Definition.Objectives)
             {

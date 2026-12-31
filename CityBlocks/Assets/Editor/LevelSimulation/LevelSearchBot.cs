@@ -7,7 +7,7 @@ namespace CityBlocks.LevelSimulation
 {
     internal sealed class LevelSearchBot
     {
-        internal const string Version = "visible-expectimax-v2-stadium";
+        internal const string Version = "visible-expectimax-v3-structure-refills";
         private readonly LevelSimulationObservation _root;
         private readonly BotSearchSettings _settings;
         private readonly BotPolicyMode _mode;
@@ -38,15 +38,18 @@ namespace CityBlocks.LevelSimulation
         {
             if (!NeedsChance(state, action)) return new List<Chance> { new Chance(null, 1) };
             var positive = new List<SimulationWeight>(); double total = 0;
-            foreach (var w in state.Definition.Weighted) if (w.Weight > 0) { positive.Add(w); total += w.Weight; }
+            // Approximate unseen entries with ordinary refill sources, never with a falling replacement draw.
+            foreach (var w in state.Definition.Weighted)
+                if (w.Weight > 0 && w.Piece.Kind != BoardPieceKind.FallingUnbreakable) { positive.Add(w); total += w.Weight; }
             var result = new List<Chance>();
+            if (positive.Count == 0) return new List<Chance> { new Chance(state.Definition.SelectWeighted(0, excludeFalling: true), 1) };
             if (positive.Count <= _settings.ChanceSamples)
             { foreach (var w in positive) result.Add(new Chance(w.Piece, w.Weight / total)); return result; }
             uint hash = _seed; unchecked { foreach (char c in state.ExactKey()) hash = (hash ^ c) * 16777619u; }
             double offset = new LevelSimulationRandom(hash).NextUnit();
             for (int i = 0; i < _settings.ChanceSamples; i++)
             {
-                var p = state.Definition.SelectWeighted((i + offset) / _settings.ChanceSamples);
+                var p = state.Definition.SelectWeighted((i + offset) / _settings.ChanceSamples, excludeFalling: true);
                 int found = result.FindIndex(x => x.Piece.Id == p.Id);
                 if (found < 0) result.Add(new Chance(p, 1.0 / _settings.ChanceSamples));
                 else result[found] = new Chance(p, result[found].Probability + 1.0 / _settings.ChanceSamples);
@@ -85,7 +88,7 @@ namespace CityBlocks.LevelSimulation
             // Immediate failure depends on the visible current/next pieces, not hidden draws.
             foreach (var action in boardMoves)
             {
-                var next = Transition(state, action, NeedsChance(state, action) ? state.Definition.SelectWeighted(0.5) : null);
+                var next = Transition(state, action, NeedsChance(state, action) ? state.Definition.SelectWeighted(0.5, excludeFalling: true) : null);
                 if (next != null && (next.Outcome == SimulationOutcome.Playing || next.Outcome == SimulationOutcome.Won)) return false;
             }
             return true;

@@ -431,12 +431,12 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                 finally { EditorGUILayout.EndScrollView(); }
             }
             else DrawGrid();
-            GUILayout.Label("Row 0 is bottom. T = tower, B = remaining hits, X = fixed, F = falling, P = Parking Structure. Stadium: S-R row, S-C column, S-N neighbors.", _detailStyle);
+            GUILayout.Label("Row 0 is bottom. T = tower, B# = lot hits left, X = fixed, F = falling, P# = Parking Structure hits left. Stadium: S-R row, S-C column, S-N neighbors.", _detailStyle);
             var view = new LevelSimulationObservation(_replayState); var queue = new List<string>();
             foreach (var p in view.VisibleQueue) queue.Add(PieceLabel(p, p.Level, p.Durability)); ShownQueueCount = queue.Count;
             GUILayout.Label("Visible queue only: " + string.Join(" → ", queue), _wrappedBoldStyle);
             GUILayout.Label("Moves left: " + (_replayState.Definition.MoveLimit > 0 ? _replayState.MovesRemaining.ToString() : "unlimited") +
-                " • used: " + _replayState.BoardMoves + " (" + _replayState.Placements + " placed, " + _replayState.StadiumActivations + " Stadium taps)" +
+                " • moves used: " + _replayState.BoardMoves + " (placements) • Stadium taps: " + _replayState.StadiumActivations +
                 " • score: " + _replayState.Score + " • highest: " + _replayState.HighestLevel, _detailStyle);
             GUILayout.Label("Virtual coins: " + _replayState.NotionalCoins + " • continues: " + _replayState.Continues + " • inventory D/U/L/E: " + string.Join("/", _replayState.Inventory), _detailStyle);
             GUILayout.Label("Environment seed: " + row.environmentSeed + " • policy seed: " + row.policySeed + " • nodes: " + row.searchNodes + " • budget-limited decisions: " + row.budgetLimitedDecisions, _detailStyle);

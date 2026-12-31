@@ -49,8 +49,89 @@ private static void Legal(LevelSimulationState state, BotDecision decision)
             Check(decision.Action.Column == 1, "next nearest higher avoids lower support");
             board = new SimulationPiece[3, 3]; for (int r = 0; r < 3; r++) { board[0, r] = LevelSimulationEngineTests.Fixed; board[1, r] = T(5); }
             s = State(board); decision = Choose(s); Check(decision.Action.Column == 2, "only legal column chosen");
-            GoalsAndPlanning(); BoostersAndInformation(); Boundaries();
+            GoalsAndPlanning(); BoostersAndInformation(); Boundaries(); StadiumAndStructurePlanning(); FallingQueuePlanning();
             return "PASS: " + Assertions + " synthetic bot assertions in " + watch.Elapsed.TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms; no published level runs.";
+        }
+        private static void FallingQueuePlanning()
+        {
+            var board = new SimulationPiece[3, 3];
+            var defaultPool = new[] { new SimulationWeight(T(9), 1) };
+            var mixed = new[] { new SimulationWeight(LevelSimulationEngineTests.Falling, 1e9), defaultPool[0] };
+            var queue = new[] { T(1), T(2), T(9) };
+            var inventory = new[] { 0, 0, 1, 0 };
+            var control = State(board, queue: queue, inventory: inventory, weights: defaultPool);
+            var comparison = State(board, queue: queue, inventory: inventory, weights: mixed);
+            foreach (BotPolicyMode mode in Enum.GetValues(typeof(BotPolicyMode)))
+                Check(Signature(Choose(control, mode, 3)) == Signature(Choose(comparison, mode, 3)),
+                    "positive falling weight does not affect ordinary preview draws or Look Ahead");
+
+            var onlyFalling = new[] { mixed[0] };
+            board[0, 0] = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Row);
+            board[0, 1] = LevelSimulationEngineTests.Falling;
+            var goal = new SimulationObjective(LevelObjectiveType.RemoveAllFallingUnbreakables, 1, true);
+            var definition = new LevelSimulationDefinition(0, 3, board, queue, onlyFalling,
+                new[] { goal }, nonFallingQueueFallback: T(9));
+            var state = LevelSimulationEngine.Create(definition, 17, inventory);
+            var decision = Choose(state, BotPolicyMode.SearchSelected, 2);
+            Legal(state, decision);
+            Check(decision.Action.Kind == SimulationActionKind.ActivateStadium && decision.Candidates[0].Value.Wins == 1,
+                "falling-only pool uses the catalog fallback and a Stadium can finish the falling goal");
+            var belief = LevelBotPolicy.BuildBelief(new LevelSimulationObservation(state));
+            Check(belief.Definition.SelectWeighted(0, excludeFalling: true).Id == T(9).Id, "belief preserves public catalog fallback");
+            int previewCount = belief.Queue.Count;
+            Check(LevelSimulationEngine.Apply(belief, decision.Action) && belief.FallingRemoved == 1 && belief.Queue.Count == previewCount,
+                "a Stadium does not append a falling replacement after the visible target is met");
+            var scoreGoal = new SimulationObjective(LevelObjectiveType.ReachScore, 2000);
+            var noRemovalGoal = new LevelSimulationDefinition(0, 3, board, queue, onlyFalling,
+                new[] { scoreGoal }, nonFallingQueueFallback: T(9));
+            belief = LevelBotPolicy.BuildBelief(new LevelSimulationObservation(LevelSimulationEngine.Create(noRemovalGoal, 17)));
+            Check(LevelSimulationEngine.Apply(belief, decision.Action) && belief.Queue.Count == previewCount + 1 &&
+                belief.Queue[previewCount].Piece.Kind == BoardPieceKind.FallingUnbreakable,
+                "a known falling replacement still appends after an exit when allowed");
+        }
+        private static void StadiumAndStructurePlanning()
+        {
+            var row = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Row);
+            var column = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Column);
+            var structure = new SimulationPiece("parking-structure-3", BoardPieceKind.ParkingStructure, durability: 3);
+            var clear = new SimulationObjective(LevelObjectiveType.RemoveAllBreakables, 0);
+            var board = new SimulationPiece[4, 3];
+            board[0, 0] = row; board[1, 0] = column; board[2, 0] = row; board[3, 0] = structure;
+            var state = State(board, moves: 1, queue: new[] { row, T(9), T(9) }, goals: new[] { clear });
+            var observation = new LevelSimulationObservation(state);
+            var belief = LevelBotPolicy.BuildBelief(observation);
+            var finiteGoal = observation.Objectives[0];
+            // Count alone is not proof that all authored pieces are gone in the belief.
+            belief.BreakablesRemoved = finiteGoal.Target;
+            Check(!LevelBotPolicy.Met(belief, finiteGoal), "finite clear requires structures to be absent despite a sufficient count");
+            Check(LevelBotPolicy.Met(belief, new SimulationObjective(LevelObjectiveType.RemoveAllBreakables, 1, true)),
+                "explicit removal target may be met while a structure remains");
+            foreach (BotPolicyMode mode in Enum.GetValues(typeof(BotPolicyMode)))
+            {
+                var decision = Choose(state, mode);
+                Legal(state, decision);
+                Check(decision.Action.Kind == SimulationActionKind.ActivateStadium && decision.Action.Column != 1 &&
+                    decision.Candidates[0].Value.Wins == 0 && decision.Candidates[0].Value.Progress > 0,
+                    "prefer an effective partial hit over a wasted tap, without declaring a win");
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                var decision = Choose(state);
+                Check(LevelSimulationEngine.Apply(state, decision.Action) && state.BreakablesRemoved == 0 && state.Score == 0 &&
+                    state.Board[3, 0].Durability == 2 - i && state.MovesRemaining == 1,
+                    "partial hit stays uncredited and consumes no move");
+            }
+            Check(Choose(state, horizon: 2).Candidates[0].Value.Wins == 0,
+                "placing a queued Stadium on the final move cannot be followed by activation");
+            state.MovesRemaining = 2;
+            var setup = Choose(state, horizon: 2);
+            Check(setup.Action.Kind == SimulationActionKind.Place && setup.Candidates[0].Value.Wins == 1,
+                "place the queued Stadium in a useful lane before it can activate");
+            Check(LevelSimulationEngine.Apply(state, setup.Action), "queued Stadium placement legal");
+            var finish = Choose(state);
+            Check(finish.Action.Kind == SimulationActionKind.ActivateStadium && LevelSimulationEngine.Apply(state, finish.Action) &&
+                state.Outcome == SimulationOutcome.Won && state.Score == 50 && state.Placements == 1 && state.StadiumActivations == 3,
+                "final hit awards one removal and wins with placement-only move accounting");
         }
         private static void GoalsAndPlanning()
         {
