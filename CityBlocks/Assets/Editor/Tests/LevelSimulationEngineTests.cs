@@ -62,7 +62,64 @@ namespace CityBlocks.EditorTests
                 "both side towers are gone and both batches keep their normal scoring");
             MoreRules();
             StadiumRules();
+            ParkingStructureRules();
             return "PASS: " + Assertions + " synthetic numeric assertions; no published levels or services used.";
+        }
+
+        private static void ParkingStructureRules()
+        {
+            var parking = new SimulationPiece("parking-structure", BoardPieceKind.ParkingStructure);
+            var finite = new SimulationObjective(LevelObjectiveType.RemoveAllBreakables, 0);
+            var targeted = new SimulationObjective(LevelObjectiveType.RemoveAllBreakables, 2, true);
+            foreach (StadiumTargetPattern pattern in Enum.GetValues(typeof(StadiumTargetPattern)))
+            {
+                var board = new SimulationPiece[5, 4];
+                board[0, 0] = Stadium(pattern);
+                int hitColumn = pattern == StadiumTargetPattern.Row ? 4 : pattern == StadiumTargetPattern.Column ? 0 : 1;
+                int hitRow = pattern == StadiumTargetPattern.Row ? 0 : pattern == StadiumTargetPattern.Column ? 3 : 1;
+                board[hitColumn, hitRow] = board[4, 3] = parking;
+                var definition = Make(board, goals: new[] { finite, targeted });
+                var record = UnityEngine.JsonUtility.FromJson<SimulationDefinitionRecord>(UnityEngine.JsonUtility.ToJson(LevelSimulationReplay.CaptureDefinition(definition)));
+                var replay = LevelSimulationReplay.RestoreDefinition(record);
+                var state = LevelSimulationEngine.Create(replay, 17, new[] { 1, 1, 0, 0 });
+                Check(replay.Fingerprint == definition.Fingerprint && replay.RequiredIds(BoardPieceKind.Breakable).Count == 2, "Parking Structure replay and objective identity");
+                Check(!LevelSimulationEngine.Apply(state, new SimulationAction(SimulationActionKind.Delete, hitColumn, hitRow)) &&
+                      !LevelSimulationEngine.Apply(state, new SimulationAction(SimulationActionKind.LevelUp, hitColumn, hitRow)), "boosters cannot target a structure");
+                var action = new SimulationAction(SimulationActionKind.ActivateStadium, 0, 0);
+                Check(LevelSimulationEngine.Apply(state, action) && state.Score == 50 && state.BreakablesRemoved == 1 &&
+                      state.Board[hitColumn, hitRow] == null && state.Board[4, 3].Piece.Kind == BoardPieceKind.ParkingStructure &&
+                      !LevelSimulationEngine.ObjectiveMet(state, finite) && !LevelSimulationEngine.Apply(state, action), "only a direct " + pattern + " hit destroys a structure, once");
+                record.ordered.Add(SimulationPieceRecord.Capture(parking));
+                Reject(() => LevelSimulationReplay.RestoreDefinition(record), "ordered Parking Structure replay is invalid");
+                Reject(() => Make(board, weighted: new[] { new SimulationWeight(Tower(9), 1), new SimulationWeight(parking, 0) }), "zero-weight Parking Structure is invalid");
+            }
+
+            var tiers = new SimulationPiece[5, 3];
+            for (int column = 0; column < 3; column++) tiers[column, 0] = Stadium(StadiumTargetPattern.Row);
+            tiers[4, 0] = new SimulationPiece("parking-structure-3", BoardPieceKind.ParkingStructure, durability: 3);
+            tiers[4, 1] = Tower(5);
+            var tierReplay = LevelSimulationReplay.RestoreDefinition(LevelSimulationReplay.CaptureDefinition(Make(tiers, goals: new[] { finite })));
+            var tierState = LevelSimulationEngine.Create(tierReplay, 17);
+            for (int hit = 0; hit < 3; hit++)
+            {
+                Check(LevelSimulationEngine.Apply(tierState, new SimulationAction(SimulationActionKind.ActivateStadium, hit, 0)), "tier Stadium tap accepted");
+                if (hit < 2)
+                    Check(tierState.Board[4, 0]?.Durability == 2 - hit && tierState.Board[4, 1]?.Level == 5 &&
+                          tierState.BreakablesRemoved == 0 && tierState.Score == 0, "partial hit retains support with no reward");
+            }
+            Check(tierState.Board[4, 0]?.Level == 5 && tierState.BreakablesRemoved == 1 && tierState.Score == 50 &&
+                  LevelSimulationEngine.ObjectiveMet(tierState, finite), "only final hit grants credit and releases support");
+            Reject(() => new SimulationPiece("parking-structure-2", BoardPieceKind.ParkingStructure), "only original era replay metadata can use zero durability");
+
+            var cascade = new SimulationPiece[5, 3];
+            cascade[0, 0] = Stadium(StadiumTargetPattern.Row);
+            cascade[1, 0] = cascade[4, 0] = cascade[2, 1] = parking;
+            cascade[1, 1] = Tower(2); cascade[2, 0] = Tower(1);
+            var settled = LevelSimulationEngine.Create(Make(cascade, goals: new[] { finite, targeted }), 17);
+            Check(LevelSimulationEngine.Apply(settled, new SimulationAction(SimulationActionKind.ActivateStadium, 0, 0)) &&
+                  settled.Score == 130 && settled.LastMerges.Count == 1 && settled.BreakablesRemoved == 2 &&
+                  settled.Board[2, 1].Piece == parking && LevelSimulationEngine.ObjectiveMet(settled, targeted) &&
+                  !LevelSimulationEngine.ObjectiveMet(settled, finite), "falling merge earns ordinary score but cannot destroy an off-footprint structure");
         }
         internal static SimulationPiece Stadium(StadiumTargetPattern pattern) =>
             new SimulationPiece("stadium-" + pattern, BoardPieceKind.Stadium, stadiumPattern: pattern);

@@ -523,6 +523,25 @@ var board = new SimulationPiece[3, 3]; var incoming = LevelSimulationEngineTests
                    "tap leaves the move count unchanged without placing the queued Stadium");
                Cleanup(); yield return null;
            }
+
+           CurrentCase = "synthetic Parking Structure Stadium cascade";
+           var parkingBoard = new SimulationPiece[5, 3];
+           var parking = new SimulationPiece("parking-structure", BoardPieceKind.ParkingStructure);
+           parkingBoard[0, 0] = LevelSimulationEngineTests.Stadium(StadiumTargetPattern.Row);
+           parkingBoard[1, 0] = parking;
+           parkingBoard[4, 0] = parking;
+           parkingBoard[1, 1] = LevelSimulationEngineTests.Tower(2);
+           parkingBoard[2, 0] = LevelSimulationEngineTests.Tower(1);
+           parkingBoard[2, 1] = parking;
+           Setup(parkingBoard);
+           yield return WaitForSettlement(); Compare();
+           typeof(GameController).GetMethod("TryActivateStadium", Flags).Invoke(_game, new object[] { 0, 0 });
+           Check(LevelSimulationEngine.Apply(_numeric, new SimulationAction(SimulationActionKind.ActivateStadium, 0, 0)), "numeric Parking Structure blast accepted");
+           yield return WaitForSettlement(); Compare();
+           Check(_run.breakablesRemoved == 2 && _game.score == 130 &&
+               _grid.RemainingObstacles(BoardObstacleType.ParkingStructure) == 1,
+               "two structures earn 100, a falling merge earns 30, and its off-footprint neighboring structure survives");
+           Cleanup(); yield return null;
        }
 public static void Cleanup()
         {

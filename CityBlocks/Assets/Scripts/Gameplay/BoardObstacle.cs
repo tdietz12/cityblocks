@@ -58,6 +58,7 @@ namespace Gameplay
         }
 
         public BoardObstacleType Type { get; private set; }
+        internal bool CountsAsBreakable => Type == BoardObstacleType.Breakable || Type == BoardObstacleType.ParkingStructure;
         public int Column { get; private set; }
         public int Row { get; private set; }
         public int Durability { get; private set; }
@@ -97,6 +98,7 @@ namespace Gameplay
             transform.position = position;
             _previewedParkingHits = 0;
             if (Type == BoardObstacleType.Breakable) CreateParkingLotTile();
+            if (Type == BoardObstacleType.ParkingStructure) CreateParkingStructureDecks();
             if (Type == BoardObstacleType.Stadium) CreateStadiumArt();
             if (Type == BoardObstacleType.FallingUnbreakable && TryGetComponent(out _fallingVisual))
                 _fallingVisual.ResetDrive();
@@ -120,6 +122,17 @@ namespace Gameplay
             return Durability <= 0;
         }
 
+        internal bool ApplyDirectStadiumHit()
+        {
+            if (Type != BoardObstacleType.ParkingStructure) return Damage();
+            if (Durability <= 0) return false;
+            Durability--;
+            RemoveStructureCars();
+            RefreshDurabilityPips();
+            PlayDamageEffect();
+            return Durability == 0;
+        }
+
         internal void PlayDamageEffect()
         {
             // Keep feedback independent of the lot so it can finish after removal.
@@ -132,7 +145,7 @@ namespace Gameplay
 
         private void RefreshDurabilityPips()
         {
-            bool isBreakable = Type == BoardObstacleType.Breakable;
+            bool isBreakable = CountsAsBreakable;
             if (durabilityPips != null)
             {
                 for (int index = 0; index < durabilityPips.Length; index++)

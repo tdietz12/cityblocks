@@ -3,11 +3,17 @@ using UnityEngine;
 
 namespace Gameplay
 {
-    public enum BoardPieceKind { Tower, Breakable, FixedUnbreakable, FallingUnbreakable, Stadium }
+    public enum BoardPieceKind { Tower, Breakable, FixedUnbreakable, FallingUnbreakable, Stadium, ParkingStructure }
 
     [DisallowMultipleComponent]
     public sealed class BoardPieceDefinition : MonoBehaviour
     {
+        public static bool IsBreakableForObjectives(BoardPieceKind kind) =>
+            kind == BoardPieceKind.Breakable || kind == BoardPieceKind.ParkingStructure;
+
+        public static bool IsQueueEligible(BoardPieceKind kind) =>
+            kind != BoardPieceKind.FixedUnbreakable && kind != BoardPieceKind.ParkingStructure;
+
         [Header("Piece Identity")]
         [Tooltip("Permanent save identifier. Do not change after release, even when renaming the prefab.")]
         [SerializeField] private string _saveId;
@@ -18,8 +24,8 @@ namespace Gameplay
         public string SaveId => _saveId;
         public BoardPieceKind Kind => _kind;
         public int TowerLevel => _kind == BoardPieceKind.Tower ? _towerLevel : 0;
-        public int Durability => _kind == BoardPieceKind.Breakable ? _durability : 0;
-        public bool CanEnterQueue => _kind != BoardPieceKind.FixedUnbreakable;
+        public int Durability => IsBreakableForObjectives(_kind) ? _durability : 0;
+        public bool CanEnterQueue => IsQueueEligible(_kind);
 
         public bool IsValid(out string error)
         {
@@ -31,6 +37,8 @@ namespace Gameplay
                 error = "Numbered tower level must be positive.";
             else if (_kind == BoardPieceKind.Breakable && (_durability < 1 || _durability > 4))
                 error = "Breakable durability must be between 1 and 4.";
+            else if (_kind == BoardPieceKind.ParkingStructure && (_durability < 1 || _durability > 3))
+                error = "Parking Structure durability must be between 1 and 3.";
             else
                 error = null;
             return error == null;

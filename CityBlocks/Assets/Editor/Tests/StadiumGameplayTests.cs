@@ -380,6 +380,150 @@ var closeDiagonal = Tower(1, 1);
             return _checks + " Stadium checks passed.";
         }
 
+        public static string RunParkingStructure()
+        {
+            _checks = 0;
+            var catalog = AssetDatabase.LoadAssetAtPath<BoardPieceCatalog>("Assets/Resources/BoardPieceCatalog.asset");
+            var parking = catalog.Resolve("parking-structure");
+            Check(parking != null && parking.GetComponent<BoardPieceDefinition>().Kind == BoardPieceKind.ParkingStructure &&
+                !parking.GetComponent<BoardPieceDefinition>().CanEnterQueue,
+                "Parking Structure is catalogued and board-only");
+            foreach (var renderer in parking.GetComponentsInChildren<MeshRenderer>(true))
+                Check(renderer.bounds.size.x < 1 && renderer.bounds.size.z < 1 && renderer.sharedMaterial != null, "garage mesh fits the board cell and uses a project material");
+
+            var definition = ScriptableObject.CreateInstance<LevelDefinition>();
+            var root = new GameObject("Parking Structure isolation fixture");
+            root.SetActive(false);
+            try
+            {
+                VerifyParkingStructureTiers(catalog, root.transform);
+                definition.columns = definition.rows = 4;
+                var rows = new List<PrefabGridRow>();
+                for (int row = 0; row < 4; row++) rows.Add(new PrefabGridRow(4));
+                var ordered = new List<PrefabQueueEntry>();
+                var weights = new List<WeightedPrefabEntry> { new WeightedPrefabEntry { prefab = catalog.FindTower(1), weight = 1 } };
+                var finite = new LevelObjective { type = LevelObjectiveType.RemoveAllBreakables };
+                rows[0].cells[0] = catalog.Resolve("stadium");
+                rows[0].cells[1] = rows[0].cells[2] = rows[1].cells[2] = parking;
+                rows[0].cells[3] = catalog.FindObstacle(BoardPieceKind.Breakable, 2);
+                definition.ConfigurePrefabData(catalog, rows, ordered, weights, new List<LevelObjective> { finite });
+                Check(definition.IsValid(out _) && definition.RequiredRemovalCount(BoardPieceKind.Breakable) == 4, "starting Structures and durable lots share the objective total");
+                ordered.Add(new PrefabQueueEntry { prefab = parking });
+                Check(!definition.IsValid(out string orderedError) && orderedError.Contains("Parking Structure"), "ordered queue rejects a Structure");
+                ordered.Clear();
+                weights.Add(new WeightedPrefabEntry { prefab = parking, weight = 0 });
+                Check(!definition.IsValid(out string weightedError) && weightedError.Contains("Parking Structure"), "zero-weight queue rejects a Structure");
+                weights.RemoveAt(1);
+                bool rejected = false;
+                try { PrefabRunPersistence.ResolveQueuePiece(definition, new QueuePieceSaveData { prefabId = "parking-structure", orderedEntryIndex = -1 }); }
+                catch (InvalidOperationException) { rejected = true; }
+                Check(rejected, "saved queue rejects a Structure");
+                var run = new LevelRunData();
+                PrefabRunPersistence.InitializeStartingBoard(definition, run);
+                run = JsonUtility.FromJson<LevelRunData>(JsonUtility.ToJson(run));
+                Check(run.obstacles.FindAll(o => o.type == BoardObstacleType.ParkingStructure && o.prefabId == "parking-structure").Count == 3,
+                    "unbroken structures survive a save record round trip");
+
+                var grid = root.AddComponent<GridController>();
+                var game = root.AddComponent<GameController>();
+                var session = root.AddComponent<LevelSession>();
+                Set(session, "game", game);
+                typeof(LevelSession).GetProperty("Definition").SetValue(session, definition);
+                game.grid = grid;
+                grid.game = game;
+                var obstacles = new BoardObstacle[4, 5];
+                Set(grid, "totalColumns", 4);
+                Set(grid, "totalRows", 5);
+                Set(grid, "grid", new GameObject[4, 5]);
+                Set(grid, "obstacles", obstacles);
+                grid.BindObstacleProgress(run);
+                foreach (var record in run.obstacles)
+                {
+                    var instance = UnityEngine.Object.Instantiate(catalog.Resolve(record.prefabId), root.transform).GetComponent<BoardObstacle>();
+                    instance.SetSaveIdentity(record.prefabId, record.requiredPieceId);
+                    instance.Initialize(record.type, record.column, record.row, record.durability, grid.WorldPosition(record.column, record.row));
+                    obstacles[record.column, record.row] = instance;
+                }
+                var offFootprint = obstacles[2, 1];
+                var position = offFootprint.transform.position;
+                grid.DamageAdjacentBreakables(1, 1);
+                Check(offFootprint.transform.position == position && !offFootprint.Damage() && run.breakablesRemoved == 0,
+                    "adjacent merge damage cannot remove a Structure");
+                var awards = Call<List<(BoardPieceKind, Vector3)>>(grid, "ClearStadium", 0, 0);
+                Call<object>(game, "AwardStadiumBreakableScore", awards);
+                Check(awards.Count == 2 && game.score == 100 && run.breakablesRemoved == 2 && obstacles[3, 0].Durability == 1,
+                    "two direct hits earn 50 each and a durable lot takes only one hit");
+                Check(obstacles[2, 1] == offFootprint && offFootprint.transform.position == position &&
+                    grid.RemainingObstacles(BoardObstacleType.ParkingStructure) == 1 && !session.IsObjectiveMet(finite),
+                    "off-footprint Structure stays fixed even after support is destroyed and keeps the finite objective pending");
+                Check(session.IsObjectiveMet(new LevelObjective { type = finite.type, useRemovalTarget = true, target = 2 }) &&
+                    Call<List<(BoardPieceKind, Vector3)>>(grid, "ClearStadium", 0, 0).Count == 0,
+                    "target objective counts both removals and consumed Stadium cannot score again");
+                run.obstacles = grid.CaptureObstacles();
+                run = JsonUtility.FromJson<LevelRunData>(JsonUtility.ToJson(run));
+                PrefabRunPersistence.RestoreMissingFixedStartingPieces(definition, run);
+                Check(run.obstacles.FindAll(o => o.type == BoardObstacleType.ParkingStructure).Count == 1 && run.breakablesRemoved == 2 &&
+                    run.removedRequiredPieceIds.Contains("board:1:0") && run.removedRequiredPieceIds.Contains("board:2:0"), "resume keeps removals and does not resurrect hit Structures");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                UnityEngine.Object.DestroyImmediate(definition);
+            }
+            return _checks + " Parking Structure prefab and controller checks passed.";
+        }
+
+        private static void VerifyParkingStructureTiers(BoardPieceCatalog catalog, Transform parent)
+        {
+            var lot = catalog.FindObstacle(BoardPieceKind.Breakable, 1).GetComponent<BoardObstacle>();
+            var lotCanvas = Get<GameObject>(lot, "_durabilityBadge").GetComponentInParent<Canvas>(true);
+            var sourceImages = lotCanvas.GetComponentsInChildren<UnityEngine.UI.Image>(true);
+            var initialRandom = UnityEngine.Random.state;
+            for (int tier = 1; tier <= 3; tier++)
+            {
+                var prefab = catalog.FindObstacle(BoardPieceKind.ParkingStructure, tier);
+                Check(prefab != null && !prefab.GetComponent<BoardPieceDefinition>().CanEnterQueue, "tier resolves and remains board-only: " + tier);
+                var piece = UnityEngine.Object.Instantiate(prefab, parent).GetComponent<BoardObstacle>();
+                piece.Initialize(BoardObstacleType.ParkingStructure, 0, 0, tier, Vector3.zero);
+                var badge = Get<GameObject>(piece, "_durabilityBadge");
+                var pips = Get<GameObject[]>(piece, "durabilityPips");
+                var canvas = badge.GetComponentInParent<Canvas>(true);
+                var images = canvas.GetComponentsInChildren<UnityEngine.UI.Image>(true);
+                Check(canvas.renderMode == lotCanvas.renderMode && canvas.sortingOrder == lotCanvas.sortingOrder &&
+                    canvas.transform.localPosition == lotCanvas.transform.localPosition && canvas.transform.localRotation == lotCanvas.transform.localRotation &&
+                    canvas.transform.localScale == lotCanvas.transform.localScale && sourceImages.Length == images.Length, "Canvas matches the lot");
+                for (int i = 0; i < images.Length; i++)
+                {
+                    Color32 expected = images[i].name == "Panel" || images[i].name == "ColorPanel"
+                        ? new Color32(255, 209, 56, 255) : new Color32(15, 21, 28, 255);
+                    Check(images[i].sprite == sourceImages[i].sprite && images[i].material == sourceImages[i].material &&
+                        ((Color32)images[i].color).Equals(expected) && images[i].rectTransform.rect == sourceImages[i].rectTransform.rect &&
+                        images[i].pixelsPerUnitMultiplier == sourceImages[i].pixelsPerUnitMultiplier && !images[i].raycastTarget,
+                        "Image retains lot geometry and styling with the Stadium palette");
+                }
+                var decks = Get<Transform>(piece, "_parkingDecks");
+                var cars = Get<GameObject[][]>(piece, "_structureCars");
+                var originals = new GameObject[cars.Length][];
+                Check(decks.childCount == 3, "still has three decks");
+                for (int deck = 0; deck < cars.Length; deck++) originals[deck] = (GameObject[])cars[deck].Clone();
+                for (int hits = tier; hits >= 0; hits--)
+                {
+                    Check(piece.Durability == hits && badge.activeSelf == (hits > 0) && !piece.Damage(), "badge and durability follow only direct Stadium hits");
+                    for (int pip = 0; pip < pips.Length; pip++) Check(pips[pip].activeSelf == (pip < hits), "correct visible durability bar");
+                    for (int deck = 0; deck < cars.Length; deck++)
+                    {
+                        var parked = cars[deck];
+                        int expected = BoardObstacle.ParkingCarCount(hits, parked.Length);
+                        if (hits < tier) Check(expected < BoardObstacle.ParkingCarCount(hits + 1, parked.Length), "every authored deck loses cars at each hit");
+                        for (int bay = 0; bay < parked.Length; bay++)
+                            Check(bay < expected ? parked[bay] != null && parked[bay] == originals[deck][bay] : parked[bay] == null, "only surplus cars are removed");
+                    }
+                    if (hits > 0) Check(Call<bool>(piece, "ApplyDirectStadiumHit") == (hits == 1), "only final Stadium hit destroys tier " + tier);
+                }
+            }
+            Check(initialRandom.Equals(UnityEngine.Random.state), "structure art does not consume gameplay RNG");
+        }
+
         public static string RunSimulatorCapture()
         {
             _checks = 0;

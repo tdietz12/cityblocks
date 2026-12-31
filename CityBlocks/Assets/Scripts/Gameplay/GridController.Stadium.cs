@@ -39,9 +39,9 @@ namespace Gameplay
                     BoardObstacle obstacle = obstacles[column, row];
                     if (obstacle != null)
                     {
-                        if (obstacle.Type == BoardObstacleType.Breakable) breakablesToDamage.Add(obstacle);
+                        if (obstacle.CountsAsBreakable) breakablesToDamage.Add(obstacle);
                     }
-                    else if (grid[column, row] != null && grid[column, row].TryGetComponent(out TowerController tower) && tower.level < int.MaxValue)
+                    else if (grid[column, row] != null&& grid[column, row].TryGetComponent(out TowerController tower) && tower.level < int.MaxValue)
                     {
                         towersToUpgrade.Add(tower);
                     }
@@ -59,7 +59,7 @@ namespace Gameplay
             foreach (BoardObstacle breakable in breakablesToDamage)
             {
                 source.PlayStadiumStrike(breakable.transform);
-                if (!breakable.Damage()) continue;
+                if (!breakable.ApplyDirectStadiumHit()) continue;
 
                 obstacles[breakable.Column, breakable.Row] = null;
                 affected[breakable.Column] = true;

@@ -1222,3 +1222,98 @@ Step: Activate Stadium (column, row) — costs 1 move; uses no power-up
 - Compare numeric and isolated real runtime settlement: row/column/eight-neighbor at edges and center, B1 vs multi-hit breakable and provenance, simultaneous tower upgrades, stationary/off-footprint merges, gravity-triggered collateral damage, a Stadium falling after support removal without activating, and both unbreakable types interacting with gravity. Cover empty activation, repeat/invalid/off-board taps, score saturation, highest-tower objectives, full board with a legal tap, exhausted full board, unlimited and one-move wins/losses, and Look Ahead expiry. Compare settled board, score, highest tier, durability, removals, queue identity/cursor/visibility, move counters and objective/failure outcome. Use existing isolation; if launcher prerequisites are unmet, report the blocked runtime checks without changing project settings or starting a live scene.
 - Search: tiny reference fixtures where (a) immediate activation is the only win, (b) placing a piece before activating wins but tapping now loses or scores less on an unfinished objective, (c) the best of two Stadium targets differs, and (d) one must first place a queued Stadium. Recheck all policy modes, no hidden-queue leakage, bounded/cancellable search and deterministic repeated decisions. No claim of global optimality.
 - Synthetic batches: round-trip seeded traces with mixed placements/taps and virtual moves from boosters/continues; verify actual placements, activations, total moves, heat map, placement and action caps, score, and replay hashes. Reject corrupt pattern/target/totals and incompatible archives clearly. Re-run existing non-Stadium engine/search/batch/replay regressions. No published-level runs, automatic pilots, settings or player-save writes, builds, or deployment.
+
+---
+
+# Parking Structure — Stadium-Only Breakable Extension
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Add a fixed Parking Structure that occupies a board cell until a Stadium hits it directly. Players plan around the obstacle and use the correct Stadium footprint to open the space and advance breakable objectives.
+- Players: Single-player campaign; no Endless generation change.
+- Inspiration / Reference Games: Existing City Blocks parking lots and Stadiums.
+- Tone / Art Direction: Colorful 2.5D city; a compact multi-deck garage with a readable silhouette distinct from the flat lots and steel blockers.
+- Target Platform: iOS, Unity 6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait, 1080×1920 design reference.
+- Render Pipeline: URP-HighFidelity, unchanged.
+
+# Game Mechanics
+## Core Gameplay Loop
+- User selected starting grid only and inclusion in the existing Clear All Breakables objective. Parking Structures are fixed supports; no ordered queue entries, weighted entries (even at zero weight), automatic fallback spawns, or placement in existing levels.
+- One direct hit from the activated Stadium's own Row, Column, or Eight Neighbors footprint removes a Parking Structure. It does not move when unsupported and is not treated as a fixed-unbreakable exit trigger for falling obstacles. Adjacent merges, including Stadium-triggered cascades outside the direct footprint, cannot damage it. Delete and Level Up cannot target it; keep all ordinary parking-lot and Stadium rules unchanged, including one durability hit per direct blast on an ordinary lot.
+- A destroyed Parking Structure gives the existing +50 Stadium breakable award once, subject to the existing score cap, and increments breakables-removed progress once. A finite Clear All Breakables objective includes each authored Parking Structure in its required total and occurrence checks. An explicit target counts each destruction once like any other breakable; it may be met by ordinary lots if those alone meet the target. Gravity and ordinary merges resolve after the blast, using existing scoring and save/objective timing.
+
+## Controls and Input Methods
+- No new taps or input changes. Use the existing Stadium activation and Legacy Input Manager. A Garage cell is not an activation target and does not change the normal column-tap rules.
+
+# UI
+```text
+LevelDefinition → Starting Grid: [Parking Structure]   Queue: not eligible
+Board: [flat Parking Lot] [multi-deck Parking Structure] [Stadium]
+On direct hit: existing Stadium strike and breakable +50 feedback
+```
+- Use the existing level Inspector prefab picker/type cues and the existing breakable objective row and feedback. No new HUD, badge, tutorial or objective type. Make the prefab name and visual distinct; confirm visibility with the existing board camera and scale.
+
+# Key Asset & Context
+- New `Assets/Prefabs/Obstacles/ParkingStructure.prefab`, root `BoardObstacle` and `BoardPieceDefinition`, with a unique stable ID such as `parking-structure`. Make its one-cell garage visual from existing project materials and simple deck geometry; no collider that intercepts board taps, no inherited random parking-lot tiles/cars or hit pips, and no edits to imported art or existing obstacle prefabs. Add only the reference in `Assets/Resources/BoardPieceCatalog.asset`.
+- `Assets/Scripts/Gameplay/{BoardPieceDefinition,LevelDefinition,LevelDefinition.Prefabs,BoardObstacle,GridController.Stadium,GridController.ObstacleRules,GridController.Prefabs,PrefabRunPersistence,LevelSession.Objectives}.cs` and `Assets/Editor/LevelDefinitionEditor.Prefabs.cs`: append distinct kinds without renumbering; distinguish breakable objective membership from merge damage and from queue eligibility. Current objective code uses exact-kind totals/provenance and remaining obstacles; update all three, not just the progress counter. Preserve the legacy format and use existing prefab ID/type/provenance in run records. Check generic catalog builder and queue diagnostics for contradictory fixed-only wording.
+- Dependency inspection found the shared catalog and `LevelDefinition` used by 35 level assets; `BreakableCell.prefab` and Stadium assets also have existing authored-level/scene dependents. Keep changes additive, leave these levels and existing prefabs untouched, and refresh dependency/consumer checks against the final edit set before implementation.
+- `Assets/Editor/LevelSimulation/{LevelSimulationDefinition,LevelSimulationEngine}.cs` and existing replay/state/legend consumers: mirror only the new fixed, Stadium-only target behavior and objective accounting; retain typed identities in captures/replays and existing unchanged-level replay semantics. Primary fixtures: `Assets/Editor/Tests/{StadiumGameplayTests,LevelDefinitionPrefabTests,LevelSimulationEngineTests,LevelSimulationRuntimeParityTests}.cs` and relevant existing save/replay harnesses.
+
+# Implementation Steps
+1. **Prefab, authoring and identity.** Dependencies: approval and refreshed impact audit. Append `ParkingStructure` to `BoardPieceKind` and `BoardObstacleType`. Configure the prefab and catalog, map the prefab kind explicitly on board load/save, and avoid resurrecting legitimately destroyed structures on resume. Validate that this is starting-grid-only in prefab authoring, ordered/weighted validation, queue restoration and runtime placement. Keep it out of automatic fallback and legacy obstacle conversion; retain existing IDs and record layout.
+2. **Explicit Stadium interaction and shared progress.** Dependency: Step 1. Add an explicit Stadium direct-hit path in `BoardObstacle`/`GridController.Stadium`: ordinary lots still take their current one hit, Parking Structures are removed in a single direct hit, and ordinary merge `Damage()` remains unable to remove them. Route both through existing award, removal, and settlement flow without double score or stale occupancy. Share or consistently apply the breakable objective group predicate in required totals, remaining count, required IDs, progress counters and Inspector target computation. Keep generic fixed-unbreakable behavior, Stadium tower upgrades, cascade rules, move accounting and queue behavior unchanged.
+3. **Simulator parity and a consolidated verification pass.** Dependencies: Steps 1–2. Accept Parking Structures only on the starting grid in numeric capture and replay validation; keep them fixed and merge-immune. Include them in Stadium targeting and breakable objective accounting, with the same score and provenance. Check replay capture and display for the new kind; no bot or UI redesign. Execute Steps 1–3 as one feature batch, compile, run focused synthetic tests once, then stop for review. If isolated runtime testing is blocked, report what was not verified rather than starting a live scene or changing project settings/service guards.
+
+# Verification & Testing
+- Use synthetic row, column and eight-neighbor boards to distinguish in-footprint from off-footprint targets, including edges and two structures hit at once. Verify direct destruction, one +50 award and one progress occurrence per structure, no repeat awards, unchanged one-hit damage on durable lots, and no collateral activation of other Stadiums.
+- Verify a structure is fixed when unsupported, supports towers, survives ordinary adjacent/full-column merges, survives an off-footprint merge caused by a Stadium and is immune to Delete/Level Up. When it is removed, check that newly unsupported towers can fall and merge with normal scoring and ordinary lot damage.
+- Verify board-only validation (ordered and weighted, including zero weight), existing queue and fallback behavior, finite and explicit-target objectives with mixed lots, save/restore before and after destruction, rejection of invalid prefab IDs/type mismatches, and compatibility with legacy and existing ordinary saves.
+- Compare live isolated and numeric settlement, score, breakable progress and objective result; validate capture/replay round trips and regress unchanged Stadium and non-Stadium fixtures. Inspect the prefab silhouette/footprint and existing feedback in an isolated portrait setup if available. No campaign asset edits, published-level simulations, settings, backend changes, real player-save writes, builds or deployments.
+
+---
+
+# Parking Structure — Durability Tiers and Matching Lot Badge
+
+# Project Overview
+- Game Title: City Blocks.
+- High-Level Concept: Give stacked Parking Structures the same readable durability UI as flat breakable lots, with one-, two-, and three-hit versions that lose parked cars as Stadiums damage them.
+- Players: Single-player campaign; no Endless generation change.
+- Inspiration / Reference Games: Existing City Blocks breakable parking lots and Stadium puzzles.
+- Tone / Art Direction: Existing colorful 2.5D city. Keep the three randomized existing parking lot decks at 0.2 local units apart and use the exact existing lot badge artwork.
+- Target Platform: iOS, Unity 6000.4.5f1.
+- Screen Orientation / Resolution: Existing portrait, 1080×1920 design reference.
+- Render Pipeline: URP-HighFidelity, unchanged.
+
+# Game Mechanics
+## Core Gameplay Loop
+- This revision supersedes the previous one-hit-only/no-badge implementation. Keep all tiers starting-grid-only, fixed, and immune to ordinary merges, Stadium-induced collateral merges, Delete and Level Up. Only a direct hit in a Stadium's selected footprint removes one durability, once per activation; ordinary turns do not remove cars. Continue using the existing activation and settlement flow without changing how Stadium moves or queue events are counted.
+- User selected thinning cars on every deck rather than clearing a whole deck. Use the existing lot progression as the reference: full at 3, reduced at 2, sparse at 1, empty at 0. Use the existing occupancy rule per deck; verify each intermediate hit visibly removes cars on each authored deck under the current bay counts, and handle sparse future layouts sensibly. Choose each deck's car models and bay order once per spawn with cosmetic-only RNG; remove cars from that order without reshuffling or moving surviving cars. No deck is removed before the last hit. Reuse the existing car departure treatment where it works for stacked decks; departures are cosmetic and must not affect occupancy, taps, or settlement.
+- Partial hits keep the cell occupied and award no score or objective progress. On the last hit, remove the entire structure, award the existing +50 Stadium score once, count one breakable removal, and let unsupported pieces fall and merge under existing rules.
+
+## Controls and Input Methods
+- No changes to Legacy Input Manager, board taps, boosters or Stadium activation controls.
+
+# UI
+```text
+Direct Stadium hit: [3 remaining bars] → [2 bars] → [1 bar] → [cell cleared, +50]
+Starting Grid: [ParkingStructure] [ParkingStructure2] [ParkingStructure3]
+```
+- Copy/reuse the flat lot's original world-space uGUI Canvas and badge hierarchy only, not the lot gameplay component or flat art. Preserve sprites, materials, colors, position/orientation relative to the cell, geometry, sorting, noninteractive settings, and image multipliers (1000 frame, 1600 inset, 4400 bars). Match the flat lot's runtime badge visibility for each remaining durability, including the last bar, rather than relying on prefab-time active flags. Check that the stack does not obscure the badge at the board camera angle. No HUD, menu, or ordinary lot prefab changes.
+
+# Key Asset & Context
+- `Assets/Prefabs/Obstacles/ParkingStructure.prefab` becomes the one-hit base; keep its GUID and `parking-structure` ID. Level035 already references it, so leave that level asset unchanged and retain its one-hit gameplay. Add `ParkingStructure2.prefab` and `ParkingStructure3.prefab` as variants with unique IDs (`parking-structure-2`, `parking-structure-3`). Append both in `Assets/Resources/BoardPieceCatalog.asset` and preserve all three through `Assets/Editor/BoardPiecePrefabSetup.cs` catalog rebuilds without dropping existing Stadium variants.
+- `BreakableCell.prefab` and its 2/3-hit variants are read-only badge references. `BoardObstacle.cs` uses `_durabilityBadge` and `durabilityPips`; `BoardObstacle.ParkingCars.cs` already spawns 3 stacked lot layouts for structures and has flat-lot car count, spawning, and departure logic. Keep structure car state separate from merge previews.
+- `BoardPieceDefinition.cs`, `BoardPieceCatalog.cs`, `GridController.Prefabs.cs`, `PrefabRunPersistence.cs`, and `GridController.Stadium.cs`: support 1–3 configured and saved structure hits without weakening lot validation, changing enum values, or introducing new queue eligibility. Old v1 structure records stored zero durability; normalize zero only for the original one-hit `parking-structure` ID to one remaining hit, never restore absent/destroyed pieces, and reject invalid or mismatched records for new variants.
+- `Assets/Editor/LevelSimulation/{LevelSimulationDefinition,LevelSimulationEngine}.cs` and `Assets/Editor/LevelDifficultySimulatorWindow.cs`: numeric hit progression, durability-aware replay labels, and compatibility for pre-tier captures whose original structure has zero metadata durability. Keep old capture fingerprints intact at decode (interpret the original zero as one effective hit) or use the existing explicit replay-version rejection policy if compatibility cannot be achieved without changing recorded hashes. Do not silently reinterpret existing reports.
+- Read-only dependency inspection found Level035 and the shared catalog referencing the existing structure; the flat-lot prefab and variants are broadly used. Before edits refresh exact dependency/consumer impact. Prefer copying just the authoritative Canvas over introducing a shared badge prefab now: this prevents changing existing lots, at the cost of a duplicate badge hierarchy on the structure base; both new variants inherit that single structure copy.
+
+# Implementation Steps
+1. **Author the three tiers and shared badge.** Dependency: approval and exact impact audit. Update the existing base and create its two variants; wire cloned Canvas/badge/pips to each through inheritance. Add IDs and durable catalog lookup that can distinguish the variants. Keep all current authoring/queue restrictions and existing references intact.
+2. **Step down durability, cars and badge together.** Dependency: Step 1. Initialize cars and badge from actual remaining durability, including on resume. Apply a structure-specific hit only in the direct Stadium path; preserve the ordinary lot damage path. Keep the same stack layouts, select and order parking slots per deck once, and remove only surplus cars on a hit. Synchronize badge on hit, no synthetic UI clicks. Persist remaining hits and handle original zero-valued save records narrowly. Preserve score, objective and gravity timing on final removal.
+3. **Update simulator and verify as one feature batch.** Dependencies: Steps 1–2. Mirror tier durability and Stadium-only damage, replays and remaining-hit labels. Extend existing synthetic engine/authoring/controller tests; verify in isolated preview where practical. Compile, run one consolidated pass, and stop for review. Use the existing isolated Play Mode harness only if its prerequisites are enabled; no settings changes to force it.
+
+# Verification & Testing
+- Compare each structure tier's world-space badge configuration to the equivalent lot, including active bars at initialization and after hits, retained non-raycast settings and matching portrait-board presentation. Verify three decks at 0.2 spacing, car clearance, and no re-randomization of survivors or changes to gameplay RNG. Check all decks lose cars on each hit under current authored layouts.
+- Verify base destroys in one hit, tier two in two, tier three in three. A partial hit still supports towers and adds no points or removal credit. The final hit scores once, advances the objective once and triggers normal gravity/cascade. Off-footprint structures and other Stadiums are unaffected, ordinary adjacent merges and power-ups cannot remove cars or alter the badge, and flat lot behavior is unchanged.
+- Verify saved hit counts and badge/car restoration at each tier, legacy zero normalization for the one-hit ID only, removed structures not resurrected, catalog rebuild preservation, and ordered/weighted rejection for every tier. Check numeric engine parity and legacy replay handling using synthetic fixtures only. No authored level edits, published-level runs, service activity, builds, or deployments.

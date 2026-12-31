@@ -95,14 +95,17 @@ namespace Gameplay
                 _prefabGrid[row].cells != null && column < _prefabGrid[row].cells.Length ? _prefabGrid[row].cells[column] : null;
         }
 
+        private static bool MatchesRemovalKind(BoardPieceKind piece, BoardPieceKind requested) =>
+            requested == BoardPieceKind.Breakable ? BoardPieceDefinition.IsBreakableForObjectives(piece) : piece == requested;
+
         public int RequiredRemovalCount(BoardPieceKind kind)
         {
             int count = 0;
             if (_prefabGrid != null) foreach (PrefabGridRow row in _prefabGrid)
                 if (row != null && row.cells != null) foreach (GameObject prefab in row.cells)
-                    if (BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) && piece.Kind == kind) count++;
+                    if (BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) && MatchesRemovalKind(piece.Kind, kind)) count++;
             if (_orderedQueue != null) foreach (PrefabQueueEntry entry in _orderedQueue)
-                if (entry != null && BoardPieceDefinition.TryGet(entry.prefab, out BoardPieceDefinition piece, out _) && piece.Kind == kind) count++;
+                if (entry != null && BoardPieceDefinition.TryGet(entry.prefab, out BoardPieceDefinition piece, out _) && MatchesRemovalKind(piece.Kind, kind)) count++;
             return count;
         }
 
@@ -167,11 +170,11 @@ namespace Gameplay
                 for (int column = 0; column < columns; column++)
                 {
                     GameObject prefab = StartingPrefabAt(column, row);
-                    if (prefab != null && prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
+                    if (prefab != null && MatchesRemovalKind(prefab.GetComponent<BoardPieceDefinition>().Kind, kind) &&
                         !run.removedRequiredPieceIds.Contains("board:" + column + ":" + row)) return false;
                 }
             for (int entry = 0; entry < OrderedQueue.Count; entry++)
-                if (OrderedQueue[entry].prefab.GetComponent<BoardPieceDefinition>().Kind == kind &&
+                if (MatchesRemovalKind(OrderedQueue[entry].prefab.GetComponent<BoardPieceDefinition>().Kind, kind) &&
                     !run.removedRequiredPieceIds.Contains("queue:" + entry)) return false;
             return true;
         }
@@ -228,7 +231,8 @@ namespace Gameplay
             }
             if (queued && !piece.CanEnterQueue)
             {
-                error = prefix + "fixed unbreakable prefab '" + prefab.name + "' cannot enter the queue.";
+                string kind = piece.Kind == BoardPieceKind.ParkingStructure ? "Parking Structure" : "fixed unbreakable";
+                error = prefix + kind + " prefab '" + prefab.name + "' cannot enter the queue.";
                 return false;
             }
             if (_pieceCatalog == null || !_pieceCatalog.Contains(prefab))

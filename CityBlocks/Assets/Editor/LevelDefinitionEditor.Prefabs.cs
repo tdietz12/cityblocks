@@ -32,8 +32,8 @@ namespace Editor
             public GameObject Prefab;
             public bool Copy;
         }
-        private static readonly GUIContent OrderedPieceHint = new GUIContent(string.Empty, "Exact prefab supplied at this position in the ordered queue. Fixed unbreakables are board-only.");
-        private static readonly GUIContent WeightedPieceHint = new GUIContent(string.Empty, "Prefab eligible for random draws after the ordered queue runs out. Fixed unbreakables are board-only.");
+        private static readonly GUIContent OrderedPieceHint = new GUIContent(string.Empty, "Exact prefab supplied at this position in the ordered queue. Fixed unbreakables and Parking Structures are board-only.");
+        private static readonly GUIContent WeightedPieceHint = new GUIContent(string.Empty, "Prefab eligible for random draws after the ordered queue runs out. Fixed unbreakables and Parking Structures are board-only.");
         private static readonly GUIContent TowerTargetHint = new GUIContent(string.Empty, "Numbered tower prefab the player must reach to satisfy this objective.");
         private static readonly GUIContent WeightHint = new GUIContent(string.Empty, "Relative likelihood of drawing this prefab. Zero excludes it from random draws.");
         private static readonly GUIContent ObjectiveTypeHint = new GUIContent(string.Empty, "Select what the player must do: reach a tower level or score, or remove the specified type of obstacle.");
@@ -345,6 +345,7 @@ namespace Editor
                 case BoardPieceKind.FixedUnbreakable: return new Color(0.75f, 0.85f, 0.95f);
                 case BoardPieceKind.FallingUnbreakable: return new Color(0.9f, 0.7f, 0.95f);
                 case BoardPieceKind.Stadium: return new Color(0.55f, 0.92f, 0.91f);
+                case BoardPieceKind.ParkingStructure: return new Color(1f, 0.72f, 0.66f);
                 default: return fallback;
             }
         }
@@ -406,10 +407,10 @@ namespace Editor
             EditorGUILayout.Space(6);
             _orderedList.DoLayoutList();
             _weightList.DoLayoutList();
-            EditorGUILayout.HelpBox("Weights are relative chances; zero excludes a piece. Fixed unbreakables are board-only. Random removal-objective sources require an explicit target.", MessageType.Info);
+            EditorGUILayout.HelpBox("Weights are relative chances; zero excludes a piece. Fixed unbreakables and Parking Structures are board-only. Random removal-objective sources require an explicit target.", MessageType.Info);
             EditorGUILayout.PropertyField(moveLimitProp, new GUIContent("Move Limit", "Number of moves available at the start. Set to 0 for no move limit."));
             _objectiveList.DoLayoutList();
-            EditorGUILayout.HelpBox("A removal target counts pieces removed even when others remain. Without a target, all starting and ordered pieces of that type must be removed.", MessageType.Info);
+            EditorGUILayout.HelpBox("A removal target counts pieces removed even when others remain. Without a target, all starting and ordered pieces of that type must be removed. Parking Structures count as breakables and require a direct Stadium hit.", MessageType.Info);
             EditorGUILayout.PropertyField(showAdAfterWinProp, new GUIContent("Show Ad After Completion",
                 "Check for an interstitial when returning to the main menu from this level, or when advancing after a win."));
             EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(LevelDefinition.returnToMainMenuAfterCompletion)));

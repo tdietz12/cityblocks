@@ -7,7 +7,7 @@ namespace Gameplay
     public enum LevelDifficulty { Normal, Hard, VeryHard }
     public enum QueueEntryType { Exact, RandomAny, RandomRange }
     public enum LevelObjectiveType { ReachTowerLevel, ReachScore, RemoveAllBreakables, RemoveAllFallingUnbreakables }
-    public enum BoardObstacleType { Breakable, FixedUnbreakable, FallingUnbreakable, Stadium }
+    public enum BoardObstacleType { Breakable, FixedUnbreakable, FallingUnbreakable, Stadium, ParkingStructure }
 
     [Serializable]
     public class LevelObstacle
@@ -384,6 +384,7 @@ namespace Gameplay
                 Vector2Int position = new Vector2Int(obstacle.column, obstacle.row);
                 if (!IsAvailable(obstacle.column, obstacle.row) || !occupied.Add(position) ||
                     !Enum.IsDefined(typeof(BoardObstacleType), obstacle.type) || obstacle.type == BoardObstacleType.Stadium ||
+                    obstacle.type == BoardObstacleType.ParkingStructure ||
                     (obstacle.type == BoardObstacleType.Breakable &&
                      (obstacle.durability < 1 || obstacle.durability > 4)))
                 {

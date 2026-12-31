@@ -431,7 +431,7 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
                 finally { EditorGUILayout.EndScrollView(); }
             }
             else DrawGrid();
-            GUILayout.Label("Row 0 is bottom. T = tower, B = remaining hits, X = fixed, F = falling. Stadium: S-R row, S-C column, S-N neighbors.", _detailStyle);
+            GUILayout.Label("Row 0 is bottom. T = tower, B = remaining hits, X = fixed, F = falling, P = Parking Structure. Stadium: S-R row, S-C column, S-N neighbors.", _detailStyle);
             var view = new LevelSimulationObservation(_replayState); var queue = new List<string>();
             foreach (var p in view.VisibleQueue) queue.Add(PieceLabel(p, p.Level, p.Durability)); ShownQueueCount = queue.Count;
             GUILayout.Label("Visible queue only: " + string.Join(" → ", queue), _wrappedBoldStyle);
@@ -457,6 +457,7 @@ _selectedRun = -1; _replay = null; _replayState = null; _playingReplay = false; 
             BoardPieceKind.Tower => "T" + level,
             BoardPieceKind.Breakable => "B" + durability,
             BoardPieceKind.FixedUnbreakable => "X",
+            BoardPieceKind.ParkingStructure => "P" + Math.Max(1, durability),
             BoardPieceKind.Stadium => piece.StadiumPattern == StadiumTargetPattern.Row ? "S-R" :
                 piece.StadiumPattern == StadiumTargetPattern.Column ? "S-C" : "S-N",
             _ => "F"

@@ -20,21 +20,27 @@ namespace Gameplay
             if (run != null && run.removedRequiredPieceIds == null) run.removedRequiredPieceIds = new List<string>();
         }
 
-        public int RemainingObstacles(BoardObstacleType type)
+        public int RemainingObstacles(BoardObstacleType type) => CountRemainingObstacles(type, false);
+
+        internal int RemainingBreakables() => CountRemainingObstacles(BoardObstacleType.Breakable, true);
+
+        private int CountRemainingObstacles(BoardObstacleType type, bool groupBreakables)
         {
             int count = 0;
             if (obstacles != null) foreach (BoardObstacle obstacle in obstacles)
-                if (obstacle != null && obstacle.Type == type) count++;
+                if (Matches(obstacle)) count++;
             foreach (BoardObstacle obstacle in _departingObstacles)
-                if (obstacle != null && obstacle.Type == type) count++;
+                if (Matches(obstacle)) count++;
             return count;
+
+            bool Matches(BoardObstacle obstacle) => obstacle != null && (groupBreakables ? obstacle.CountsAsBreakable : obstacle.Type == type);
         }
 
         private void RecordObstacleRemoval(BoardObstacle obstacle, bool awardScore = true, bool notify = true)
         {
             if (_obstacleRun != null)
             {
-                if (obstacle.Type == BoardObstacleType.Breakable) _obstacleRun.breakablesRemoved++;
+                if (obstacle.CountsAsBreakable) _obstacleRun.breakablesRemoved++;
                 else if (obstacle.Type == BoardObstacleType.FallingUnbreakable) _obstacleRun.fallingUnbreakablesRemoved++;
                 if (!string.IsNullOrEmpty(obstacle.RequiredPieceId) && !_obstacleRun.removedRequiredPieceIds.Contains(obstacle.RequiredPieceId))
                     _obstacleRun.removedRequiredPieceIds.Add(obstacle.RequiredPieceId);

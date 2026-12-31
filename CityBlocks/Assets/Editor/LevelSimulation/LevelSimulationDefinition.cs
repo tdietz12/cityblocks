@@ -18,7 +18,10 @@ namespace CityBlocks.LevelSimulation
         internal SimulationPiece(string id, BoardPieceKind kind, int level = 0, int durability = 0,
             StadiumTargetPattern stadiumPattern = StadiumTargetPattern.Row)
         {
-            if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BoardPieceKind), kind) ||
+            // Pre-tier replays stored zero for the original one-hit structure; retain it for replay hashes.
+            bool invalidStructure = kind == BoardPieceKind.ParkingStructure &&
+                (durability < 0 || durability > 3 || (durability == 0 && id != "parking-structure"));
+            if (string.IsNullOrEmpty(id) || !Enum.IsDefined(typeof(BoardPieceKind), kind) || invalidStructure ||
                 (kind == BoardPieceKind.Tower && level < 1) || (kind == BoardPieceKind.Breakable && durability < 1) ||
                 (kind == BoardPieceKind.Stadium ? !Enum.IsDefined(typeof(StadiumTargetPattern), stadiumPattern) : stadiumPattern != StadiumTargetPattern.Row))
                 throw new ArgumentException("Invalid piece metadata.");
@@ -105,11 +108,13 @@ namespace CityBlocks.LevelSimulation
                     throw new ArgumentException("Conflicting piece ID " + p.Id);
                 identities[p.Id] = p;
             };
+            if (_nonFallingQueueFallback?.Kind == BoardPieceKind.ParkingStructure)
+                throw new ArgumentException("Parking Structures cannot be a queue fallback.");
             inspect(_nonFallingQueueFallback);
             foreach (var p in _board) inspect(p);
             foreach (var p in Ordered)
             {
-                if (p == null || p.Kind == BoardPieceKind.FixedUnbreakable) throw new ArgumentException("Invalid ordered piece.");
+                if (p == null || !BoardPieceDefinition.IsQueueEligible(p.Kind)) throw new ArgumentException("Invalid ordered piece: board-only pieces cannot enter the queue.");
                 inspect(p);
             }
             double nonFallingTotal = 0;
@@ -117,7 +122,7 @@ namespace CityBlocks.LevelSimulation
             var keys = new HashSet<string>();
             foreach (var w in Weighted)
             {
-                if (w == null || w.Piece == null || w.Piece.Kind == BoardPieceKind.FixedUnbreakable || !keys.Add(w.Piece.Id) ||
+                if (w == null || w.Piece == null || !BoardPieceDefinition.IsQueueEligible(w.Piece.Kind) || !keys.Add(w.Piece.Id) ||
                     double.IsNaN(w.Weight) || double.IsInfinity(w.Weight) || w.Weight < 0) throw new ArgumentException("Invalid weighted source.");
                 inspect(w.Piece);
                 if (w.Piece.Kind == BoardPieceKind.FallingUnbreakable) hasWeightedFalling = true;
@@ -138,12 +143,15 @@ namespace CityBlocks.LevelSimulation
                 if (g.UseTarget && (g.Target < 1 || (!hasRecurringSource && g.Target > RequiredIds(kind).Count))) throw new ArgumentException("Unattainable removal target.");
             }
         }
+        internal static bool MatchesRemovalKind(BoardPieceKind piece, BoardPieceKind requested) =>
+            requested == BoardPieceKind.Breakable ? BoardPieceDefinition.IsBreakableForObjectives(piece) : piece == requested;
+
         internal List<string> RequiredIds(BoardPieceKind kind)
         {
             var ids = new List<string>();
             for (int c = 0; c < Columns; c++) for (int r = 0; r < Rows; r++)
-                if (_board[c, r] != null && _board[c, r].Kind == kind) ids.Add("board:" + c + ":" + r);
-            for (int i = 0; i < Ordered.Count; i++) if (Ordered[i].Kind == kind) ids.Add("queue:" + i);
+                if (_board[c, r] != null && MatchesRemovalKind(_board[c, r].Kind, kind)) ids.Add("board:" + c + ":" + r);
+            for (int i = 0; i < Ordered.Count; i++) if (MatchesRemovalKind(Ordered[i].Kind, kind)) ids.Add("queue:" + i);
             return ids;
         }
         internal SimulationPiece SelectWeighted(double sample, bool excludeFalling = false)

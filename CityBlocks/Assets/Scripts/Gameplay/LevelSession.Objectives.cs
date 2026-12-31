@@ -41,7 +41,9 @@ namespace Gameplay
             LevelRunData run = ActiveRun ?? game.grid.ObstacleRun;
             if (run == null || ObjectiveCurrent(objective) < ObjectiveTarget(objective)) return false;
             BoardPieceKind kind = objective.type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
-            if (game.grid.RemainingObstacles(PrefabRunPersistence.ObstacleType(kind)) != 0) return false;
+            int remaining = kind == BoardPieceKind.Breakable ? game.grid.RemainingBreakables() :
+                game.grid.RemainingObstacles(BoardObstacleType.FallingUnbreakable);
+            if (remaining != 0) return false;
             return Definition.HasRemovedRequiredPieces(kind, run);
         }
 

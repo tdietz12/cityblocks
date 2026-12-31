@@ -25,9 +25,13 @@ namespace Gameplay
             return state;
         }
 
+        private static int SavedObstacleDurability(ObstacleSaveData record) =>
+            record.type == BoardObstacleType.ParkingStructure && record.prefabId == "parking-structure" && record.durability == 0
+                ? 1 : record.durability;
+
         public void LoadPrefabBoard(LevelRunData run)
         {
-            if (PieceCatalog == null) throw new InvalidOperationException("The board has no configured prefab catalog.");
+            if (PieceCatalog == null)throw new InvalidOperationException("The board has no configured prefab catalog.");
             // Resolve every reference and coordinate before replacing the current board.
             var occupied = new HashSet<Vector2Int>();
             foreach (TowerPieceSaveData record in run.towerPieces)
@@ -48,8 +52,9 @@ namespace Gameplay
                 if (record == null || !IsAvailable(record.column, record.row) || !occupied.Add(new Vector2Int(record.column, record.row)))
                     throw new InvalidOperationException("Invalid/overlapping saved obstacle coordinate. Saved progress has not been reset.");
                 GameObject prefab = PieceCatalog.Resolve(record.prefabId);
+                int durability = SavedObstacleDurability(record);
                 if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) || piece.Kind == BoardPieceKind.Tower || PrefabRunPersistence.ObstacleType(piece.Kind) != record.type ||
-                    (piece.Kind == BoardPieceKind.Breakable && (record.durability < 1 || record.durability > piece.Durability)))
+                    (BoardPieceDefinition.IsBreakableForObjectives(piece.Kind) && (durability < 1 || durability > piece.Durability)))
                     throw new InvalidOperationException("Unknown/mismatched saved obstacle ID '" + record.prefabId + "'. Saved progress has not been reset.");
             }
             ClearPrefabObstacles();
@@ -76,7 +81,7 @@ namespace Gameplay
                 BoardObstacle obstacle = Instantiate(PieceCatalog.Resolve(record.prefabId)).GetComponent<BoardObstacle>();
                 obstacle.transform.localScale = Vector3.Scale(obstacle.transform.localScale, PieceScale);
                 obstacle.SetSaveIdentity(record.prefabId, record.requiredPieceId);
-                obstacle.Initialize(record.type, record.column, record.row, record.durability, WorldPosition(record.column, record.row));
+                obstacle.Initialize(record.type, record.column, record.row, SavedObstacleDurability(record), WorldPosition(record.column, record.row));
                 obstacles[record.column, record.row] = obstacle;
             }
             for (int column = 0; column < totalColumns; column++) ResolveGravity(column);
@@ -90,7 +95,7 @@ namespace Gameplay
             if (obstacle == null || !BoardPieceDefinition.TryGet(obstacle.gameObject, out BoardPieceDefinition piece, out string error))
                 throw new InvalidOperationException("Invalid queued obstacle.");
             if (!piece.CanEnterQueue || piece.Kind == BoardPieceKind.Tower)
-                throw new InvalidOperationException("Fixed unbreakables cannot enter the queue; a breakable or falling unbreakable is required.");
+                throw new InvalidOperationException("Prefab '" + obstacle.name + "' is not an eligible queued obstacle.");
             int entryRow = totalRows - 1;
             int landing = FindLandingRow(column, entryRow);
             if (landing == entryRow) throw new InvalidOperationException("Cannot place an obstacle in a full column.");

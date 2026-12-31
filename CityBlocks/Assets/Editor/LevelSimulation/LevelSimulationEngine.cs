@@ -149,7 +149,7 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
                     if (!BoardObstacle.StadiumTargetsOffset(pattern, c - sourceColumn, r - sourceRow)) continue;
                     var target = s.Board[c, r];
                     if (target?.Piece.Kind == BoardPieceKind.Tower && target.Level < int.MaxValue) upgrades.Add(target);
-                    else if (target?.Piece.Kind == BoardPieceKind.Breakable) breakables.Add((c, r));
+                    else if (target != null && BoardPieceDefinition.IsBreakableForObjectives(target.Piece.Kind)) breakables.Add((c, r));
                 }
 
             s.Board[sourceColumn, sourceRow] = null;
@@ -163,7 +163,12 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
             foreach (var (c, r) in breakables)
             {
                 var obstacle = s.Board[c, r];
-                if (--obstacle.Durability != 0) continue;
+                // Just like a one-hit structure, a pre-tier replay's zero record is removed immediately.
+                if (obstacle.Durability > 1)
+                {
+                    obstacle.Durability--;
+                    continue;
+                }
                 s.Board[c, r] = null;
                 Remove(s, obstacle, GameController.StadiumRemovalPoints);
             }
@@ -202,9 +207,10 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
         }
         private static void Remove(LevelSimulationState s, SimulationCell p, int points = GameController.ObstacleRemovalPoints)
         {
-            if (p.Piece.Kind == BoardPieceKind.Breakable) s.BreakablesRemoved++;
+            bool breakable = BoardPieceDefinition.IsBreakableForObjectives(p.Piece.Kind);
+            if (breakable) s.BreakablesRemoved++;
             else if (p.Piece.Kind == BoardPieceKind.FallingUnbreakable) s.FallingRemoved++;
-            if (p.Piece.Kind == BoardPieceKind.Breakable || p.Piece.Kind == BoardPieceKind.FallingUnbreakable)
+            if (breakable || p.Piece.Kind == BoardPieceKind.FallingUnbreakable)
                 s.Score = (int)Math.Min(int.MaxValue, (long)s.Score + points);
             if (!string.IsNullOrEmpty(p.RequiredId)) s.RemovedRequired.Add(p.RequiredId);
         }
@@ -367,7 +373,7 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
                 return ObjectiveCurrent(s, g) >= g.Target;
             var kind = g.Type == LevelObjectiveType.RemoveAllBreakables ? BoardPieceKind.Breakable : BoardPieceKind.FallingUnbreakable;
             foreach (var id in s.Definition.RequiredIds(kind)) if (!s.RemovedRequired.Contains(id)) return false;
-            foreach (var p in s.Board) if (p != null && p.Piece.Kind == kind) return false;
+            foreach (var p in s.Board) if (p != null && LevelSimulationDefinition.MatchesRemovalKind(p.Piece.Kind, kind)) return false;
             return true;
         }
         internal static bool BoardFull(LevelSimulationState s)

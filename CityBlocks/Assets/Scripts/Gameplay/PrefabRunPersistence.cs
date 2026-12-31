@@ -16,6 +16,7 @@ namespace Gameplay
                 case BoardPieceKind.FixedUnbreakable: return BoardObstacleType.FixedUnbreakable;
                 case BoardPieceKind.FallingUnbreakable: return BoardObstacleType.FallingUnbreakable;
                 case BoardPieceKind.Stadium: return BoardObstacleType.Stadium;
+                case BoardPieceKind.ParkingStructure: return BoardObstacleType.ParkingStructure;
                 default: throw new ArgumentException("The piece kind is not a supported obstacle.");
             }
         }
@@ -151,7 +152,7 @@ namespace Gameplay
             GameObject prefab = definition.PieceCatalog.Resolve(record.prefabId);
             if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out string error))
                 throw new InvalidOperationException("Level asset '" + definition.name + "': unknown/invalid saved queue ID '" + record.prefabId + "'. " + error + " Saved progress has not been reset.");
-            if (!piece.CanEnterQueue) throw new InvalidOperationException("Level asset '" + definition.name + "': fixed unbreakable prefab '" + prefab.name + "' cannot enter the queue.");
+            if (!piece.CanEnterQueue) throw new InvalidOperationException("Level asset '" + definition.name + "': " + piece.Kind + " prefab '" + prefab.name + "' cannot enter the queue.");
             if (record.orderedEntryIndex < -1 || record.orderedEntryIndex >= definition.OrderedQueue.Count ||
                 (record.orderedEntryIndex >= 0 && definition.OrderedQueue[record.orderedEntryIndex].prefab != prefab))
                 throw new InvalidOperationException("Saved ordered-entry identity does not match level asset '" + definition.name + "'. Saved progress has not been reset.");

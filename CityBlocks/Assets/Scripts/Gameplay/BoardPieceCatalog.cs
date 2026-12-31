@@ -64,7 +64,8 @@ namespace Gameplay
             if (kind == BoardPieceKind.Tower || _prefabs == null) return null;
             foreach (GameObject prefab in _prefabs)
                 if (BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) &&
-                    piece.Kind == kind && (kind != BoardPieceKind.Breakable || piece.Durability == durability)) return prefab;
+                    piece.Kind == kind && (!BoardPieceDefinition.IsBreakableForObjectives(kind) ||
+                    piece.Durability == (kind == BoardPieceKind.ParkingStructure && durability == 0 ? 1 : durability))) return prefab;
             return null;
         }
 

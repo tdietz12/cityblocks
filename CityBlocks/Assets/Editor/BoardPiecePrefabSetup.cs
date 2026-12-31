@@ -30,13 +30,29 @@ namespace CityBlocks.EditorTools
                     throw new InvalidOperationException("Refusing to overwrite an unexpected existing prefab: " + path);
             }
 
-            GameObject stadium = AssetDatabase.LoadAssetAtPath<GameObject>(ObstacleFolder + "StadiumCell.prefab");
-            if (stadium != null && (!BoardPieceDefinition.TryGet(stadium, out BoardPieceDefinition stadiumPiece, out _) ||
-                stadiumPiece.SaveId != "stadium" || stadiumPiece.Kind != BoardPieceKind.Stadium || stadium.GetComponent<BoardObstacle>() == null))
-                throw new InvalidOperationException("Invalid StadiumCell prefab; refusing to rebuild the board piece catalog.");
-
             var prefabs = new List<GameObject>();
-            if (stadium != null) prefabs.Add(stadium);
+            foreach (string suffix in new[] { "", "Col", "Adj" })
+            {
+                string id = suffix == "" ? "stadium" : "stadium-" + suffix.ToLowerInvariant();
+                AddSpecial(ObstacleFolder + "StadiumCell" + suffix + ".prefab", id, BoardPieceKind.Stadium, 0);
+            }
+            for (int hits = 1; hits <= 3; hits++)
+            {
+                string suffix = hits == 1 ? "" : hits.ToString();
+                string id = hits == 1 ? "parking-structure" : "parking-structure-" + hits;
+                AddSpecial(ObstacleFolder + "ParkingStructure" + suffix + ".prefab", id, BoardPieceKind.ParkingStructure, hits);
+            }
+
+            void AddSpecial(string path, string id, BoardPieceKind kind, int durability)
+            {
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (prefab == null) return;
+                if (!BoardPieceDefinition.TryGet(prefab, out BoardPieceDefinition piece, out _) || piece.SaveId != id ||
+                    piece.Kind != kind || piece.Durability != durability || prefab.GetComponent<BoardObstacle>() == null)
+                    throw new InvalidOperationException("Invalid " + path + "; refusing to rebuild the board piece catalog.");
+                prefabs.Add(prefab);
+            }
+
             for (int level = 1; level <= 30; level++)
                 prefabs.Add(Configure("Assets/Resources/" + level + ".prefab", "tower-" + level, BoardPieceKind.Tower, level, 1));
             GameObject breakable = Configure(ObstacleFolder + "BreakableCell.prefab", "breakable-1", BoardPieceKind.Breakable, 1, 1);
