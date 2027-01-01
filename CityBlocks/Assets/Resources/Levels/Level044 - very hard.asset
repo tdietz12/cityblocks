@@ -1,0 +1,142 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
+  m_Name: Level044 - very hard
+  m_EditorClassIdentifier: Assembly-CSharp::Gameplay.LevelDefinition
+  _formatVersion: 1
+  _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
+  _prefabGrid:
+  - cells:
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+  - cells:
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+  - cells:
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+    - {fileID: 2567970615734712431, guid: 3c732cc08f95a4ff9b312c9bfa77f962, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  _orderedQueue: []
+  _weightedQueue:
+  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 3
+  - prefab: {fileID: 5806068701885613932, guid: da7fbc658a0ad4e038f45212a677f745,
+      type: 3}
+    weight: 2
+  - prefab: {fileID: 7870101910106162790, guid: af6bb08ab44cc4953aff41565cd67ed1,
+      type: 3}
+    weight: 2
+  _rezoneGrid:
+  - cells:
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+  - cells:
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+  - cells:
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+    - fa29cbf4de3145d0aa46784fcaf7266b
+  - cells:
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+  _rezones:
+  - _key: fa29cbf4de3145d0aa46784fcaf7266b
+    _rgb: 13902884
+    _objective:
+      type: 1
+      target: 3000
+      towerPrefab: {fileID: 0}
+      useRemovalTarget: 0
+  levelNumber: 1
+  _notes: very hard
+  difficulty: 2
+  columns: 4
+  rows: 7
+  grid: []
+  unavailableCells: []
+  startingBlocks: []
+  obstacles: []
+  queue: []
+  randomMaximumLevel: 6
+  moveLimit: 70
+  objectives:
+  - type: 2
+    target: 1
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  tutorialSteps: []
+  showAdAfterWin: 1
+  returnToMainMenuAfterCompletion: 1
+  firstWinRewards:
+    coins: 100
+    deleteUses: 1
+    levelUpUses: 1
+    lookAheadUses: 1
+    extraTurnsUses: 0
