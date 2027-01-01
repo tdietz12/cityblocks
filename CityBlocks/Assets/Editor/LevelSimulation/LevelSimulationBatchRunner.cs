@@ -120,7 +120,7 @@ if (_run != null) FinishRun("cancelled", "batch_cancelled");
                 if (string.IsNullOrEmpty(_run.beforeContinueOutcome)) _run.beforeContinueOutcome = "moves_limit";
                 if (_state.Placements >= _options.MaxPlacements) { FinishRun("capped", "placement_cap"); return; }
                 if (_state.Continues >= _options.MaxContinues) { FinishRun("moves_limit", "continue_cap"); return; }
-                Apply(new SimulationAction(SimulationActionKind.Continue), "Virtual +5 moves; no coin wallet or purchase API."); return;
+                Apply(new SimulationAction(SimulationActionKind.Continue), $"Virtual +{LevelSession.CoinContinueMoves} moves; no coin wallet or purchase API."); return;
             }
             if (_state.Placements >= _options.MaxPlacements) { FinishRun("capped", "placement_cap"); return; }
             if (_run.actions.Count >= _actionCap)
@@ -158,7 +158,7 @@ if (decision.BudgetLimited) _run.budgetLimitedDecisions++;
         private void Apply(SimulationAction action, string reason)
         {
             string before = _state.StateHash(); int score = _state.Score;
-            if ((action.Kind == SimulationActionKind.Continue && _state.MovesRemaining > int.MaxValue - 5) ||
+            if ((action.Kind == SimulationActionKind.Continue && _state.MovesRemaining > int.MaxValue - LevelSession.CoinContinueMoves) ||
                 (action.Kind == SimulationActionKind.ExtraTurns && _state.MovesRemaining > int.MaxValue - 3)) throw new InvalidOperationException("Move grant would overflow.");
             try
             {
@@ -176,7 +176,7 @@ if (decision.BudgetLimited) _run.budgetLimitedDecisions++;
                 if (action.Kind == SimulationActionKind.ExtraTurns && _definition.MoveLimit > 0)
                 { _banks.Add(new MoveBank { Kind = 1, Remaining = 3 }); _run.boosterMovesGranted += 3; }
                 if (action.Kind == SimulationActionKind.Continue)
-                { _banks.Add(new MoveBank { Kind = 2, Remaining = 5 }); _run.continueMovesGranted += 5; }
+                { _banks.Add(new MoveBank { Kind = 2, Remaining = LevelSession.CoinContinueMoves }); _run.continueMovesGranted += LevelSession.CoinContinueMoves; }
                 var record = new SimulationActionRecord { kind = (int)action.Kind, column = action.Column, row = action.Row,
                     beforeHash = before, afterHash = _state.StateHash(), reason = reason, pieceId = piece, mergeEvents = _state.LastMerges.Count, scoreGain = _state.Score - score };
                 foreach (ulong wave in _state.LastUnlockWaves) record.unlockWaves.Add((long)wave);

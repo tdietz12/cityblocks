@@ -1,0 +1,170 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 56a2aec4518e4e38824d67db28a0f25b, type: 3}
+  m_Name: Level046
+  m_EditorClassIdentifier: Assembly-CSharp::Gameplay.LevelDefinition
+  _formatVersion: 1
+  _pieceCatalog: {fileID: 11400000, guid: 6e9116ad56043404eafd7fe7b902c7e1, type: 2}
+  _prefabGrid:
+  - cells:
+    - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
+    - {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341, type: 3}
+    - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+  - cells:
+    - {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341, type: 3}
+    - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
+    - {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341, type: 3}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+  - cells:
+    - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
+    - {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341, type: 3}
+    - {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b, type: 3}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87, type: 3}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87, type: 3}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87, type: 3}
+    - {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876, type: 3}
+    - {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87, type: 3}
+  _orderedQueue: []
+  _weightedQueue:
+  - prefab: {fileID: 7465150624100636129, guid: 38652ffde927e3c4aa7ca318ac680e87,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c,
+      type: 3}
+    weight: 1
+  - prefab: {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216,
+      type: 3}
+    weight: 1
+  _rezoneGrid:
+  - cells:
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+  - cells:
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+  - cells:
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - ea23b6201058443d83b0e8f9c9982ff0
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+    - f3d9040bed76485ba86bcb890f0dbc32
+  - cells:
+    - 
+    - 
+    - 
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+  - cells:
+    - 
+    - 
+    - 
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+  - cells:
+    - 
+    - 
+    - 
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+    - 43f5941e5afd48a7995d901ccfa1fcd6
+  _rezones:
+  - _key: 43f5941e5afd48a7995d901ccfa1fcd6
+    _rgb: 2368724
+    _objective:
+      type: 1
+      target: 2000
+      towerPrefab: {fileID: 0}
+      useRemovalTarget: 0
+  - _key: ea23b6201058443d83b0e8f9c9982ff0
+    _rgb: 13902884
+    _objective:
+      type: 1
+      target: 4000
+      towerPrefab: {fileID: 0}
+      useRemovalTarget: 0
+  - _key: f3d9040bed76485ba86bcb890f0dbc32
+    _rgb: 13935652
+    _objective:
+      type: 1
+      target: 6000
+      towerPrefab: {fileID: 0}
+      useRemovalTarget: 0
+  levelNumber: 1
+  _notes: 
+  difficulty: 0
+  columns: 6
+  rows: 6
+  grid: []
+  unavailableCells: []
+  startingBlocks: []
+  obstacles: []
+  queue: []
+  randomMaximumLevel: 6
+  moveLimit: 70
+  objectives:
+  - type: 1
+    target: 8000
+    towerPrefab: {fileID: 0}
+    useRemovalTarget: 0
+  tutorialSteps: []
+  showAdAfterWin: 1
+  returnToMainMenuAfterCompletion: 1
+  firstWinRewards:
+    coins: 20
+    deleteUses: 0
+    levelUpUses: 0
+    lookAheadUses: 0
+    extraTurnsUses: 0

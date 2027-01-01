@@ -31,7 +31,7 @@ namespace CityBlocks.EditorTests
                 board = new List<Vector3> { new Vector3(1, 2, 3) }, score = 500, queueIndex = 7
             };
             var proof = new CloudServices.CloudFunctions.CoinContinueResponse
-            { Status = "applied", AttemptId = attempt, ContinueIndex = 1, Cost = 500, MovesGranted = 5, BalanceAfter = 9500 };
+            { Status = "applied", AttemptId = attempt, ContinueIndex = 1, Cost = 500, MovesGranted = 10, BalanceAfter = 9500 };
             foreach (var pair in new[] { new[] { 1, 500 }, new[] { 2, 1000 }, new[] { 3, 1500 }, new[] { 4, 1500 } })
                 Check(Gameplay.LevelSession.CoinContinueCost(pair[0]) == pair[1], "Wrong coin schedule.");
             Check((bool)match.Invoke(null, new object[] { proof, attempt, 1 }), "Exact proof rejected.");
@@ -39,14 +39,14 @@ namespace CityBlocks.EditorTests
             { proof.Status = status; Check(!(bool)apply.Invoke(null, new object[] { run, proof }), "Non-applied response granted moves."); }
             proof.Status = "applied"; proof.Cost = 1000;
             Check(!(bool)apply.Invoke(null, new object[] { run, proof }), "Wrong cost accepted."); proof.Cost = 500;
-            proof.MovesGranted = 6; Check(!(bool)apply.Invoke(null, new object[] { run, proof }), "Wrong moves accepted."); proof.MovesGranted = 5;
+            proof.MovesGranted = 5; Check(!(bool)apply.Invoke(null, new object[] { run, proof }), "Old five-move response accepted on the new contract."); proof.MovesGranted = 10;
             proof.AttemptId = "other"; Check(!(bool)apply.Invoke(null, new object[] { run, proof }), "Foreign attempt accepted."); proof.AttemptId = attempt;
             Check((bool)apply.Invoke(null, new object[] { run, proof }), "Confirmed continue not applied.");
-            Check(run.movesRemaining == 5 && run.continuesUsed == 1 && run.pendingContinueIndex == 0 && !run.failurePending, "Move/count/intent not updated together.");
+            Check(run.movesRemaining == 10 && run.continuesUsed == 1 && run.pendingContinueIndex == 0 && !run.failurePending, "Move/count/intent not updated together.");
             Check(run.score == 500 && run.queueIndex == 7 && run.board.Count == 1 && run.board[0] == new Vector3(1, 2, 3), "Continue changed board, queue or score.");
-            Check(!(bool)apply.Invoke(null, new object[] { run, proof }) && run.movesRemaining == 5, "Duplicate proof applied moves twice.");
+            Check(!(bool)apply.Invoke(null, new object[] { run, proof }) && run.movesRemaining == 10, "Duplicate proof applied moves twice.");
             var restored = JsonUtility.FromJson<Gameplay.LevelRunData>(JsonUtility.ToJson(run));
-            Check(restored.continuesUsed == 1 && restored.movesRemaining == 5 && restored.pendingContinueIndex == 0, "Persisted continue state lost.");
+            Check(restored.continuesUsed == 1 && restored.movesRemaining == 10 && restored.pendingContinueIndex == 0, "Persisted continue state lost.");
             var legacy = JsonUtility.FromJson<Gameplay.LevelRunData>("{\"levelNumber\":1,\"movesRemaining\":3}");
             Check(legacy.pendingContinueIndex == 0 && legacy.continuesUsed == 0 && legacy.movesRemaining == 3, "Legacy run compatibility broken.");
             string source = File.ReadAllText("Assets/Scripts/Gameplay/LevelSession.CoinContinue.cs");
@@ -112,7 +112,8 @@ namespace CityBlocks.EditorTests
                 loss.SetActive(true); var animator = loss.GetComponent<global::UI.UIPanelAnimator>();
                 animator.Advance(animator.EntranceDuration + .2f);
                 Canvas.ForceUpdateCanvases();
-                foreach (var text in new[] { "+5 MOVES — 500 COINS", "+5 MOVES — 1,000 COINS", "+5 MOVES — 1,500 COINS", "CHECK CONTINUE", "PLEASE WAIT..." })
+                Check(label.text == "+10 MOVES — 500 COINS", "Continue prefab default is out of sync.");
+                foreach (var text in new[] { "+10 MOVES — 500 COINS", "+10 MOVES — 1,000 COINS", "+10 MOVES — 1,500 COINS", "CHECK CONTINUE", "PLEASE WAIT..." })
                 {
                     label.text = text; label.ForceMeshUpdate(true);
                     Check(label.preferredHeight <= label.rectTransform.rect.height + 2 && label.preferredWidth <= label.rectTransform.rect.width + 2, "Continue label clipped: " + text);

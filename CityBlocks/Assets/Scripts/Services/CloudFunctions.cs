@@ -204,7 +204,7 @@ catch (CloudCodeException exception)
             try
             {
                 var response = await Unity.Services.CloudCode.CloudCodeService.Instance.CallModuleEndpointAsync<CoinContinueResponse>(
-                    ModuleName, statusOnly ? "GetContinueStatus" : "BuyContinue",
+                    ModuleName, statusOnly ? "GetContinueStatusV2" : "BuyContinueV2",
                     new Dictionary<string, object> { { "attemptId", attemptId }, { "continueIndex", continueIndex } });
                 return ApplePurchaseRecovery.SessionMatches(owner, session, environment) ? response : null;
             }

@@ -55,10 +55,12 @@ namespace CityBlocks.Tests
             for (int index = 1; index <= 4; index++)
             {
                 var result = await CoinContinue.BuyAsync(store, Attempt, index);
-                Assert.That(result.Status, Is.EqualTo("applied")); Assert.That(result.MovesGranted, Is.EqualTo(5));
+                Assert.That(result.Status, Is.EqualTo("applied")); Assert.That(result.MovesGranted, Is.EqualTo(10));
                 Assert.That(result.Cost, Is.EqualTo(CoinContinue.Cost(index)));
                 var replay = await CoinContinue.BuyAsync(store, Attempt, index);
                 Assert.That(replay.Status, Is.EqualTo("applied")); Assert.That(replay.Replay, Is.True);
+                Assert.That(replay.MovesGranted, Is.EqualTo(10));
+                Assert.That((await CoinContinue.StatusAsync(store, Attempt, index)).MovesGranted, Is.EqualTo(10));
                 Assert.That(store.Debits, Is.EqualTo(index));
             }
             Assert.That(store.Balance, Is.EqualTo(5500));

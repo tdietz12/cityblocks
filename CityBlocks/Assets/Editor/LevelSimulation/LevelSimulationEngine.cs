@@ -6,10 +6,10 @@ namespace CityBlocks.LevelSimulation
 {
     internal static class LevelSimulationEngine
     {
-        internal const string Version = "numeric-engine-v13-rezone";
+        internal const string Version = "numeric-engine-v14-continue-moves";
         internal static LevelSimulationState Create(LevelSimulationDefinition d, uint seed, int[] inventory = null)
         {
-            var s = new LevelSimulationState(d, seed);
+var s = new LevelSimulationState(d, seed);
             if (inventory != null)
             {
                 if (inventory.Length != 4) throw new ArgumentException("Four booster counts required.");
@@ -126,7 +126,7 @@ s.Board[c, r] = new SimulationCell(p, ++s.NextIdentity, "board:" + c + ":" + r);
             if (a.Kind == SimulationActionKind.Continue)
             {
                 s.Continues++; s.NotionalCoins += s.Continues == 1 ? 500 : s.Continues == 2 ? 1000 : 1500;
-                s.MovesRemaining += 5; s.Outcome = SimulationOutcome.Playing; return true;
+                s.MovesRemaining += LevelSession.CoinContinueMoves; s.Outcome = SimulationOutcome.Playing; return true;
             }
             if (a.Kind == SimulationActionKind.Place) Place(s, a.Column);
             else if (a.Kind == SimulationActionKind.ActivateStadium) ActivateStadium(s, a.Column, a.Row);

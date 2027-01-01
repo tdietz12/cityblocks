@@ -305,7 +305,7 @@ namespace CityBlocks.EditorTests
             Check(!LevelSimulationEngine.IsLegal(s, new SimulationAction(SimulationActionKind.Delete, 1, 0)), "booster cannot resurrect failure");
             string queueId = s.Queue[0].Piece.Id;
             LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
-            Check(s.MovesRemaining == 5 && s.Continues == 1 && s.NotionalCoins == 500 && s.Queue[0].Piece.Id == queueId && s.Board[1, 0].Level == 1, "same-board virtual +5");
+            Check(s.MovesRemaining == 10 && s.Continues == 1 && s.NotionalCoins == 500 && s.Queue[0].Piece.Id == queueId && s.Board[1, 0].Level == 1, "same-board virtual +10");
             s.Outcome = SimulationOutcome.MovesLimit; LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
             s.Outcome = SimulationOutcome.MovesLimit; LevelSimulationEngine.Apply(s, new SimulationAction(SimulationActionKind.Continue));
             Check(s.NotionalCoins == 3000, "500/1000/1500 notional costs");

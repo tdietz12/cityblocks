@@ -5,9 +5,9 @@ namespace Gameplay
 {
     public partial class LevelSession
     {
-        public const int CoinContinueMoves = 5;
+        public const int CoinContinueMoves = 10;
         public static int CoinContinueCost(int index) => index <= 0 ? 0 : index == 1 ? 500 : index == 2 ? 1000 : 1500;
-        private bool continueBusy;
+private bool continueBusy;
         public bool ContinueBusy => continueBusy;
         public bool HasPendingCoinContinue => Progress?.activeRun != null && Progress.activeRun.pendingContinueIndex > 0;
         public string ContinueFeedback { get; private set; }

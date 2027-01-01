@@ -26,15 +26,32 @@ namespace CityBlocks.CloudCode
             this.logger = logger;
         }
 
+        // Older app builds require a 5-move response. Both versions share the same debit and receipt journal.
         [CloudCodeFunction("BuyContinue")]
-        public Task<CoinContinueResult> BuyContinue(IExecutionContext context, string attemptId, int continueIndex)
+        public async Task<CoinContinueResult> BuyContinue(IExecutionContext context, string attemptId, int continueIndex)
+        {
+            var result = await BuyContinueV2(context, attemptId, continueIndex);
+            if (result.Status == "applied") result.MovesGranted = CoinContinue.LegacyMoves;
+            return result;
+        }
+
+        [CloudCodeFunction("GetContinueStatus")]
+        public async Task<CoinContinueResult> GetContinueStatus(IExecutionContext context, string attemptId, int continueIndex)
+        {
+            var result = await GetContinueStatusV2(context, attemptId, continueIndex);
+            if (result.Status == "applied") result.MovesGranted = CoinContinue.LegacyMoves;
+            return result;
+        }
+
+        [CloudCodeFunction("BuyContinueV2")]
+        public Task<CoinContinueResult> BuyContinueV2(IExecutionContext context, string attemptId, int continueIndex)
         {
             if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
             return CoinContinue.BuyAsync(new PowerUpModule.Store(gameApiClient, context), attemptId, continueIndex);
         }
 
-        [CloudCodeFunction("GetContinueStatus")]
-        public Task<CoinContinueResult> GetContinueStatus(IExecutionContext context, string attemptId, int continueIndex)
+        [CloudCodeFunction("GetContinueStatusV2")]
+        public Task<CoinContinueResult> GetContinueStatusV2(IExecutionContext context, string attemptId, int continueIndex)
         {
             if (string.IsNullOrEmpty(context.PlayerId)) throw new InvalidOperationException("A signed-in player is required.");
             return CoinContinue.StatusAsync(new PowerUpModule.Store(gameApiClient, context, readOnly: true), attemptId, continueIndex);

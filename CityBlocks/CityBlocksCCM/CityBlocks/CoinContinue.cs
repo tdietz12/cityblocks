@@ -32,9 +32,10 @@ namespace CityBlocks.CloudCode
 
     public static class CoinContinue
     {
-        public const int Moves = 5;
+        public const int Moves = 10;
+        internal const int LegacyMoves = 5;
         public static int Cost(int index) => index <= 0 ? 0 : index == 1 ? 500 : index == 2 ? 1000 : 1500;
-        private static bool Valid(string attempt, int index) => Guid.TryParseExact(attempt, "N", out _) && index > 0;
+private static bool Valid(string attempt, int index) => Guid.TryParseExact(attempt, "N", out _) && index > 0;
         private static CoinContinueResult Result(string attempt, int index, string status = "pending") =>
             new CoinContinueResult { AttemptId = attempt, ContinueIndex = index, Cost = Cost(index), Status = status };
         private static CoinContinueResult From(CoinContinueReceipt receipt) => new CoinContinueResult

@@ -211,7 +211,7 @@ if (row.inventoryUsed == null || row.inventoryUsed.Length != 4 || row.columnPlac
                     throw new ArgumentException("Invalid captured resource/timing/occupancy metrics.");
                 int columns = 0; foreach (int n in row.columnPlacements) { if (n < 0) throw new ArgumentException("Invalid placement heatmap."); columns = checked(columns + n); }
                 long coins = row.continues == 0 ? 0 : row.continues == 1 ? 500 : 1500L + (row.continues - 2L) * 1500;
-                if (row.traceComplete && (columns != row.placements || row.notionalCoins != coins || row.continueMovesGranted != row.continues * 5 ||
+                if (row.traceComplete && (columns != row.placements || row.notionalCoins != coins || row.continueMovesGranted != row.continues * LevelSession.CoinContinueMoves ||
                     row.boosterMovesGranted != (batch.definition.moveLimit > 0 ? row.inventoryUsed[3] * 3 : 0) ||
                     (definition.MoveLimit > 0 && (long)definition.MoveLimit + row.continueMovesGranted + row.boosterMovesGranted - row.BoardMoves != row.movesRemaining)))
                     throw new ArgumentException("Captured resource/heatmap totals do not match the complete trace.");

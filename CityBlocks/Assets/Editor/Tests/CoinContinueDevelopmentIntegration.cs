@@ -190,13 +190,13 @@ namespace CityBlocks.EditorTests
                         pendingContinueOwner = owner, pendingContinueEnvironment = "development", failurePending = true,
                         failedObjective = "moves_limit", board = new System.Collections.Generic.List<Vector3> { new Vector3(1, 2, 3) }, score = 500, queueIndex = 7
                     };
-                    Require((bool)apply.Invoke(null, new object[] { run, statusProof }) && run.movesRemaining == 5 && run.continuesUsed == index && !run.failurePending,
-                        "Server proof did not grant five fixture moves.");
-                    Require(!(bool)apply.Invoke(null, new object[] { run, statusProof }) && run.movesRemaining == 5 && run.score == 500 && run.queueIndex == 7 && run.board[0] == new Vector3(1, 2, 3),
+                    Require((bool)apply.Invoke(null, new object[] { run, statusProof }) && run.movesRemaining == 10 && run.continuesUsed == index && !run.failurePending,
+                        "Server proof did not grant ten fixture moves.");
+                    Require(!(bool)apply.Invoke(null, new object[] { run, statusProof }) && run.movesRemaining == 10 && run.score == 500 && run.queueIndex == 7 && run.board[0] == new Vector3(1, 2, 3),
                         "Duplicate proof or board preservation failed.");
                     intent.applied = index; intent.pending = 0; Save();
                     balance = after.Coins;
-                    report += "PASS index=" + index + " cost=" + proof.Cost + " balance=" + balance + "; status-only response-loss recovery, +5 fixture moves, duplicate rejection, same board/score/queue.\n";
+                    report += "PASS index=" + index + " cost=" + proof.Cost + " balance=" + balance + "; status-only response-loss recovery, +10 fixture moves, duplicate rejection, same board/score/queue.\n";
                 }
                 SessionState.SetString(ReportKey, report + "DONE. Actual gameplay save untouched. UI interaction, real offline interruption and relaunch remain separate runtime checks.");
             }

@@ -157,13 +157,13 @@ namespace CityBlocks.EditorTests
             d = Definition(1, board, new[] { rowStadium, T(9), T(9) }, goal);
             batch = Complete(d, new SimulationBatchOptions(1, 42, new[] { BotPolicyMode.None }, new int[4], 3, 1, search));
             run = batch.runs[0];
-            Check(run.outcome == "won" && run.beforeContinueOutcome == "moves_limit" && run.continueMovesGranted == 5 &&
-                run.continueMovesUsed == 0 && run.stadiumActivations == 1 && run.movesRemaining == 5,
+            Check(run.outcome == "won" && run.beforeContinueOutcome == "moves_limit" && run.continueMovesGranted == 10 &&
+                run.continueMovesUsed == 0 && run.stadiumActivations == 1 && run.movesRemaining == 10,
                 "a Stadium tap leaves the virtual continue move bank intact");
             Check(LevelSimulationReport.RunsCsv(batch).Contains("stadium_activations,board_moves"), "CSV reports taps and total moves separately");
             replay = new LevelSimulationReplay(LevelSimulationReplay.FromJson(LevelSimulationReplay.ToJson(batch)), 0);
             replay.Seek(replay.ActionCount);
-            Check(replay.StateSnapshot.BoardMoves == 1 && replay.StateSnapshot.MovesRemaining == 5, "continued Stadium win replays exactly");
+            Check(replay.StateSnapshot.BoardMoves == 1 && replay.StateSnapshot.MovesRemaining == 10, "continued Stadium win replays exactly");
         }
         private static void Statistics()
         {
@@ -224,7 +224,7 @@ private static void ContinuesAndCaps()
     var batch = Complete(d, Options(4)); var summary = LevelSimulationReport.Summarize(batch, "None");
     Check(summary.BeforeContinues.Value == 0 && summary.EventualCompletion.Value == 1 && summary.AllWinningMoves.Mean == 2 && summary.MeanContinues == 1, "continued wins do not overwrite original losses");
     foreach (var row in batch.runs)
-        Check(row.beforeContinueOutcome == "moves_limit" && row.outcome == "won" && row.continues == 1 && row.notionalCoins == 500 && row.continueMovesGranted == 5 && row.continueMovesUsed == 1, "same-board +5 grant and actual used moves");
+        Check(row.beforeContinueOutcome == "moves_limit" && row.outcome == "won" && row.continues == 1 && row.notionalCoins == 500 && row.continueMovesGranted == 10 && row.continueMovesUsed == 1, "same-board +10 grant and actual used moves");
     var replay = new LevelSimulationReplay(batch, 0); replay.Seek(1); var before = replay.StateSnapshot;
     replay.Step(); var after = replay.StateSnapshot;
     Check(before.Placements == after.Placements && before.Score == after.Score && before.QueueCursor == after.QueueCursor && before.EnvironmentRandom.State == after.EnvironmentRandom.State && before.Board[0, 0].Level == after.Board[0, 0].Level, "continue leaves board and queue stream unchanged");
@@ -239,7 +239,7 @@ private static void ContinuesAndCaps()
     var noScore = FallingOnly(1);
     batch = Complete(noScore, Options(2, cap: 100, continues: 3));
     foreach (var row in batch.runs)
-        Check(row.outcome == "moves_limit" && row.continues == 3 && row.notionalCoins == 3000 && row.placements == 16 && row.continueMovesGranted == 15 && row.continueMovesUsed == 15, "500/1000/1500 exact recovery ledger");
+        Check(row.outcome == "moves_limit" && row.continues == 3 && row.notionalCoins == 3000 && row.placements == 31 && row.continueMovesGranted == 30 && row.continueMovesUsed == 30, "500/1000/1500 exact recovery ledger");
     batch = Complete(noScore, Options(1, cap: 1));
     Check(batch.runs[0].outcome == "capped" && batch.runs[0].beforeContinueOutcome == "moves_limit" && batch.runs[0].continues == 0, "never buy a continue after placement cap");
     var full = new SimulationPiece[3, 3]; for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) full[c, r] = LevelSimulationEngineTests.Fixed;

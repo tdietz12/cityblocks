@@ -1029,8 +1029,8 @@ namespace UI
             {
                 lastContinueDisplay = display;
                 coinContinueLabel.text = display == -1 ? "PLEASE WAIT..." : display == -2 ? "CHECK CONTINUE" :
-                    "+5 MOVES — " + cost.ToString("N0") + " COINS";
-            }
+                    "+" + LevelSession.CoinContinueMoves + " MOVES — " + cost.ToString("N0") + " COINS";
+}
             if (continueStatusLabel != null)
             {
                 string status = session.ContinueFeedback ?? (offline ? pending ? "Reconnect to check your continue." :

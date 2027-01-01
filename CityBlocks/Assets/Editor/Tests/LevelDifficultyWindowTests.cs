@@ -80,11 +80,11 @@ private static readonly List<string> Logs = new List<string>();
                 var invalid = ScriptableObject.CreateInstance<LevelDefinition>(); invalid.hideFlags = HideFlags.HideAndDontSave;
                 _window.SelectLevel(invalid); Check(!_window.CanRun && !_window.StartSelectedRun(), "invalid transient level cannot run");
                 _window.SelectLevel(null); UnityEngine.Object.DestroyImmediate(invalid); _window.ClearResults();
-                var one = LevelSimulationEngineTests.Tower(1); var falling = LevelSimulationEngineTests.Falling;
+                var one = LevelSimulationEngineTests.Tower(1); var nine = LevelSimulationEngineTests.Tower(9);
                 var definition = LevelSimulationEngineTests.Make(new SimulationPiece[3, 3], 1, new[] { one },
-                    new[] { new SimulationObjective(LevelObjectiveType.ReachScore, 20) },
-                    new[] { new SimulationWeight(one, 1), new SimulationWeight(falling, 4) });
-                var options = new SimulationBatchOptions(32, 42, new[] { BotPolicyMode.None }, new int[4], 10, 1, new BotSearchSettings(1, 16, 3, 2));
+                    new[] { new SimulationObjective(LevelObjectiveType.ReachTowerLevel, 9) },
+                    new[] { new SimulationWeight(one, 12), new SimulationWeight(nine, 1) });
+                var options = new SimulationBatchOptions(32, 42, new[] { BotPolicyMode.None }, new int[4], 12, 1, new BotSearchSettings(1, 16, 3, 2));
                 _window.BeginSyntheticVerification(definition, options);
                 Check(_window.Running && !_window.HasSelectedLevel && !_window.CanRun, "synthetic job active with real Run still disabled");
                 _start = EditorApplication.timeSinceStartup; SessionState.SetString(Key, "Running"); EditorApplication.update += Tick;
@@ -114,7 +114,7 @@ private static readonly List<string> Logs = new List<string>();
                     Check(cont >= 0, "successful replay contains captured continue");
                     _window.SeekReplay(cont); var before = _window.ReplaySnapshot;
                     _window.AdvanceReplay(); var after = _window.ReplaySnapshot;
-                    Check(after.Continues == before.Continues + 1 && after.MovesRemaining == before.MovesRemaining + 5 && after.NotionalCoins == 500 && after.Placements == before.Placements && after.QueueCursor == before.QueueCursor,
+                    Check(after.Continues == before.Continues + 1 && after.MovesRemaining == before.MovesRemaining + 10 && after.NotionalCoins == 500 && after.Placements == before.Placements && after.QueueCursor == before.QueueCursor,
                         "UI stepping shows virtual continue with unchanged board/queue advancement");
                     _window.SeekReplay(report.runs[win].actions.Count);
                     Check(_window.ReplaySnapshot.Outcome == SimulationOutcome.Won, "success replay reaches captured win");
