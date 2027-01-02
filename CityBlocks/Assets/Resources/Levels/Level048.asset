@@ -20,56 +20,108 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
     - {fileID: 0}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
-    - {fileID: 0}
-  - cells:
-    - {fileID: 0}
-    - {fileID: 0}
-    - {fileID: 0}
+    - {fileID: 1126658763851482489, guid: 49dc6bd58a1e40743b73b72ebe7d6bcc, type: 3}
     - {fileID: 0}
   - cells:
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
+    - {fileID: 0}
   - cells:
+    - {fileID: 0}
+    - {fileID: 4673055298170378537, guid: 0e177e7b79713674d9b00cb979689216, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+    - {fileID: 0}
+  - cells:
+    - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
     - {fileID: 0}
   _orderedQueue: []
   _weightedQueue:
-  - prefab: {fileID: 4392721627471443193, guid: 927e2ceee6fa0b24e8020c743e78a52a,
+  - prefab: {fileID: 2584217176262799806, guid: 4828d26741ca78f439a51e49974f9876,
       type: 3}
     weight: 1
-  - prefab: {fileID: 4307836399729641989, guid: 94730414915a6cd469d45f4875101f69,
+  - prefab: {fileID: 9018805355947292079, guid: 8836186a95f521946970707d18a74a9b,
       type: 3}
     weight: 1
-  - prefab: {fileID: 6508043480633482956, guid: 31ff8486faec865488b47fd74de186f6,
+  - prefab: {fileID: 4994574113508196332, guid: 886a785ce37fe7b48a2f708a779b9341,
       type: 3}
     weight: 1
-  - prefab: {fileID: 66527758861816569, guid: 1a2d036a434150b4fbd2b2ecb96771af, type: 3}
-    weight: 1
-  - prefab: {fileID: 7064786812476068083, guid: 50f09d5f30b6bd045849fd5aadb739f7,
+  - prefab: {fileID: 6270399195754989266, guid: 62ecab5ef797f4d4b823b5207185563c,
       type: 3}
     weight: 1
-  - prefab: {fileID: 7424923733354037355, guid: 0c19435393cfec540b1360d6c7fdf174,
-      type: 3}
-    weight: 1
-  _rezoneGrid: []
-  _rezones: []
+  _rezoneGrid:
+  - cells:
+    - 
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 607fb9b268614cc2814d74cf0755e797
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 6c1166a4120c4d7a9b0b2f91fb70c448
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+    - 
+  - cells:
+    - 
+    - 
+    - 
+    - 
+    - 
+  _rezones:
+  - _key: 6c1166a4120c4d7a9b0b2f91fb70c448
+    _rgb: 2368724
+    _objective:
+      type: 1
+      target: 3000
+      towerPrefab: {fileID: 0}
+      useRemovalTarget: 0
+  - _key: 607fb9b268614cc2814d74cf0755e797
+    _rgb: 13902884
+    _objective:
+      type: 0
+      target: 0
+      towerPrefab: {fileID: 415120187948019034, guid: 405c337725570f04682a63c56fcb1de1,
+        type: 3}
+      useRemovalTarget: 0
   levelNumber: 1
   _notes: 
   difficulty: 0
-  columns: 4
+  columns: 5
   rows: 6
   grid: []
   unavailableCells: []
@@ -77,8 +129,13 @@ MonoBehaviour:
   obstacles: []
   queue: []
   randomMaximumLevel: 6
-  moveLimit: 0
+  moveLimit: 80
   objectives:
+  - type: 1
+    target: 5000
+    towerPrefab: {fileID: 7423747995448685740, guid: 58105dabf39dfc1498b64d6853d16ea3,
+      type: 3}
+    useRemovalTarget: 0
   - type: 0
     target: 1
     towerPrefab: {fileID: 7423747995448685740, guid: 58105dabf39dfc1498b64d6853d16ea3,
